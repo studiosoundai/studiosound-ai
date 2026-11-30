@@ -908,7 +908,9 @@ body{overflow:auto;height:auto;}
           <div class="result-actions">
             <button class="result-btn" onclick="generateMerch()"><i class="ti ti-refresh"></i> Try Another</button>
             <button class="result-btn primary" onclick="downloadMerch()"><i class="ti ti-download"></i> Download</button>
+            <button class="result-btn" id="zl-btn" onclick="sendToZliing()"><i class="ti ti-send"></i> Sell on Zliing</button>
           </div>
+          <div class="mx-note" id="zl-note" style="display:none;"></div>
           <div class="mx-note ss-tag-note" style="display:none;"></div>
         </div>
       </div>
@@ -2479,10 +2481,8 @@ function downloadArt() {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, 3000, 3000);
     if (document.getElementById('art-pa').checked) drawPASticker(ctx, 3000);
-    const a = document.createElement('a');
-    a.href = c.toDataURL('image/jpeg', 0.92);
-    a.download = 'studiosound-cover-3000x3000.jpg';
-    a.click();
+    try { c.toBlob(b => ssSaveImage(b, 'studiosound-cover-3000x3000.jpg'), 'image/jpeg', 0.92); }
+    catch (e) { const a = document.createElement('a'); a.href = selectedArtUrl; a.download = 'studiosound-cover-art.png'; a.click(); }
   };
   img.onerror = function() {
     const a = document.createElement('a');
@@ -2678,6 +2678,48 @@ function ssTagNotes() {
   document.querySelectorAll('.ss-tag-note').forEach(el => { el.innerHTML = ssTagOn() ? SS_TAG_NOTE : ''; el.style.display = ssTagOn() ? 'block' : 'none'; });
 }
 
+// ====== SELL ON ZLIING: send the mockup to the artist's Zliing account as a held draft ======
+async function sendToZliing() {
+  const img = document.getElementById('merch-result-img');
+  const note = document.getElementById('zl-note');
+  const btn = document.getElementById('zl-btn');
+  const say = (html) => { note.innerHTML = html; note.style.display = 'block'; };
+  if (!img.src) { alert('Generate a mockup first'); return; }
+  btn.disabled = true;
+  say('Sending to Zliing…');
+  try {
+    // Shrink to a JPEG so it sends fast (the full-size file stays in your downloads).
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    await new Promise((ok, bad) => { im.onload = ok; im.onerror = bad; im.src = img.src; });
+    const scale = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * scale); c.height = Math.round(im.naturalHeight * scale);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(im, 0, 0, c.width, c.height);
+    const imageData = c.toDataURL('image/jpeg', 0.9);
+    const res = await fetch('/api/zliing-send', {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify({
+        imageData,
+        productType: document.getElementById('merch-type').value,
+        color: document.getElementById('merch-color').value
+      })
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.ok) { say(d.error || 'Couldn’t send to Zliing. Please try again.'); btn.disabled = false; return; }
+    const go = (label) => ' <a href="' + d.next_url + '" target="_blank" rel="noopener" style="color:var(--neon);font-weight:700;">' + label + ' →</a>';
+    if (!d.has_account) say('Saved for you on Zliing. Create your Zliing account with this same email and your mockup will be waiting.' + go('Open Zliing'));
+    else if (!d.approved_seller) say('Saved for you on Zliing. Finish your seller application there and your mockup will be waiting.' + go('Apply to sell'));
+    else say('Sent to Zliing. Open Creator studio, import it as a draft, then add your price and publish.' + go('Open Creator studio'));
+  } catch (e) {
+    say('Couldn’t send that mockup. Please try again.');
+    console.error(e);
+  }
+  btn.disabled = false;
+}
+
 async function downloadMerch() {
   const img = document.getElementById('merch-result-img');
   if(!img.src) { alert('Generate a mockup first'); return; }
@@ -2698,8 +2740,45 @@ async function downloadMerch() {
   document.body.appendChild(a); a.click(); a.remove();
 }
 
+// ====== SAVING PICTURES (works on phones) ======
+// iPhones don't download a big picture from a normal download link: nothing happens. So on iPhone/iPad we open
+// the share sheet ("Save Image" puts it in Photos), and if that can't open we show the picture to press and hold.
+function ssIsIOS() { return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function ssSaveImage(blob, name) {
+  if (!blob) { alert('Couldn’t make the picture. Try again.'); return; }
+  if (ssIsIOS()) {
+    let file = null, can = false;
+    try { file = new File([blob], name, { type: blob.type }); can = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) {}
+    if (can) {
+      navigator.share({ files: [file] }).catch(e => { if (!e || e.name !== 'AbortError') ssSaveSheet(blob, name, file); });
+      return;
+    }
+    ssSaveSheet(blob, name, null);
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+function ssSaveSheet(blob, name, file) {
+  const old = document.getElementById('ss-save-sheet'); if (old) old.remove();
+  const url = URL.createObjectURL(blob);
+  const d = document.createElement('div'); d.id = 'ss-save-sheet';
+  d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,5,10,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:14px;';
+  d.innerHTML = '<div style="color:#fff;font-weight:800;font-size:16px;text-align:center;">Save your picture</div>' +
+    '<img src="' + url + '" alt="" style="max-width:100%;max-height:55vh;border-radius:10px;-webkit-touch-callout:default;"/>' +
+    '<div style="color:#c8c8dc;font-size:13px;line-height:1.5;text-align:center;max-width:340px;">Press and hold the picture, then tap <b style="color:#fff;">Save to Photos</b>.</div>' +
+    (file ? '<button type="button" id="ss-save-share" class="gen-btn" style="margin:0;max-width:340px;">📲 Save / Share</button>' : '') +
+    '<button type="button" id="ss-save-close" style="background:none;border:0.5px solid #2a2a3e;color:#c8c8dc;border-radius:8px;padding:10px 22px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;">Done</button>';
+  document.body.appendChild(d);
+  document.getElementById('ss-save-close').onclick = () => { d.remove(); URL.revokeObjectURL(url); };
+  const sb = document.getElementById('ss-save-share');
+  if (sb) sb.onclick = () => { navigator.share({ files: [file] }).catch(() => {}); };
+}
+
 // ====== COVER RESIZER (free, runs in browser) ======
-let resizeImg = null;
+let resizeImg = null, resizeBlob = null;
 
 function loadResizeImg(input) {
   if(!input.files || !input.files[0]) return;
@@ -2709,7 +2788,8 @@ function loadResizeImg(input) {
   reader.onload = e => {
     const img = new Image();
     img.onload = () => {
-      resizeImg = img;
+      resizeImg = img; resizeBlob = null;
+      try { resizeMake(b => { if (resizeImg === img) resizeBlob = b; }); } catch (e) {}
       document.getElementById('resize-info').innerHTML =
         'Original: <strong style="color:#fff;">' + img.width + '×' + img.height + '</strong> → Output: <strong style="color:var(--neon);">3000×3000 JPEG</strong>' +
         (img.width !== img.height ? ' (centered square crop)' : '');
@@ -2735,15 +2815,17 @@ function drawSquareCrop(ctx, img, size) {
   ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
 }
 
-function downloadResized() {
-  if(!resizeImg) return;
+function resizeMake(cb) {
   const c = document.createElement('canvas');
   c.width = 3000; c.height = 3000;
   drawSquareCrop(c.getContext('2d'), resizeImg, 3000);
-  const a = document.createElement('a');
-  a.href = c.toDataURL('image/jpeg', 0.92);
-  a.download = 'cover-3000x3000.jpg';
-  a.click();
+  c.toBlob(cb, 'image/jpeg', 0.92);
+}
+function downloadResized() {
+  if(!resizeImg) return;
+  if (resizeBlob) { ssSaveImage(resizeBlob, 'cover-3000x3000.jpg'); return; }
+  try { resizeMake(b => { resizeBlob = b; ssSaveImage(b, 'cover-3000x3000.jpg'); }); }
+  catch (e) { alert('Couldn\u2019t make the picture. Try a different image.'); }
 }
 
 // ====== AUDIO CONVERTER (free, runs in browser) ======
