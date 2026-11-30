@@ -69,7 +69,7 @@ export default async function handler(req, res) {
     if (r.status === 429) return res.status(429).json({ error: 'You already have 20 mockups waiting on Zliing. Import or clear some there first.' });
     if (!r.ok || !data.ok) return res.status(502).json({ error: 'Zliing couldn’t take that just now. Please try again.' });
     const s = { has_account: !!data.has_account, approved_seller: !!data.approved_seller };
-    return res.status(200).json({ ok: true, ...s, duplicate: !!data.duplicate, next_url: nextUrl(s) });
+    return res.status(200).json({ ok: true, ...s, email: String(user.email).toLowerCase(), duplicate: !!data.duplicate, next_url: nextUrl(s) });
   } catch (e) {
     return res.status(502).json({ error: 'Zliing couldn’t be reached. Please try again.' });
   }
