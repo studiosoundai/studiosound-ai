@@ -2710,9 +2710,11 @@ async function sendToZliing() {
     const d = await res.json().catch(() => ({}));
     if (!res.ok || !d.ok) { say(d.error || 'Couldn’t send to Zliing. Please try again.'); btn.disabled = false; return; }
     const go = (label) => ' <a href="' + d.next_url + '" target="_blank" rel="noopener" style="color:var(--neon);font-weight:700;">' + label + ' →</a>';
-    if (!d.has_account) say('Saved for you on Zliing. Create your Zliing account with this same email and your mockup will be waiting.' + go('Open Zliing'));
-    else if (!d.approved_seller) say('Saved for you on Zliing. Finish your seller application there and your mockup will be waiting.' + go('Apply to sell'));
-    else say('Sent to Zliing. Open Creator studio, import it as a draft, then add your price and publish.' + go('Open Creator studio'));
+    const em = ' <b>' + String(d.email || '').replace(/[<>&"]/g, '') + '</b>';
+    const use = ' Use this same email on Zliing:' + em + '.';
+    if (!d.has_account) say('Saved for you on Zliing.' + use + ' Create your account and your mockup will be waiting.' + go('Open Zliing'));
+    else if (!d.approved_seller) say('Saved for you on Zliing.' + use + ' Finish your seller application and your mockup will be waiting.' + go('Apply to sell'));
+    else say('Sent to Zliing.' + use + ' Open Creator studio, import it as a draft, then add your price and publish.' + go('Open Creator studio'));
   } catch (e) {
     say('Couldn’t send that mockup. Please try again.');
     console.error(e);
