@@ -26,7 +26,8 @@ export default async function handler(req, res) {
     const blob = new Blob([buffer], { type: mime });
     formData.append('image', blob, 'design.' + ext);
     formData.append('prompt', `Professional product mockup photography. Place this exact artwork design on a ${color} ${productType}. ${prompt ? 'Artist direction: ' + prompt + '.' : ''} Studio lighting, high quality commercial photography, the design clearly visible on the product, realistic fabric texture, professional merch mockup.`);
-    formData.append('model', 'gpt-image-1');
+    // gpt-image-1 was shut down by OpenAI on Oct 23, 2026. Override with OPENAI_IMAGE_MODEL in Vercel if needed.
+    formData.append('model', process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.5-sunburst');
     formData.append('n', '1');
     formData.append('size', '1024x1024');
     const fetchResponse = await fetch('https://api.openai.com/v1/images/edits', {
