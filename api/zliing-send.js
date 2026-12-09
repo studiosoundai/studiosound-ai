@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 //   -> { ok, has_account, approved_seller, next_url, duplicate? }
 // The email always comes from the signed-in StudioSound account, never from the request body.
 // Zliing holds the mockup under that email; the artist imports it as a DRAFT and publishes it themselves.
-// Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (to read the signed-in user), ZLIING_HANDOFF_SECRET,
+// Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (to read the signed-in user), ZLIING_HANDOFF_SECRET (or STUDIOSOUND_HANDOFF_SECRET),
 //      ZLIING_FUNCTIONS_URL (optional; defaults to the Zliing project)
 
 const ZLIING = (process.env.ZLIING_FUNCTIONS_URL || 'https://jtuqdqncjriolcymedet.supabase.co/functions/v1').replace(/\/$/, '');
@@ -29,7 +29,7 @@ function nextUrl(s) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  const secret = process.env.ZLIING_HANDOFF_SECRET;
+  const secret = process.env.ZLIING_HANDOFF_SECRET || process.env.STUDIOSOUND_HANDOFF_SECRET;
   if (!secret) return res.status(503).json({ error: 'Sending to Zliing isn’t set up yet.' });
 
   const user = await userFromToken(req);
