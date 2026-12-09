@@ -2734,9 +2734,9 @@ async function sendToZliing() {
     const go = (label) => ' <a href="' + d.next_url + '" target="_blank" rel="noopener" style="color:var(--neon);font-weight:700;">' + label + ' →</a>';
     const em = ' <b>' + String(d.email || '').replace(/[<>&"]/g, '') + '</b>';
     const use = ' Use this same email on Zliing:' + em + '.';
-    if (!d.has_account) say('Saved for you on Zliing.' + use + ' Create your account and apply to sell. Once you are approved, your draft will be waiting in Zliing Creator Studio.' + go('Open Zliing'));
-    else if (!d.approved_seller) say('Saved for you on Zliing.' + use + ' Finish your seller application. Once you are approved, your draft will be waiting in Zliing Creator Studio.' + go('Apply to sell'));
-    else say('Your draft is waiting in Zliing Creator Studio. Open it, check the price and details, then publish.' + go('Open Creator Studio'));
+    if (!d.has_account) say('Saved for you on Zliing.' + use + ' Create your account and apply to sell. Once you are approved, your pre-order listing will be waiting in My Products on Zliing.' + go('Open Zliing'));
+    else if (!d.approved_seller) say('Saved for you on Zliing.' + use + ' Finish your seller application. Once you are approved, your pre-order listing will be waiting in My Products on Zliing.' + go('Apply to sell'));
+    else say('Your pre-order listing is waiting in My Products on Zliing. Check the price and stock, then publish.' + go('Open Zliing'));
   } catch (e) {
     say('Couldn’t send that mockup. Please try again.');
     console.error(e);
