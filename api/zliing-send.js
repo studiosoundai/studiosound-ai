@@ -24,7 +24,7 @@ async function userFromToken(req) {
 function nextUrl(s) {
   if (!s.has_account) return 'https://zliing.com/#signin';
   if (!s.approved_seller) return 'https://zliing.com/#seller';
-  return 'https://zliing.com/#my-shows';
+  return 'https://zliing.com/#products';
 }
 
 export default async function handler(req, res) {
