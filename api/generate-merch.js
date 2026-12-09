@@ -17,11 +17,14 @@ export default async function handler(req, res) {
     if (!imageData) {
       return res.status(400).json({ error: 'Image is required' });
     }
-    const base64Data = imageData.replace(/^data:image\/\w+;base64,/, '');
+    const mm = /^data:(image\/(?:png|jpeg|webp));base64,/.exec(imageData);
+    const mime = mm ? mm[1] : 'image/png';
+    const ext = mime === 'image/jpeg' ? 'jpg' : mime.split('/')[1];
+    const base64Data = imageData.replace(/^data:image\/[\w+.-]+;base64,/, '');
     const buffer = Buffer.from(base64Data, 'base64');
     const formData = new FormData();
-    const blob = new Blob([buffer], { type: 'image/png' });
-    formData.append('image', blob, 'design.png');
+    const blob = new Blob([buffer], { type: mime });
+    formData.append('image', blob, 'design.' + ext);
     formData.append('prompt', `Professional product mockup photography. Place this exact artwork design on a ${color} ${productType}. ${prompt ? 'Artist direction: ' + prompt + '.' : ''} Studio lighting, high quality commercial photography, the design clearly visible on the product, realistic fabric texture, professional merch mockup.`);
     formData.append('model', 'gpt-image-1');
     formData.append('n', '1');
@@ -33,7 +36,7 @@ export default async function handler(req, res) {
       },
       body: formData,
     });
-    const result = await fetchResponse.json();
+    const result = await fetchResponse.json().catch(() => ({ error: { message: 'OpenAI returned status ' + fetchResponse.status } }));
     if (result.data && result.data[0]) {
       const img = result.data[0];
       return res.status(200).json({
@@ -46,7 +49,7 @@ export default async function handler(req, res) {
     console.error('Generate merch error:', error);
     return res.status(500).json({
       error: 'Failed to generate mockup',
-      details: error.message
+      details: String(error.message || '').replace(/sk-[A-Za-z0-9_-]{8,}/g, '[key hidden]').slice(0, 300)
     });
   }
 }
