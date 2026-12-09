@@ -2602,6 +2602,25 @@ const merchData = {
   'Jacket':{emoji:'🧣',pod:'$45-60',bulk:'$22-30 each',retail:'$95-125'},
 };
 
+// Shrink the uploaded art so the request stays well under Vercel's 4.5 MB limit.
+// PNGs stay PNG (keeps transparency); everything else becomes a JPEG. Max side 1024 px.
+async function merchShrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image();
+    await new Promise((ok, bad) => { im.onload = ok; im.onerror = bad; im.src = url; });
+    const keepAlpha = file.type === 'image/png';
+    const scale = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(im.naturalHeight * scale));
+    const ctx = c.getContext('2d');
+    if (!keepAlpha) { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height); }
+    ctx.drawImage(im, 0, 0, c.width, c.height);
+    return keepAlpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9);
+  } finally { URL.revokeObjectURL(url); }
+}
+
 async function generateMerch() {
   const type = document.getElementById('merch-type').value;
   const color = document.getElementById('merch-color').value;
@@ -2610,7 +2629,9 @@ async function generateMerch() {
   if(!upload.files || !upload.files[0]) { alert('Please upload your design or cover art first'); return; }
   if(!prompt) { alert('Please describe your merch vision'); return; }
 
-  const imageData = await toBase64(upload.files[0]);
+  let imageData;
+  try { imageData = await merchShrink(upload.files[0]); }
+  catch (e) { alert('That image couldn’t be opened. Try a PNG or JPG.'); return; }
   const d = merchData[type] || merchData['T-Shirt'];
 
   document.getElementById('merch-placeholder').style.display = 'none';
@@ -2625,7 +2646,8 @@ async function generateMerch() {
       headers: await authHeaders(),
       body: JSON.stringify({imageData, productType:type, color, prompt})
     });
-    const data = await res.json();
+    if (res.status === 413) throw new Error('That image is too large. Try a smaller file.');
+    const data = await res.json().catch(() => ({ error: 'The server didn’t answer (status ' + res.status + ').' }));
     document.getElementById('merch-loading').classList.remove('active');
 
     if(data.error === 'limit_reached') {
@@ -2644,13 +2666,13 @@ async function generateMerch() {
       addRecent(d.emoji, `${color} ${type}`, 'Merch Mockup', data.data[0].url);
       saveAsset('Merch Mockup', `${color} ${type}`, data.data[0].url, {prompt: prompt, productType: type, color: color});
     } else {
-      throw new Error('No mockup returned');
+      throw new Error(data.details || data.error || 'No mockup returned');
     }
   } catch(e) {
     document.getElementById('merch-loading').classList.remove('active');
     document.getElementById('merch-placeholder').style.display = 'flex';
     const err = document.getElementById('merch-error');
-    err.textContent = 'Something went wrong. Please try again.';
+    err.textContent = 'Mockup failed: ' + String((e && e.message) || 'unknown error').slice(0, 300);
     err.style.display = 'block';
     console.error(e);
   }
