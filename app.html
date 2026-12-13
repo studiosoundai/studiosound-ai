@@ -6386,6 +6386,8 @@ function lvSetShape() {
   const c = document.getElementById('lv-canvas');
   c.width = wide ? 960 : 540; c.height = wide ? 540 : 960;
   c.style.maxWidth = wide ? '100%' : '300px';
+  const bgSel = document.getElementById('lv-bg-style');
+  bgSel.disabled = wide; bgSel.title = wide ? 'Wide videos use the blurred-cover look with your cover up front' : '';
   document.getElementById('lv-prev-title').textContent = wide ? 'Preview — 16:9 Wide' : 'Preview — 9:16 Vertical';
   document.getElementById('lv-prev-sub').textContent = wide ? 'This exact video exports for YouTube (a regular video, not a Short)' : 'This exact video exports for TikTok / Reels / Shorts';
   // Wide is for the full song; a vertical Short should stay under a minute
@@ -6548,28 +6550,27 @@ function lvDrawFrameBase(t, lineIdx) {
       zoom = 1.06;
     }
 
-    if (bgStyle === 'card') {
-      // Blurred backdrop
+    if (bgStyle === 'card' || wide) {
+      // Blurred backdrop (wide always uses this look: blurred cover across the screen, sharp cover up front)
       const bScale = Math.max(W / lvBgImg.width, H / lvBgImg.height) * 1.15 * (bgMotion === 'still' ? 1 : zoom * 0.98);
       const bw2 = lvBgImg.width * bScale, bh2 = lvBgImg.height * bScale;
       ctx.save();
       ctx.filter = 'blur(28px) brightness(0.5)';
       ctx.drawImage(lvBgImg, (W - bw2) / 2, (H - bh2) / 2, bw2, bh2);
       ctx.restore();
-      // Sharp cover card: centered on vertical; on wide it sits on the left and the words go on the right
+      // Sharp cover card, centered. Wide: a big cover up front with the lyrics on top of it.
       const pulseK = (bgMotion === 'pulse' ? (1 + 0.012 * Math.sin(t * 1.5 * speed)) : 1);
       let cardW, cardH, cx, cy;
       if (wide) {
-        cardH = H * 0.72 * pulseK;
-        cardW = Math.min(W * 0.42, lvBgImg.width * cardH / lvBgImg.height);
+        cardH = H * 0.80 * pulseK;
+        cardW = Math.min(W * 0.70, lvBgImg.width * cardH / lvBgImg.height);
         cardH = lvBgImg.height * cardW / lvBgImg.width;
-        cx = W * 0.07; cy = (H - cardH) / 2;
+        cx = (W - cardW) / 2; cy = (H - cardH) / 2;
       } else {
         cardW = W * 0.68 * pulseK;
         cardH = lvBgImg.height * (cardW / lvBgImg.width);
         cx = (W - cardW) / 2; cy = (H - cardH) / 2;
       }
-      lvCardRight = cx + cardW;
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12;
       const r = S * 0.03;
@@ -6582,6 +6583,7 @@ function lvDrawFrameBase(t, lineIdx) {
       ctx.closePath();
       ctx.clip();
       ctx.drawImage(lvBgImg, cx, cy, cardW, cardH);
+      if (wide) { ctx.fillStyle = 'rgba(5,5,10,0.28)'; ctx.fillRect(cx, cy, cardW, cardH); } // lyrics sit on the cover, so darken it a touch
       ctx.restore();
     } else {
       // FULL-BLEED: cover-fill with smooth continuous motion
@@ -6619,20 +6621,19 @@ function lvDrawFrameBase(t, lineIdx) {
     ctx.globalAlpha = alpha;
     ctx.font = font.weight + ' ' + Math.round(S * 0.088) + 'px ' + font.fam;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    // Where the words go: wide + card = right of the cover; wide full cover = centered, narrower lines
-    const sideText = wide && bgStyle === 'card' && lvBgImg;
-    const textX = sideText ? lvCardRight + (W - lvCardRight) / 2 : W / 2;
-    const wrapW = sideText ? (W - lvCardRight) * 0.84 : (wide ? W * 0.72 : W * 0.86);
+    // Where the words go: wide = centered on top of the cover; vertical = as before
+    const textX = W / 2;
+    const wrapW = wide ? W * 0.62 : W * 0.86;
     const wrapped = lvWrap(ctx, lines[lineIdx], wrapW);
     const lh = S * 0.115;
-    // Card mode: lyrics alternate top / bottom line by line (vertical) or sit beside the cover (wide); full-bleed: centered
+    // Vertical card mode: lyrics alternate top / bottom line by line; full-bleed and wide: centered
     let centerY;
-    if (bgStyle === 'card' && !sideText) {
+    if (bgStyle === 'card' && !wide) {
       centerY = (lineIdx % 2 === 0 ? H * 0.14 : H * 0.86) + yShift;
       const halfBlock = ((wrapped.length - 1) * lh) / 2;
       centerY = Math.min(Math.max(centerY, halfBlock + S * 0.08), H - halfBlock - S * 0.10);
     } else {
-      centerY = (sideText ? H * 0.5 : H * 0.52) + yShift;
+      centerY = (wide ? H * 0.5 : H * 0.52) + yShift;
     }
     const startY = centerY - ((wrapped.length - 1) * lh) / 2;
     ctx.translate(textX, centerY);
@@ -6667,7 +6668,6 @@ function lvCurrentLine(t) {
 }
 
 let lvSnap = null;
-let lvCardRight = 0;
 
 // Pick the best format this browser can record. Order matters: H.264 MP4 plays everywhere.
 function lvPickMime() {
