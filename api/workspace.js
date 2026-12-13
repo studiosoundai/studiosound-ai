@@ -19,7 +19,7 @@ import { resolveAccount, planOf, isFounder } from './_usage.js';
 
 const list = (v) => String(v || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 
-function inPilot(accountId, accountEmail) {
+export function inPilot(accountId, accountEmail) {
   if (String(process.env.WORKSPACE_PUBLIC || '').toLowerCase() === 'true') return true;
   const allowed = new Set([
     ...list(process.env.WORKSPACE_PILOT_USERS),
@@ -37,6 +37,13 @@ function worldUrl() {
     const u = new URL(raw);
     return u.protocol === 'https:' && !u.username && !u.password ? u.href : null;
   } catch (e) { return null; }
+}
+
+// For background jobs (weekly crew emails): is this account in the Artist Workspace right now?
+export async function workspaceEligible(accountId, email) {
+  if (isFounder(email)) return true;
+  if ((await planOf(accountId)) !== 'premium') return false;
+  return inPilot(accountId, email);
 }
 
 export async function workspaceAccess(req) {

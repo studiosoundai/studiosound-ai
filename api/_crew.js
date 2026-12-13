@@ -1,0 +1,236 @@
+import crypto from 'node:crypto';
+import { db } from './_watch.js';
+import { zliingOrders } from './workspace-zliing.js';
+
+// The Artist Workspace crew's messages: Lil Stoppp's inbox (in the app and by email), the Monday crew
+// update, release-week daily moves and alerts when something moves. Built on the Black Flag pilot
+// handoff's inbox (threads + messages), widened to every workspace account.
+// Env: RESEND_API_KEY (sending), SS_INBOX_FROM (optional sender), SS_REPLY_DOMAIN + RESEND_WEBHOOK_SECRET
+// (email replies), OPENAI_API_KEY (Lil's answers), CRON_SECRET.
+
+export const SITE = (process.env.SITE_URL || 'https://studiosound.ai').replace(/\/$/, '');
+export const STUDIO_URL = SITE + '/app.html#workspace';
+export const byOwner = id => 'owner_id=eq.' + encodeURIComponent(id);
+export const DEFAULT_PREFS = { weekly: true, release: true, alerts: true, voice: false };
+export const prefsOf = t => ({ ...DEFAULT_PREFS, ...((t && t.prefs) || {}) });
+export const sendReady = () => !!process.env.RESEND_API_KEY;
+export const replyReady = () => !!(process.env.RESEND_API_KEY && process.env.SS_REPLY_DOMAIN && process.env.RESEND_WEBHOOK_SECRET);
+const FROM = () => process.env.SS_INBOX_FROM || process.env.EMAIL_FROM || 'StudioSound <updates@studiosound.ai>';
+const insertRow = { Prefer: 'resolution=ignore-duplicates,return=representation' };
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => Number.isFinite(Number(n)) ? Number(n).toLocaleString('en-US') : '—';
+const change = (a, b) => Number.isFinite(a) && Number.isFinite(b) && a !== b ? ' (' + (a > b ? '+' : '−') + Math.abs(a - b).toLocaleString('en-US') + ' this week)' : '';
+
+// ---------- threads and messages ----------
+export async function thread(owner) {
+  await db('ss_inbox_threads?on_conflict=owner_id', { method: 'POST', headers: insertRow, body: { owner_id: owner } });
+  const [row] = await db('ss_inbox_threads?' + byOwner(owner));
+  return row;
+}
+// Saves one message once (request_key + role are unique). Returns the stored row.
+export async function saveMessage(owner, key, role, channel, body, kind = 'chat') {
+  const rows = await db('ss_inbox_messages?on_conflict=owner_id,request_key,role', { method: 'POST', headers: insertRow,
+    body: { owner_id: owner, request_key: key, role, channel, kind, body: String(body).slice(0, 6000) } });
+  if (rows && rows[0]) return { row: rows[0], fresh: true };
+  const [old] = await db('ss_inbox_messages?' + byOwner(owner) + '&request_key=eq.' + encodeURIComponent(key) + '&role=eq.' + role);
+  return { row: old, fresh: false };
+}
+
+// ---------- unsubscribe links ----------
+const secret = () => process.env.CRON_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+export const unsubKey = owner => crypto.createHmac('sha256', secret()).update('crew-unsub|' + owner).digest('base64url').slice(0, 24);
+export const unsubLink = owner => SITE + '/api/workspace-inbox?unsub=' + encodeURIComponent(owner) + '&k=' + unsubKey(owner);
+
+// ---------- email ----------
+export async function resend(path, options = {}) {
+  const r = await fetch('https://api.resend.com/' + path, { ...options, headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json', ...(options.headers || {}) }, signal: AbortSignal.timeout(15000) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('email ' + r.status + ' ' + JSON.stringify(d).slice(0, 160));
+  return d;
+}
+export async function sendCrewEmail(t, { subject, html, text, key }) {
+  if (!sendReady() || !t || !t.email) return false;
+  await resend('emails', { method: 'POST', headers: { 'Idempotency-Key': 'ss-crew-' + key },
+    body: JSON.stringify({
+      from: FROM(), to: [t.email], subject, html, text,
+      reply_to: replyReady() ? t.reply_key + '@' + process.env.SS_REPLY_DOMAIN : 'support@studiosound.ai',
+      headers: { 'List-Unsubscribe': '<' + unsubLink(t.owner_id) + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+    }) });
+  return true;
+}
+export async function markEmailed(owner, id) {
+  await db('ss_inbox_messages?id=eq.' + id + '&' + byOwner(owner), { method: 'PATCH', body: { emailed_at: new Date().toISOString() } });
+}
+
+// Email layout: light, branded, readable in every mail app. sections: [{ who, lines: [] }]
+export function crewEmailHtml({ title, intro, sections = [], needs = [], voiceUrl, owner, replyNote }) {
+  const sec = sections.filter(s => s.lines && s.lines.length).map(s =>
+    `<tr><td style="padding:14px 0 4px;"><div style="font-size:12px;font-weight:800;letter-spacing:.06em;color:#00a88a;text-transform:uppercase;">${esc(s.who)}</div>` +
+    s.lines.map(l => `<div style="font-size:15px;line-height:1.55;color:#1b1d26;margin-top:4px;">${esc(l)}</div>`).join('') + '</td></tr>').join('');
+  const need = needs.length ? `<tr><td style="padding:16px 0 4px;"><div style="background:#fff7e0;border-radius:10px;padding:12px 14px;"><div style="font-size:12px;font-weight:800;letter-spacing:.06em;color:#9a6400;">NEEDS YOU</div>` +
+    needs.map(n => `<div style="font-size:15px;line-height:1.5;color:#1b1d26;margin-top:4px;">• ${esc(n)}</div>`).join('') + '</div></td></tr>' : '';
+  const voice = voiceUrl ? `<tr><td style="padding:14px 0 0;"><a href="${esc(voiceUrl)}" style="color:#00a88a;font-weight:700;text-decoration:none;">▶ Listen to Lil Stoppp’s update</a></td></tr>` : '';
+  return `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#111;">
+<div style="max-width:560px;margin:0 auto;padding:24px 16px;">
+<div style="font-weight:800;font-size:18px;margin-bottom:16px;">StudioSound<span style="color:#00b894;">.ai</span> <span style="color:#888;font-weight:400;font-size:13px;">· your crew</span></div>
+<div style="background:#fff;border-radius:14px;padding:22px 24px;">
+<div style="font-size:20px;font-weight:800;line-height:1.3;">${esc(title)}</div>
+${intro ? `<div style="font-size:15px;line-height:1.55;color:#444;margin-top:8px;">${esc(intro)}</div>` : ''}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${sec}${need}${voice}</table>
+<div style="margin-top:20px;"><a href="${STUDIO_URL}" style="display:inline-block;background:#00d9b5;color:#05050a;font-weight:800;text-decoration:none;border-radius:10px;padding:12px 20px;">Open My Studio</a></div>
+${replyNote ? `<div style="font-size:13px;color:#666;margin-top:14px;">${esc(replyNote)}</div>` : ''}
+</div>
+<div style="color:#888;font-size:11px;line-height:1.6;margin-top:14px;text-align:center;">You get this because you turned on crew emails in your StudioSound Artist Workspace.<br>
+<a href="${owner ? unsubLink(owner) : SITE}" style="color:#888;">Turn off crew emails</a> · change which ones in My Studio → Inbox &amp; calendar</div>
+</div></body></html>`;
+}
+export const plainText = ({ title, intro, sections = [], needs = [], voiceUrl }) =>
+  [title, intro, ...sections.filter(s => s.lines && s.lines.length).map(s => s.who.toUpperCase() + '\n' + s.lines.join('\n')),
+   needs.length ? 'NEEDS YOU\n' + needs.map(n => '- ' + n).join('\n') : '', voiceUrl ? 'Listen: ' + voiceUrl : '', 'Open My Studio: ' + STUDIO_URL].filter(Boolean).join('\n\n');
+
+// ---------- what the crew knows about this artist ----------
+export async function crewContext(owner, email) {
+  const safe = p => p.catch(() => null);
+  const [room, snaps, yt, card, orders] = await Promise.all([
+    safe(db('workspace_room_state?' + byOwner(owner) + '&select=state')),
+    safe(db('music_snapshots?user_id=eq.' + encodeURIComponent(owner) + '&select=taken_on,data&order=taken_on.desc&limit=2')),
+    safe(db('youtube_snapshots?user_id=eq.' + encodeURIComponent(owner) + '&select=taken_on,data&order=taken_on.desc&limit=1')),
+    safe(db('assets?user_id=eq.' + encodeURIComponent(owner) + '&tool=eq.Report%20Card&select=name,data,created_at&order=created_at.desc&limit=1')),
+    email ? safe(zliingOrders(email)) : null,
+  ]);
+  return {
+    state: (room && room[0] && room[0].state) || null,
+    now: (snaps && snaps[0]) || null, before: (snaps && snaps[1]) || null,
+    youtube: (yt && yt[0]) || null,
+    card: card && card[0] && card[0].data && card[0].data.metrics ? { name: card[0].name, when: String(card[0].created_at || '').slice(0, 10), metrics: card[0].data.metrics } : null,
+    orders: orders ? orders.orders : null,
+  };
+}
+const todayNY = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+export function daysToRelease(state, now = new Date()) {
+  if (!state || !/^\d{4}-\d{2}-\d{2}$/.test(state.date || '')) return null;
+  return Math.round((Date.parse(state.date + 'T12:00:00Z') - Date.parse(todayNY(now) + 'T12:00:00Z')) / 86400000);
+}
+const toShip = orders => (orders || []).filter(o => !o.hold && /new|paid|processing|confirmed|pending/i.test(String(o.status || ''))).length;
+
+// The crew update: one short section per crew member, only with what they actually know.
+export function crewDigest(ctx, names = {}) {
+  const N = k => names[k] || { release: 'Jules', social: 'Dev', fox: 'Blue Fox', finance: 'Carmen', lil: 'Lil Stoppp' }[k];
+  const st = ctx.state || {}, a = (ctx.now && ctx.now.data) || {}, b = (ctx.before && ctx.before.data) || {};
+  const sections = [], needs = [];
+  const jules = [];
+  const days = daysToRelease(st);
+  if (st.song && days != null) jules.push(days > 0 ? `“${st.song}” drops in ${days} day${days === 1 ? '' : 's'} (${st.date}).` : days === 0 ? `“${st.song}” is out today.` : `“${st.song}” has been out ${-days} day${days === -1 ? '' : 's'}.`);
+  const dz = a.deezer || {}, dz1 = b.deezer || {};
+  if (dz.fans != null) jules.push(`Deezer: ${num(dz.fans)} fans${change(dz.fans, dz1.fans)}, on ${num(dz.playlists || 0)} playlists${change(dz.playlists, dz1.playlists)}.`);
+  if ((a.apple_charts || []).length) jules.push('Apple Music charts: ' + a.apple_charts.slice(0, 4).map(c => '#' + c.position + ' in ' + c.country).join(', ') + '.');
+  if (a.lastfm && a.lastfm.listeners != null) jules.push(`Last.fm: ${num(a.lastfm.listeners)} listeners${change(a.lastfm.listeners, (b.lastfm || {}).listeners)}.`);
+  const stats = ctx.card && Array.isArray(ctx.card.metrics.stats) ? ctx.card.metrics.stats.filter(x => x && Number.isFinite(Number(x.value))).slice(0, 3) : [];
+  if (stats.length) jules.push('From your last Report Card: ' + stats.map(x => [x.platform, x.metric].filter(Boolean).join(' ') + ' ' + num(x.value)).join(', ') + '.');
+  sections.push({ who: N('release'), lines: jules });
+  const dev = [];
+  const w = ctx.youtube && ctx.youtube.data && ctx.youtube.data.week;
+  if (w && w.views != null) dev.push(`YouTube this week: ${num(w.views)} views, ${num(w.subscribers_gained)} new subscribers.`);
+  else if (a.youtube && a.youtube.channel && a.youtube.channel.subscribers != null) dev.push(`YouTube: ${num(a.youtube.channel.subscribers)} subscribers${change(a.youtube.channel.subscribers, ((b.youtube || {}).channel || {}).subscribers)}.`);
+  const vid = ((a.youtube || {}).videos || [])[0];
+  if (vid) dev.push(`Newest video “${vid.title}”: ${num(vid.views)} views.`);
+  const gv = a.genius && ((a.genius.latest && a.genius.latest.pageviews) || a.genius.pageviews);
+  if (gv) dev.push(`Genius lyric views: ${num(gv)}${gv >= 1000 ? ' (people are looking up the words: a lyric video clip is a good next post)' : ''}.`);
+  sections.push({ who: N('social'), lines: dev });
+  const fox = [];
+  if (ctx.orders) {
+    const ship = toShip(ctx.orders), held = ctx.orders.filter(o => o.hold).length;
+    fox.push(ctx.orders.length ? `Zliing: ${ship} order${ship === 1 ? '' : 's'} to ship${held ? ', ' + held + ' on hold' : ''}.` : 'Zliing: no open orders this week.');
+    if (ship) needs.push(`Ship ${ship} Zliing order${ship === 1 ? '' : 's'} (open Blue Fox).`);
+    if (held) needs.push(`Check ${held} order${held === 1 ? '' : 's'} on hold in Zliing.`);
+  }
+  sections.push({ who: N('fox'), lines: fox });
+  const carmen = [];
+  if (st.money && Number(st.money.goal) > 0) carmen.push(`Goal $${Number(st.money.goal).toFixed(0)}; entered so far $${(Number(st.money.royalties || 0) + Number(st.money.merchNet || 0)).toFixed(2)}.`);
+  sections.push({ who: N('finance'), lines: carmen });
+  if (st.caption && !st.captionApproved) needs.push('Approve the release post Dev drafted.');
+  if (days != null && days >= 0 && days <= 7 && !st.releaseConfirmed) needs.push(`Confirm the release schedule for “${st.song}”.`);
+  return { sections, needs, days };
+}
+
+// Release week: one move a day for the 7 days up to the drop.
+const MOVES = {
+  6: 'Post a 15-second teaser of the hook and pin your pre-save link.',
+  5: 'Send the song to 10 curators, blogs or DJs who cover your lane.',
+  4: 'Film three short clips this week: the studio, your favorite lyric, a reaction.',
+  3: 'Go live or post behind the scenes, and ask fans to pre-save.',
+  2: 'Line up your release-day post and a lyric video clip.',
+  1: 'Tomorrow’s the day. Send the link to your inner circle and ask them to share first thing.',
+  0: 'It’s out. Post it everywhere, answer every comment today and send the link to your list.',
+};
+export function releaseMove(state, now = new Date()) {
+  const days = daysToRelease(state, now);
+  if (days == null || days < 0 || days > 6 || !state.song) return null;
+  const extra = (state.reminders || []).filter(r => r && (r.day || r.date) === todayNY(now)).map(r => r.title || r.task || r.text).filter(Boolean).slice(0, 3);
+  return { key: 'release-' + state.song + '-' + state.date + '-' + days, days, text: MOVES[days], extra };
+}
+
+// Alerts: only when something actually moved since the last check.
+export function findAlerts(ctx, seen = {}) {
+  const a = (ctx.now && ctx.now.data) || {}, out = [], next = { ...seen };
+  const dz = a.deezer || {};
+  if (Number.isFinite(dz.playlists)) {
+    if (Number.isFinite(seen.playlists) && dz.playlists > seen.playlists) out.push(`You were added to ${dz.playlists - seen.playlists} new Deezer playlist${dz.playlists - seen.playlists === 1 ? '' : 's'} (now ${dz.playlists}).`);
+    next.playlists = dz.playlists;
+  }
+  const charts = (a.apple_charts || []).map(c => c.country + '|' + c.song);
+  const fresh = (a.apple_charts || []).filter(c => !(seen.charts || []).includes(c.country + '|' + c.song));
+  if (seen.charts && fresh.length) out.push('New on Apple Music charts: ' + fresh.slice(0, 3).map(c => '“' + c.song + '” #' + c.position + ' in ' + c.country).join(', ') + '.');
+  next.charts = charts;
+  if (ctx.orders) {
+    const ids = ctx.orders.map(o => String(o.orderId || o.id || '')).filter(Boolean);
+    const newOnes = ids.filter(id => !(seen.orders || []).includes(id));
+    if (seen.orders && newOnes.length) out.push(`${newOnes.length} new Zliing order${newOnes.length === 1 ? '' : 's'} came in.`);
+    next.orders = ids.slice(0, 200);
+  }
+  const w = ctx.youtube && ctx.youtube.data;
+  if (w && w.week && w.prev_week && w.week.views >= 500 && w.week.views >= 2 * (w.prev_week.views || 0) && seen.ytWeek !== ctx.youtube.taken_on)
+    out.push(`YouTube views doubled this week: ${num(w.week.views)} (up from ${num(w.prev_week.views)}).`);
+  if (ctx.youtube) next.ytWeek = ctx.youtube.taken_on;
+  return { alerts: out, seen: next };
+}
+
+// ---------- Lil Stoppp's answers ----------
+export function contextText(ctx) {
+  const d = crewDigest(ctx);
+  const st = ctx.state || {};
+  const lines = [st.song ? `Current release: “${st.song}”, release date ${st.date}.` : 'No release set in the room yet.'];
+  for (const s of d.sections) if (s.lines.length) lines.push(s.who + ': ' + s.lines.join(' '));
+  if (d.needs.length) lines.push('Waiting on the artist: ' + d.needs.join(' '));
+  const rem = (st.reminders || []).slice(0, 6).map(r => [r.title || r.task || r.text, r.day || r.date].filter(Boolean).join(' on ')).filter(Boolean);
+  if (rem.length) lines.push('Release plan milestones: ' + rem.join('; ') + '.');
+  return lines.join('\n');
+}
+export async function lilAnswer(ctx, question, history = []) {
+  const fallback = 'I saved your message for the crew. Open My Studio for your release status, orders, numbers and what needs your approval.';
+  if (!process.env.OPENAI_API_KEY) return fallback;
+  try {
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
+      signal: AbortSignal.timeout(25000),
+      body: JSON.stringify({ model: process.env.CREW_MODEL || 'gpt-4o-mini', temperature: 0.5, max_tokens: 350, messages: [
+        { role: 'system', content: 'You are Lil Stoppp, the studio assistant in this independent artist’s StudioSound Artist Workspace. Your crew: Jules (release plan, streaming numbers), Dev (posts, ads, YouTube, page traffic), Kai (cover art and merch design), Nova (mixing and mastering), Carmen (earnings), Blue Fox (Zliing merch orders). Talk artist-to-artist: short, warm, direct, 2-5 sentences, plain text, no markdown. Use ONLY the facts below; never invent numbers, dates or playlists. If you do not know something, say which crew member or StudioSound tool can get it. Approvals and actions happen in My Studio, so point there when needed.\n\nWHAT THE CREW KNOWS RIGHT NOW\n' + contextText(ctx) },
+        ...history.slice(-6).map(m => ({ role: m.role === 'artist' ? 'user' : 'assistant', content: String(m.body).slice(0, 1500) })),
+        { role: 'user', content: String(question).slice(0, 2000) },
+      ] }),
+    });
+    const d = await r.json();
+    const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+    return text ? String(text).trim().slice(0, 2500) : fallback;
+  } catch (e) { return fallback; }
+}
+// One question in, one answer out, saved once even if retried.
+export async function exchange(owner, email, key, channel, body) {
+  const asked = await saveMessage(owner, key, 'artist', channel, body);
+  const [prior] = await db('ss_inbox_messages?' + byOwner(owner) + '&request_key=eq.' + encodeURIComponent(key) + '&role=eq.assistant');
+  if (prior) return prior;
+  const history = (await db('ss_inbox_messages?' + byOwner(owner) + '&select=role,body&order=id.desc&limit=8')).reverse();
+  const ctx = await crewContext(owner, email);
+  const answer = await lilAnswer(ctx, asked.row.body, history.slice(0, -1));
+  return (await saveMessage(owner, key, 'assistant', channel, answer)).row;
+}

@@ -131,5 +131,5 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     const a=(data||[])[0];if(!a?.data?.metrics)return null;
     return {name:String(a.name||'Song Report Card'),when:String(a.created_at||'').slice(0,10),metrics:a.data.metrics};
   }
-  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar};
+  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar};
 }

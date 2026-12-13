@@ -1,0 +1,77 @@
+import { db } from './_watch.js';
+import { workspaceEligible } from './workspace.js';
+import { crewContext, crewDigest, releaseMove, findAlerts, saveMessage, sendCrewEmail, markEmailed, crewEmailHtml, plainText, prefsOf, byOwner } from './_crew.js';
+
+// Daily crew run (Vercel cron, 9am New York). For every Artist Workspace account that has opened its inbox:
+//   - release week (7 days up to the drop): Lil's move for today
+//   - alerts: only when something moved (new Deezer playlists, Apple Music chart entries, Zliing orders, YouTube spike)
+//   - Mondays: the weekly crew update (Jules, Dev, Blue Fox, Carmen + what needs the artist)
+// Everything lands in the in-app inbox; it's also emailed when the artist turned crew emails on.
+// Manual run: GET with Authorization: Bearer CRON_SECRET, ?weekly=1 to send the weekly update on any day.
+// Env: CRON_SECRET, plus what _crew.js uses.
+
+const todayNY = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const isMondayNY = () => new Date().toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/New_York' }) === 'Mon';
+
+async function ssEmail(id) {
+  try {
+    const r = await fetch(process.env.SUPABASE_URL + '/auth/v1/admin/users/' + id, { headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY } });
+    const u = r.ok ? await r.json() : null;
+    return (u && (u.email || (u.user && u.user.email))) || null;
+  } catch (e) { return null; }
+}
+
+async function post(t, key, kind, content, subject) {
+  const body = [content.title, content.intro, ...(content.sections || []).filter(s => s.lines.length).map(s => s.who + ': ' + s.lines.join(' ')), (content.needs || []).length ? 'Needs you: ' + content.needs.join(' ') : ''].filter(Boolean).join('\n');
+  const { row, fresh } = await saveMessage(t.owner_id, key, 'assistant', 'app', body, kind);
+  if (!fresh || !row || row.emailed_at || !t.email) return { saved: fresh, emailed: false };
+  const sent = await sendCrewEmail(t, { subject, html: crewEmailHtml({ ...content, owner: t.owner_id, replyNote: process.env.SS_REPLY_DOMAIN ? 'Reply to this email to ask Lil Stoppp anything.' : '' }), text: plainText(content), key: key + '-' + t.owner_id });
+  if (sent) await markEmailed(t.owner_id, row.id);
+  return { saved: true, emailed: sent };
+}
+
+export default async function handler(req, res) {
+  const auth = req.headers.authorization || '';
+  if (!process.env.CRON_SECRET || auth !== 'Bearer ' + process.env.CRON_SECRET) return res.status(401).json({ error: 'Not allowed' });
+  const started = Date.now(), day = todayNY(), weekly = isMondayNY() || (req.query && req.query.weekly === '1');
+  const report = { checked: 0, release: 0, alerts: 0, weekly: 0, emailed: 0, skipped: 0, errors: 0 };
+  try {
+    const threads = (await db('ss_inbox_threads?select=owner_id,email,reply_key,prefs,alert_state&limit=500')) || [];
+    for (const t of threads) {
+      if (Date.now() - started > 50000) { report.unfinished = true; break; }
+      try {
+        const email = await ssEmail(t.owner_id);
+        if (!email || !(await workspaceEligible(t.owner_id, email))) { report.skipped++; continue; }
+        report.checked++;
+        const prefs = prefsOf(t), ctx = await crewContext(t.owner_id, email), st = ctx.state || {};
+        const names = { lil: st.agent || 'Lil Stoppp', release: 'Jules', social: 'Dev', fox: 'Blue Fox', finance: 'Carmen' };
+        // release week
+        const move = releaseMove(st);
+        if (move && prefs.release) {
+          const r = await post(t, move.key, 'release', { title: move.days === 0 ? `“${st.song}” is out today` : `${move.days} day${move.days === 1 ? '' : 's'} to “${st.song}”`, intro: move.text, sections: move.extra.length ? [{ who: 'Also on the plan today', lines: move.extra }] : [] },
+            move.days === 0 ? `It’s out: “${st.song}”` : `${names.lil}: today’s move for “${st.song}”`);
+          if (r.saved) report.release++; if (r.emailed) report.emailed++;
+        }
+        // alerts (the first run only records where things stand)
+        const found = findAlerts(ctx, t.alert_state || {});
+        if (t.alert_state && found.alerts.length && prefs.alerts) {
+          const r = await post(t, 'alerts-' + day, 'alert', { title: 'Something moved', sections: [{ who: names.lil, lines: found.alerts }] }, `${names.lil}: ${found.alerts[0].slice(0, 70)}`);
+          if (r.saved) report.alerts++; if (r.emailed) report.emailed++;
+        }
+        await db('ss_inbox_threads?' + byOwner(t.owner_id), { method: 'PATCH', body: { alert_state: found.seen } });
+        // Monday crew update
+        if (weekly && prefs.weekly) {
+          const d = crewDigest(ctx, names);
+          if (d.sections.some(s => s.lines.length) || d.needs.length) {
+            const r = await post(t, 'weekly-' + day, 'weekly', { title: 'Your crew’s week', intro: st.song ? `Here’s where “${st.song}” stands.` : 'Here’s what your crew is seeing.', sections: d.sections, needs: d.needs }, `Your crew’s week${st.song ? ' · ' + st.song : ''}`);
+            if (r.saved) report.weekly++; if (r.emailed) report.emailed++;
+          }
+        }
+      } catch (e) { report.errors++; console.error('crew update', t.owner_id, e && e.message); }
+    }
+    return res.status(200).json(report);
+  } catch (e) {
+    console.error('cron-crew-updates', e && e.message);
+    return res.status(500).json({ error: 'failed', ...report });
+  }
+}

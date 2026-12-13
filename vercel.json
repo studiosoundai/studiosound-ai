@@ -1,9 +1,18 @@
 {
   "cleanUrls": true,
   "functions": {
-    "api/*.js": { "maxDuration": 60 }
+    "api/*.js": {
+      "maxDuration": 60
+    }
   },
   "crons": [
-    { "path": "/api/cron-release-watch", "schedule": "17 15 * * *" }
+    {
+      "path": "/api/cron-release-watch",
+      "schedule": "17 15 * * *"
+    },
+    {
+      "path": "/api/cron-crew-updates",
+      "schedule": "7 14 * * *"
+    }
   ]
 }
