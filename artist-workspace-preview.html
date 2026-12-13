@@ -2456,10 +2456,15 @@ let renderStudioShort=null, renderStudioFrame=null;
     }
     g.restore();
   }
-  // Big wall screen, styled as an LED billboard: live bar, accent glow, rotating screens and a stats ticker.
+  // Big wall screen, styled as an LED billboard that fills the whole monitor in the art.
+  // The billboard is drawn flat (380x176) on its own canvas, then mapped onto the monitor's
+  // perspective (corners 394,126 / 771,175 / 394,314 / 771,319) one thin column at a time.
   // Stats come from the crew dashboard (window.__ssWallStats); the artist name from the release or the host app.
+  const wallBoard=document.createElement('canvas');wallBoard.width=760;wallBoard.height=352;
+  const wallG=wallBoard.getContext('2d');
+  const WALL={a:1.6120614,b:0.26966374,c:1.0681818,e:0.00080409357,tx:394,ty:126};
   function paintReleaseWall(g,t){
-  const W=356,H=145,P=6,ease=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3),F='Segoe UI,Arial,sans-serif';
+  const W=380,H=176,P=6,ease=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3),F='Segoe UI,Arial,sans-serif',w=wallG;
   const named=s.artist&&s.artist!=='Demo artist'?s.artist:'', name=named||String(window.__ssArtistName||'').trim();
   const next=milestones().find(m=>m.day>=localDay());
   const stats=Array.isArray(window.__ssWallStats)?window.__ssWallStats:[];
@@ -2474,57 +2479,61 @@ let renderStudioShort=null, renderStudioFrame=null;
   const fadeIn=ease(local/.55),fadeOut=ease((local-(P-.45))/.45),alpha=Math.max(0,Math.min(fadeIn,1-fadeOut)),dx=(1-fadeIn)*30-fadeOut*30;
   let title=sc.title;
   if(sc.num){const m=/^(\$?)([\d,]+)$/.exec(title);if(m)title=m[1]+Math.round(Number(m[2].replace(/,/g,''))*ease(local/1.3)).toLocaleString('en-US');}
-  g.save();
-  g.transform(1,.10,0,1,405,140);
-  g.beginPath();g.rect(0,0,W,H);g.clip();
-  // panel
-  const bg=g.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#070b16');bg.addColorStop(.6,'#0b0a18');bg.addColorStop(1,'#1a0820');
-  g.fillStyle=bg;g.fillRect(0,0,W,H);
-  // accent bloom behind the headline, breathing slowly
-  const br=.55+.12*Math.sin(t*1.3),bloom=g.createRadialGradient(92,62,4,92,62,190);
+  w.setTransform(2,0,0,2,0,0);w.globalAlpha=1;w.textAlign='left';
+  const bg=w.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#070b16');bg.addColorStop(.6,'#0b0a18');bg.addColorStop(1,'#1a0820');
+  w.fillStyle=bg;w.fillRect(0,0,W,H);
+  const br=.55+.12*Math.sin(t*1.3),bloom=w.createRadialGradient(100,78,4,100,78,210);
   bloom.addColorStop(0,sc.accent+'55');bloom.addColorStop(br,sc.accent+'10');bloom.addColorStop(1,'rgba(0,0,0,0)');
-  g.fillStyle=bloom;g.fillRect(0,0,W,H);
+  w.fillStyle=bloom;w.fillRect(0,0,W,H);
   // top bar: LIVE + Studio Sound wordmark
-  g.fillStyle='rgba(255,255,255,.04)';g.fillRect(0,0,W,19);
+  w.fillStyle='rgba(255,255,255,.04)';w.fillRect(0,0,W,22);
   const pulse=.55+.45*Math.sin(t*4);
-  g.fillStyle='rgba(255,64,110,'+(.25*pulse)+')';g.beginPath();g.arc(13,9.5,6,0,7);g.fill();
-  g.fillStyle='#ff406e';g.beginPath();g.arc(13,9.5,3,0,7);g.fill();
-  g.textBaseline='middle';g.font='bold 9px '+F;g.fillStyle='#ffd6e0';g.fillText('LIVE',21,10);
-  g.textAlign='right';g.fillStyle='#e9f6ff';g.font='bold 9px '+F;g.fillText('STUDIO SOUND',W-10,10);
-  const mark=g.measureText('STUDIO SOUND').width;
-  for(let i=0;i<7;i++){const h=2+5*Math.abs(Math.sin(t*3+i));g.fillStyle='#3ff0dc';g.fillRect(W-10-mark-27+i*3,10-h/2,1.6,h);}
-  g.textAlign='left';
-  const line=g.createLinearGradient(0,0,W,0);line.addColorStop(0,'#3ff0dc');line.addColorStop(.5,'#a98bff');line.addColorStop(1,'#ff9a4a');
-  g.fillStyle=line;g.fillRect(0,19,W,1.2);
+  w.fillStyle='rgba(255,64,110,'+(.25*pulse)+')';w.beginPath();w.arc(14,11,7,0,7);w.fill();
+  w.fillStyle='#ff406e';w.beginPath();w.arc(14,11,3.4,0,7);w.fill();
+  w.textBaseline='middle';w.font='bold 10px '+F;w.fillStyle='#ffd6e0';w.fillText('LIVE',24,11.5);
+  w.textAlign='right';w.fillStyle='#e9f6ff';w.font='bold 10px '+F;w.fillText('STUDIO SOUND',W-11,11.5);
+  const mark=w.measureText('STUDIO SOUND').width;
+  for(let i=0;i<7;i++){const h=2+6*Math.abs(Math.sin(t*3+i));w.fillStyle='#3ff0dc';w.fillRect(W-11-mark-29+i*3.2,11.5-h/2,1.8,h);}
+  w.textAlign='left';
+  const line=w.createLinearGradient(0,0,W,0);line.addColorStop(0,'#3ff0dc');line.addColorStop(.5,'#a98bff');line.addColorStop(1,'#ff9a4a');
+  w.fillStyle=line;w.fillRect(0,22,W,1.3);
   // content
-  g.globalAlpha=alpha;g.textBaseline='top';
-  g.fillStyle=sc.accent;g.font='bold 10px '+F;g.fillText(sc.label,12+dx,27);
-  g.save();g.shadowColor=sc.accent;g.shadowBlur=14;
-  const tg=g.createLinearGradient(12,0,300,0);tg.addColorStop(0,'#ffffff');tg.addColorStop(1,sc.welcome?'#c9fff7':'#fff1e6');g.fillStyle=tg;
-  g.font='800 '+(sc.num?38:32)+'px '+F;g.fillText(title||'',11+dx,sc.num?39:42,W-24);
-  g.restore();
-  g.fillStyle='#b9bdd0';g.font='11px '+F;g.fillText(sc.sub||'',12+dx,sc.num?82:80,W-90);
-  g.globalAlpha=1;
+  w.globalAlpha=alpha;w.textBaseline='top';
+  w.fillStyle=sc.accent;w.font='bold 11px '+F;w.fillText(sc.label,13+dx,32);
+  w.save();w.shadowColor=sc.accent;w.shadowBlur=16;
+  const tg=w.createLinearGradient(13,0,320,0);tg.addColorStop(0,'#ffffff');tg.addColorStop(1,sc.welcome?'#c9fff7':'#fff1e6');w.fillStyle=tg;
+  w.font='800 '+(sc.num?46:38)+'px '+F;w.fillText(title||'',12+dx,sc.num?47:51,W-26);
+  w.restore();
+  w.fillStyle='#b9bdd0';w.font='12px '+F;w.fillText(sc.sub||'',13+dx,98,W-100);
+  w.globalAlpha=1;
   // mini equalizer, right side
-  for(let i=0;i<16;i++){const h=3+15*Math.abs(Math.sin(i*.55+t*2.2)*Math.cos(i*.21-t*.9));g.fillStyle=i<8?sc.accent:'#a98bff';g.globalAlpha=.85;g.fillRect(W-74+i*4,106-h,2.4,h);}
-  g.globalAlpha=1;
+  for(let i=0;i<18;i++){const h=3+19*Math.abs(Math.sin(i*.55+t*2.2)*Math.cos(i*.21-t*.9));w.fillStyle=i<9?sc.accent:'#a98bff';w.globalAlpha=.85;w.fillRect(W-86+i*4.2,134-h,2.6,h);}
+  w.globalAlpha=1;
   // screen dots + progress
-  for(let i=0;i<n;i++){g.fillStyle=i===k?sc.accent:'rgba(200,205,225,.28)';g.fillRect(12+i*8,101,i===k?6:4,2.2);}
-  g.fillStyle='rgba(255,255,255,.08)';g.fillRect(12,110,W-24,1.2);g.fillStyle=sc.accent;g.fillRect(12,110,(W-24)*(local/P),1.2);
+  for(let i=0;i<n;i++){w.fillStyle=i===k?sc.accent:'rgba(200,205,225,.28)';w.fillRect(13+i*9,124,i===k?7:4,2.4);}
+  w.fillStyle='rgba(255,255,255,.08)';w.fillRect(13,133,W-110,1.3);w.fillStyle=sc.accent;w.fillRect(13,133,(W-110)*(local/P),1.3);
   // ticker band
-  g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,118,W,27);g.fillStyle=line;g.fillRect(0,118,W,1);
+  w.fillStyle='rgba(0,0,0,.55)';w.fillRect(0,144,W,32);w.fillStyle=line;w.fillRect(0,144,W,1.1);
   const items=[name?('WELCOME '+name.toUpperCase()):'STUDIO SOUND',...(s.song?['NOW: '+String(s.song).toUpperCase()]:[]),...stats.map(x=>x.label+'  '+x.value)];
   const tape=items.join('   ◆   ')+'   ◆   ';
-  g.font='bold 10px '+F;g.textBaseline='middle';const tw=g.measureText(tape).width||1,off=(t*28)%tw;
-  g.fillStyle='#e8ecff';for(let x=-off;x<W;x+=tw)g.fillText(tape,x+8,132);
-  // LED scanlines + glass reflection + bezel
-  g.fillStyle='rgba(0,0,0,.16)';for(let y=0;y<H;y+=3)g.fillRect(0,y,W,1);
-  const glass=g.createLinearGradient(0,0,W*.6,H);glass.addColorStop(0,'rgba(255,255,255,.07)');glass.addColorStop(.35,'rgba(255,255,255,0)');
-  g.fillStyle=glass;g.fillRect(0,0,W,H);
-  const sx=((t*45)%620)-200,sheen=g.createLinearGradient(sx,0,sx+90,0);
+  w.font='bold 11px '+F;w.textBaseline='middle';const tw=w.measureText(tape).width||1,off=(t*30)%tw;
+  w.fillStyle='#e8ecff';for(let x=-off;x<W;x+=tw)w.fillText(tape,x+8,161);
+  // LED scanlines + glass reflection + light sweep + bezel
+  w.fillStyle='rgba(0,0,0,.16)';for(let y=0;y<H;y+=3)w.fillRect(0,y,W,1);
+  const glass=w.createLinearGradient(0,0,W*.6,H);glass.addColorStop(0,'rgba(255,255,255,.07)');glass.addColorStop(.35,'rgba(255,255,255,0)');
+  w.fillStyle=glass;w.fillRect(0,0,W,H);
+  const sx=((t*48)%660)-210,sheen=w.createLinearGradient(sx,0,sx+95,0);
   sheen.addColorStop(0,'rgba(255,255,255,0)');sheen.addColorStop(.5,'rgba(255,255,255,.05)');sheen.addColorStop(1,'rgba(255,255,255,0)');
-  g.fillStyle=sheen;g.fillRect(0,0,W,H);
-  g.strokeStyle='rgba(255,255,255,.10)';g.lineWidth=1.5;g.strokeRect(.75,.75,W-1.5,H-1.5);
+  w.fillStyle=sheen;w.fillRect(0,0,W,H);
+  w.strokeStyle='rgba(255,255,255,.10)';w.lineWidth=1.5;w.strokeRect(.75,.75,W-1.5,H-1.5);
+  // map onto the monitor: each destination column takes the matching board column (true perspective)
+  const M=WALL,x0=M.tx,x1=771;
+  g.save();g.imageSmoothingEnabled=true;
+  for(let X=x0;X<x1;X+=2){
+    const u0=(X-M.tx)/(M.a-M.e*X),u1=Math.min(W,(X+2-M.tx)/(M.a-M.e*(X+2)));
+    const den=M.e*u0+1,top=(M.b*u0+M.ty)/den,bottom=(M.b*u0+M.c*H+M.ty)/den;
+    g.drawImage(wallBoard,u0*2,0,Math.max(.5,(u1-u0)*2),wallBoard.height,X,top,2.6,bottom-top);
+  }
   g.restore();
 }
 

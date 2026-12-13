@@ -53,34 +53,38 @@ body.ws-on .main{min-width:0;}
 .ws-stage{position:relative;aspect-ratio:1672/941;container-type:inline-size;}
 .ws-stage>img{position:absolute;inset:0;width:100%;height:100%;display:block;}
 .ws-stage::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,5,10,0) 52%,rgba(5,5,10,.78) 80%,#05050a 100%);pointer-events:none;}
-/* The live wall screen, an LED billboard drawn exactly over the monitor in the room art
-   (canvas 1672x941, monitor at 405,140, 356x145, sheared 0.1). 1 canvas px = 1/16.72 cqw. */
-.ws-wall{position:absolute;left:24.222%;top:14.878%;width:21.292%;height:15.409%;transform:skewY(5.711deg);transform-origin:0 0;overflow:hidden;
-  --acc:#3ff0dc;background:radial-gradient(ellipse 60% 70% at 26% 43%,color-mix(in srgb,var(--acc) 30%,transparent),transparent 70%),linear-gradient(135deg,#070b16,#0b0a18 60%,#1a0820);
-  font-family:'Segoe UI',Arial,sans-serif;box-shadow:inset 0 0 0 .09cqw rgba(255,255,255,.1);transition:--acc .4s;}
+/* The live wall screen: an LED billboard laid exactly onto the monitor in the room art.
+   The scene layer is the art's own size (1672x941) scaled to fit; the board is 380x176 and a
+   perspective transform puts its corners on the monitor (394,126 / 771,175 / 394,314 / 771,319). */
+.ws-scene{position:absolute;left:0;top:0;width:1672px;height:941px;transform-origin:0 0;transform:scale(var(--ws-scale,.7));pointer-events:none;}
+.ws-wall{position:absolute;left:0;top:0;width:380px;height:176px;transform-origin:0 0;overflow:hidden;
+  transform:matrix3d(1.6120614,0.26966374,0,0.00080409357,0,1.0681818,0,0,0,0,1,0,394,126,0,1);
+  --acc:#3ff0dc;font-family:'Segoe UI',Arial,sans-serif;color:#fff;
+  background:radial-gradient(ellipse 62% 75% at 27% 44%,color-mix(in srgb,var(--acc) 30%,transparent),transparent 70%),linear-gradient(135deg,#070b16,#0b0a18 60%,#1a0820);
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.1);}
 .ws-wall::before{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
-  background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 .06cqw,transparent .06cqw .18cqw),linear-gradient(150deg,rgba(255,255,255,.07),transparent 40%);}
-.ws-wall::after{content:"";position:absolute;top:0;bottom:0;width:30%;z-index:3;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,255,255,.05),transparent);animation:wsSheen 8s linear infinite;}
-@keyframes wsSheen{from{transform:translateX(-120%)}to{transform:translateX(420%)}}
-.ws-wall-top{position:absolute;left:0;right:0;top:0;height:1.14cqw;background:rgba(255,255,255,.04);display:flex;align-items:center;justify-content:space-between;padding:0 .6cqw 0 .5cqw;
-  font-size:.54cqw;font-weight:700;letter-spacing:.04em;color:#e9f6ff;border-bottom:.07cqw solid transparent;
-  border-image:linear-gradient(90deg,#3ff0dc,#a98bff,#ff9a4a) 1;}
-.ws-live{display:flex;align-items:center;gap:.3cqw;color:#ffd6e0;}
-.ws-live i{width:.36cqw;height:.36cqw;border-radius:50%;background:#ff406e;box-shadow:0 0 0 .14cqw rgba(255,64,110,.25);animation:wsLive 1.6s ease-in-out infinite;}
-@keyframes wsLive{50%{box-shadow:0 0 0 .26cqw rgba(255,64,110,.08)}}
-.ws-wall-in{position:absolute;left:.72cqw;right:.72cqw;top:1.55cqw;transition:opacity .45s ease,transform .45s ease;}
-.ws-wall-in.out{opacity:0;transform:translateX(-1.8cqw);}
-.ws-wall-label{color:var(--acc);font-weight:700;font-size:.6cqw;letter-spacing:.03em;}
-.ws-wall-title{font-weight:800;font-size:1.91cqw;line-height:1.2;margin-top:.3cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;
-  text-shadow:0 0 .85cqw color-mix(in srgb,var(--acc) 80%,transparent);}
-.ws-wall-sub{color:#b9bdd0;font-size:.66cqw;margin-top:.25cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:76%;}
-.ws-wall-eq{position:absolute;right:.72cqw;top:5.3cqw;height:1.08cqw;width:3.8cqw;display:flex;align-items:flex-end;gap:.08cqw;}
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px),linear-gradient(150deg,rgba(255,255,255,.07),transparent 40%);}
+.ws-wall::after{content:"";position:absolute;top:0;bottom:0;width:95px;z-index:3;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,255,255,.05),transparent);animation:wsSheen 8s linear infinite;}
+@keyframes wsSheen{from{transform:translateX(-120px)}to{transform:translateX(500px)}}
+.ws-wall-top{position:absolute;left:0;right:0;top:0;height:22px;background:rgba(255,255,255,.04);display:flex;align-items:center;justify-content:space-between;padding:0 11px 0 9px;
+  font-size:10px;font-weight:700;letter-spacing:.04em;color:#e9f6ff;}
+.ws-wall-top::after{content:"";position:absolute;left:0;right:0;bottom:-1.3px;height:1.3px;background:linear-gradient(90deg,#3ff0dc,#a98bff,#ff9a4a);}
+.ws-live{display:flex;align-items:center;gap:6px;color:#ffd6e0;}
+.ws-live i{width:7px;height:7px;border-radius:50%;background:#ff406e;box-shadow:0 0 0 3px rgba(255,64,110,.25);animation:wsLive 1.6s ease-in-out infinite;}
+@keyframes wsLive{50%{box-shadow:0 0 0 6px rgba(255,64,110,.08)}}
+.ws-wall-in{position:absolute;left:13px;right:13px;top:30px;transition:opacity .45s ease,transform .45s ease;}
+.ws-wall-in.out{opacity:0;transform:translateX(-30px);}
+.ws-wall-label{color:var(--acc);font-weight:700;font-size:11px;letter-spacing:.03em;}
+.ws-wall-title{font-weight:800;font-size:38px;line-height:1.2;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  text-shadow:0 0 16px color-mix(in srgb,var(--acc) 80%,transparent);}
+.ws-wall-sub{color:#b9bdd0;font-size:12px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:270px;}
+.ws-wall-eq{position:absolute;right:11px;top:112px;height:22px;width:75px;display:flex;align-items:flex-end;gap:1.6px;}
 .ws-wall-eq i{flex:1;height:30%;background:var(--acc);opacity:.85;animation:wsBar 1.4s ease-in-out infinite alternate;}
-.ws-wall-eq i:nth-child(n+9){background:#a98bff;}
+.ws-wall-eq i:nth-child(n+10){background:#a98bff;}
 @keyframes wsBar{from{height:16%}to{height:100%}}
-.ws-wall-tape{position:absolute;left:0;right:0;bottom:0;height:1.61cqw;background:rgba(0,0,0,.55);border-top:.06cqw solid transparent;
-  border-image:linear-gradient(90deg,#3ff0dc,#a98bff,#ff9a4a) 1;overflow:hidden;display:flex;align-items:center;}
-.ws-wall-tape span{white-space:nowrap;font-size:.6cqw;font-weight:700;color:#e8ecff;padding-left:.5cqw;animation:wsTape 22s linear infinite;}
+.ws-wall-tape{position:absolute;left:0;right:0;bottom:0;height:32px;background:rgba(0,0,0,.55);overflow:hidden;display:flex;align-items:center;}
+.ws-wall-tape::before{content:"";position:absolute;left:0;right:0;top:0;height:1.1px;background:linear-gradient(90deg,#3ff0dc,#a98bff,#ff9a4a);}
+.ws-wall-tape span{white-space:nowrap;font-size:11px;font-weight:700;color:#e8ecff;padding-left:8px;animation:wsTape 26s linear infinite;}
 @keyframes wsTape{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @media(prefers-reduced-motion:reduce){.ws-wall::after,.ws-wall-eq i,.ws-wall-tape span,.ws-live i{animation:none}}
 .ws-hero-copy{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:clamp(20px,3.2vw,40px);display:flex;align-items:flex-end;justify-content:space-between;gap:24px;width:100%;flex-wrap:wrap;}
@@ -1431,11 +1435,13 @@ body{overflow:auto;height:auto;}
       <section id="ws-landing" class="ws-hero" style="display:none;" aria-labelledby="ws-title">
         <div class="ws-stage">
           <img src="assets/700-studios-floor.webp" alt="The 700 Studios floor with the StudioSound crew at work" width="1672" height="941">
+          <div class="ws-scene" aria-hidden="true">
           <div class="ws-wall" id="ws-wall" aria-hidden="true">
             <div class="ws-wall-top"><span class="ws-live"><i></i>LIVE</span><span>STUDIO SOUND</span></div>
             <div class="ws-wall-in" id="ws-wall-in"><div class="ws-wall-label" id="ws-wall-label">STUDIO SOUND WELCOMES</div><div class="ws-wall-title" id="ws-wall-title">Your Studio</div><div class="ws-wall-sub" id="ws-wall-sub">700 Studios · Your crew is on the floor</div></div>
             <div class="ws-wall-eq" id="ws-wall-eq"></div>
             <div class="ws-wall-tape"><span id="ws-wall-tape"></span></div>
+          </div>
           </div>
         </div>
         <div class="ws-hero-copy">
@@ -2276,10 +2282,19 @@ function wsArtistName() {
 }
 function wsScroll() { try { document.querySelector('.main').scrollTo({ top: 0 }); } catch (e) {} }
 let wsWallTimer = null;
+let wsSceneObs = null;
+function wsSceneFit() {
+  const stage = document.querySelector('.ws-stage');
+  if (!stage) return;
+  const fit = () => stage.style.setProperty('--ws-scale', (stage.clientWidth / 1672).toFixed(5));
+  fit();
+  if (!wsSceneObs && 'ResizeObserver' in window) { wsSceneObs = new ResizeObserver(fit); wsSceneObs.observe(stage); }
+}
 function wsWallStart() {
+  wsSceneFit();
   const eq = document.getElementById('ws-wall-eq');
   if (eq && !eq.childElementCount) {
-    for (let i = 0; i < 16; i++) { const b = document.createElement('i'); b.style.animationDelay = (-(i * 0.173) % 1.4).toFixed(2) + 's'; b.style.animationDuration = (0.9 + (i * 7 % 9) / 10).toFixed(2) + 's'; eq.appendChild(b); }
+    for (let i = 0; i < 18; i++) { const b = document.createElement('i'); b.style.animationDelay = (-(i * 0.173) % 1.4).toFixed(2) + 's'; b.style.animationDuration = (0.9 + (i * 7 % 9) / 10).toFixed(2) + 's'; eq.appendChild(b); }
   }
   const name = wsArtistName() || 'Your Studio';
   const screens = [
