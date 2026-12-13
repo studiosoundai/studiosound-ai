@@ -114,5 +114,5 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     if(body===undefined)return {connected:false};
     throw Error('calendar_setup');
   }
-  return {orders:()=>api('workspace-zliing'),run,merch,lyricCover,youtube,archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar};
+  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),run,merch,lyricCover,youtube,archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar};
 }

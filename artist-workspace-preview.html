@@ -344,6 +344,8 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
 <button id="ytUpload" type="submit">Approve and upload</button><button type="button" id="ytReset" hidden>Start another upload</button></form>
 <progress id="ytProgress" max="1" value="0" aria-label="YouTube transfer progress"></progress><p id="ytTransfer" role="status"></p><div id="ytHistory"></div></section>
   <section id="ytFinance" class="opsBox" hidden><p><a href="https://zliing.com/#payouts" target="_blank" rel="noopener">Review Zliing seller payouts</a></p><h3>YouTube estimated revenue</h3><p>Last available 28-day period in USD. Carmen keeps this estimate separate from reported royalty payments.</p><button id="ytRevenueAuth" type="button">Connect revenue access</button><button id="ytRevenueRead" type="button">Check earnings</button><p id="ytRevenueText" role="status"></p></section>
+  <section id="devTraffic" class="opsBox" hidden><div class="opsTiny">FAN TRAFFIC · GOOGLE ANALYTICS</div><h3>What your Stop One page is sending</h3><div id="devTrafficBody"></div><div class="crewLinks"><a id="devTrafficLink" target="_blank" rel="noopener noreferrer">Open Analytics in Stop One</a></div></section>
+  <section id="julesStreams" class="opsBox" hidden><div class="opsTiny">STREAMING CHECK-IN · WEEKLY</div><h3>How the release is landing</h3><div id="julesStreamsBody"></div><div class="crewLinks"><button type="button" id="julesStreamsRefresh">Refresh numbers</button><button type="button" id="julesStreamsReport">Open Song Report Card</button></div></section>
 <section id="foxOps" class="opsBox" hidden>
     <div class="opsTiny">ZLIING MERCH</div><h3>Orders &amp; fulfillment</h3>
     <p id="sellerFeedStatus" role="status">Seller sync starts in the connected Studio Sound workspace.</p>
@@ -932,6 +934,10 @@ function attachOps(board){
     const actionText=waiting.length?'Blue Fox needs help with '+waiting.length+' package'+(waiting.length===1?'':'s')+source+'. Open Orders & fulfillment.':due?due.title+' · '+stamp(due.day)+'.':'Confirm the release schedule with Jules.';
     const message=tag('div','','packItem');
     message.append(tag('b','Today in the studio'),tag('p',s.song+' · '+day),tag('p','Blue Fox · '+orders),tag('p',actionText));
+    const traffic=isBlackFlag()?currentPilotInsights():null;
+    if(traffic&&(traffic.views!=null||traffic.clicks!=null))message.append(tag('p',crewName('social')+' · Stop One page: '+ssNum(traffic.views)+' views and '+ssNum(traffic.clicks)+' stream clicks in the last 28 days.'));
+    const streams=streamSummary();
+    if(streams&&(streams.fans!=null||streams.playlists!=null))message.append(tag('p',crewName('release')+' · Deezer: '+ssNum(streams.fans)+' fans'+ssDelta(streams.fans,streams.fansWas)+', on '+ssNum(streams.playlists)+' playlists'+ssDelta(streams.playlists,streams.playlistsWas)+'.'));
     if(waiting.length)message.append(action('Review orders',()=>openCrewTool('fox')));
     const box=$('opsMessage');box.replaceChildren(message);
     if(mail)box.append(tag('small','Email preview'),tag('p',s.artist+', here’s your update for '+s.song+'. '+actionText+' Release date · '+day+'.'));
@@ -945,10 +951,85 @@ function attachOps(board){
     if(deskId==='lil')renderAlerts();
   }
   document.addEventListener('studio-workspace-changed',refreshOps);
+  document.addEventListener('studio-stats-changed',refreshOps);
   return refreshOps;
 }
 
+// Dev reads the Stop One page traffic (Google Analytics, 28 days). Jules reads the weekly public streaming
+// numbers (Deezer, Last.fm) that Studio Sound's Release Watch already pulls. Lil Stoppp sums up both.
+let streamStats=null,streamStatsAt=0,streamStatsBusy=null;
+const ssNum=v=>Number.isFinite(v)?v.toLocaleString('en-US'):'—';
+const ssDelta=(v,w)=>Number.isFinite(v)&&Number.isFinite(w)&&v!==w?' ('+(v>w?'+':'−')+Math.abs(v-w).toLocaleString('en-US')+' this week)':'';
+async function loadStreamStats(force){
+  const rt=teamRuntime;
+  if(!rt?.stats){streamStats=null;return null;}
+  if(!force&&streamStats&&Date.now()-streamStatsAt<300000)return streamStats;
+  if(streamStatsBusy)return streamStatsBusy;
+  streamStatsBusy=(async()=>{
+    try{const d=await rt.stats();if(rt!==teamRuntime)return null;streamStats=d&&d.enabled?d:{enabled:false};streamStatsAt=Date.now();}
+    catch{if(rt===teamRuntime)streamStats=null;}
+    finally{streamStatsBusy=null;}
+    document.dispatchEvent(new Event('studio-stats-changed'));
+    return streamStats;
+  })();
+  return streamStatsBusy;
+}
+function streamSummary(){
+  const snaps=streamStats?.snapshots||[];if(!snaps.length)return null;
+  const a=snaps[0].data||{},b=snaps[1]?.data||{},dz=a.deezer||{},dz1=b.deezer||{},lf=a.lastfm||{},lf1=b.lastfm||{};
+  const prevSong=dz.latest&&dz1.latest&&dz1.latest.title===dz.latest.title?dz1.latest:null;
+  return {on:snaps[0].taken_on,fans:dz.fans??null,fansWas:dz1.fans??null,playlists:dz.playlists??null,playlistsWas:dz1.playlists??null,
+    titles:(dz.playlist_titles||[]).slice(0,4),song:dz.latest?.title||null,rank:dz.latest?.rank??null,rankWas:prevSong?.rank??null,
+    listeners:lf.listeners??null,listenersWas:lf1.listeners??null};
+}
+function statLine(box,title,value){const p=document.createElement('p');p.append(tag('b',title+' · '),document.createTextNode(value));box.append(p);}
+function paintDevTraffic(){
+  const box=$('devTrafficBody');box.replaceChildren();
+  $('devTrafficLink').href=StopOneArtistPage.portalUrl;$('devTrafficLink').hidden=!isBlackFlag();
+  if(!isBlackFlag()){box.append(tag('p','Fan traffic shows here once your Stop One artist page is linked to this workspace.'));return;}
+  const i=currentPilotInsights();
+  if(i.views==null&&i.clicks==null){
+    box.append(tag('p',pilotStatus==='ready'?'No saved Google Analytics report yet. Open Analytics in Stop One to sync the 28-day report, then come back.':'Sign in to Studio Sound as the artist to see your page traffic.'));
+    if(i.signups!=null)statLine(box,'Fan captures (28 days)',ssNum(i.signups));
+    return;
+  }
+  statLine(box,'Page views',ssNum(i.views));statLine(box,'Stream clicks',ssNum(i.clicks));
+  if(i.signups!=null)statLine(box,'Fan captures',ssNum(i.signups));
+  box.append(tag('small',i.window+' · last 28 days'));
+  if(Number.isFinite(i.views)&&i.views>0&&Number.isFinite(i.clicks)){
+    const rate=Math.round(i.clicks/i.views*100);
+    box.append(tag('p',crewName('social')+'’s read: '+rate+' of every 100 visitors tap through to stream. '+(rate<10?'That’s low. Move the stream buttons higher on the page and test a new hook in the next ad.':rate>=25?'That’s strong. Put more of the ad budget behind whatever is sending this traffic.':'Solid. Keep the posts that sent the most visitors in rotation.')));
+  }
+}
+function paintJulesStreams(){
+  const box=$('julesStreamsBody');box.replaceChildren();
+  $('julesStreamsRefresh').hidden=!teamRuntime;$('julesStreamsReport').hidden=!teamRuntime;
+  if(!teamRuntime){box.append(tag('p','Sign in to Studio Sound to see your weekly streaming numbers.'));return;}
+  if(streamStatsBusy&&!streamStats){box.append(tag('p','Checking this week’s numbers…'));return;}
+  if(streamStats&&streamStats.enabled===false){box.append(tag('p','Weekly streaming numbers come from the Song Report Card, which isn’t switched on for this account yet.'));return;}
+  const st=streamSummary();
+  if(!st){box.append(tag('p','Paste your Spotify artist link in the Song Report Card (Release Watch) and '+crewName('release')+' gets your Deezer and Last.fm numbers every week.'));return;}
+  if(st.fans!=null)statLine(box,'Deezer fans',ssNum(st.fans)+ssDelta(st.fans,st.fansWas));
+  if(st.playlists!=null)statLine(box,'Deezer playlists with you',ssNum(st.playlists)+ssDelta(st.playlists,st.playlistsWas));
+  if(st.song&&st.rank!=null)statLine(box,'“'+st.song+'” Deezer popularity',ssNum(st.rank)+ssDelta(st.rank,st.rankWas));
+  if(st.listeners!=null)statLine(box,'Last.fm listeners',ssNum(st.listeners)+ssDelta(st.listeners,st.listenersWas));
+  box.append(tag('small','Weekly public numbers · last sync '+st.on));
+  const reads=[];
+  if(Number.isFinite(st.playlists)&&Number.isFinite(st.playlistsWas)&&st.playlists>st.playlistsWas)reads.push('You picked up '+(st.playlists-st.playlistsWas)+' Deezer playlist'+(st.playlists-st.playlistsWas===1?'':'s')+' this week. Pitch curators who run lists like '+(st.titles.length?st.titles.map(t=>'“'+t+'”').join(', '):'those')+'.');
+  else if(Number.isFinite(st.playlists)&&Number.isFinite(st.playlistsWas)&&st.playlists<st.playlistsWas)reads.push('A Deezer playlist dropped you this week. Pitch a fresh batch of curators.');
+  if(Number.isFinite(st.rank)&&Number.isFinite(st.rankWas))reads.push(st.rank>st.rankWas?'“'+st.song+'” is climbing on Deezer. Keep the rollout going.':st.rank<st.rankWas?'“'+st.song+'” slipped on Deezer. Time for a new clip or a feature push.':'');
+  const read=reads.filter(Boolean).join(' ');
+  if(read)box.append(tag('p',crewName('release')+'’s read: '+read));
+}
+$('julesStreamsRefresh').onclick=async()=>{paintJulesStreams();await loadStreamStats(true);};
+$('julesStreamsReport').onclick=()=>teamRuntime?.youtube?.openReport();
+document.addEventListener('studio-stats-changed',()=>{if(deskId==='release')paintJulesStreams();});
+document.addEventListener('studio-workspace-changed',()=>{if(deskId==='social')paintDevTraffic();});
 function showDeskExtras(id){
+  $('devTraffic').hidden=id!=='social';$('julesStreams').hidden=id!=='release';
+  if(id==='social')paintDevTraffic();
+  if(id==='release'){paintJulesStreams();void loadStreamStats();}
+  if(id==='lil')void loadStreamStats();
   $('ytWork').hidden=id!=='social';$('ytFinance').hidden=id!=='finance';if(id==='social'||id==='finance'||id==='lil')void youtubeDesk.refresh();
   $('foxOps').hidden=id!=='fox';$('lilOps').hidden=id!=='lil';
   orderDesk?.();deskDialog.scrollTop=0;
