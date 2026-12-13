@@ -30,7 +30,13 @@ nav{display:flex;flex-wrap:wrap;gap:4px;margin:18px 0;border-bottom:1px solid va
 #tabSessionRows{padding:0;list-style:none}#tabSessionRows li{padding:9px 0;border-bottom:1px solid #493846}#tabSessionRows li strong,#tabSessionRows li span{display:block}#tabSessionRows li span{margin-top:3px;color:#d7cbd7}
 .crewLinks{display:flex;gap:9px;flex-wrap:wrap;align-items:center}#crewWork{background:var(--crew-color);color:#17151b;border:1px solid var(--crew-color);border-radius:7px;padding:9px 13px;font:600 13px/1.3 system-ui;cursor:pointer}
 .teamDesk{width:min(640px,94vw);max-height:85dvh;overflow:auto;padding:22px;background:#201a25;color:#f4eef3;border:1px solid #665068;border-radius:12px}.teamDesk::backdrop{background:#09070ed9}.teamDesk h2{font-size:clamp(20px,3vw,28px)}.teamDesk form{margin:18px 0}.teamDesk form label{margin:10px 0}.teamDesk a,.googleControls a{color:#9ae9da}.teamDesk [hidden],.googleControls [hidden]{display:none!important}.teamDesk select{background:#15121b;color:inherit;padding:8px}.toolReportGroup{padding:5px 0 5px 10px;border-left:1px solid #524553;margin:5px 0}.toolReportGroup>div{margin:7px 0}.toolReportGroup b{display:block;text-transform:capitalize;color:#addcd3}.toolReportGroup span,#deskResult p{white-space:pre-wrap;overflow-wrap:anywhere}#deskResult img{display:block;max-width:100%;max-height:45vh;margin-bottom:8px}#deskResult audio{width:100%}.googleControls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}.googleControls span{width:100%;font:13px/1.4 system-ui;color:#c9c1cd}.teamDesk #deskState{color:#a4e3d7}
-.deskExtra{margin-top:20px;border-top:1px solid #51424f;padding-top:7px}.deskExtra h3,.deskExtra h4{margin:13px 0 8px}.deskExtra label{display:block;margin:9px 0;color:#d4c7d2;font-size:13px}.deskExtra input,.deskExtra select,.deskExtra textarea{display:block;width:100%;margin-top:5px}.deskFields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.deskExtra button{margin:3px 4px 3px 0}.deskExtra img{display:block;max-width:100%;max-height:300px;margin:12px 0}.postItem{border-top:1px solid #523e4f;padding:12px 0}.postItem p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}.postItem small,#postZone{color:#b3a8b1}.deskExtra [role=status]{color:#a8ded3}.deskExtra input[type=datetime-local]{color-scheme:dark}
+.deskExtra{margin-top:20px;border-top:1px solid #51424f;padding-top:7px}.deskExtra h3,.deskExtra h4{margin:13px 0 8px}.deskExtra label{display:block;margin:9px 0;color:#d4c7d2;font-size:13px}.deskExtra input,.deskExtra select,.deskExtra textarea{display:block;width:100%;margin-top:5px}.deskFields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ytPick button{font-size:.9rem;min-height:40px;padding:8px 12px;cursor:pointer;border-radius:7px}
+#ytPickList{display:grid;gap:6px;margin-top:8px;max-height:220px;overflow:auto}
+#ytPickList button{display:flex;justify-content:space-between;gap:10px;text-align:left;width:100%;background:#122327;color:#e8f3f1;border:1px solid #335453}
+#ytPickList button small{color:#93e8df;white-space:nowrap}
+#ytFileNote{margin:8px 0 0;font-size:.9rem}
+#ytFileNote.warn{color:#ffcf6b}.deskExtra button{margin:3px 4px 3px 0}.deskExtra img{display:block;max-width:100%;max-height:300px;margin:12px 0}.postItem{border-top:1px solid #523e4f;padding:12px 0}.postItem p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}.postItem small,#postZone{color:#b3a8b1}.deskExtra [role=status]{color:#a8ded3}.deskExtra input[type=datetime-local]{color-scheme:dark}
 
 .studioStage{background:linear-gradient(115deg,#211a27,#141820 62%,#182a30);border:1px solid #474457;border-radius:18px;display:grid;grid-template-columns:minmax(230px,.82fr) minmax(0,1fr);overflow:hidden}.roomScreen{display:grid;place-items:center;background:#121119;min-width:0}.roomScreen video{width:100%;height:clamp(380px,58vh,570px);display:block;background:#111017;object-fit:contain}.studioInfo{padding:clamp(20px,3.4vw,42px);align-self:center}.studioInfo h1{font-size:clamp(34px,4.5vw,58px);margin:6px 0;letter-spacing:-.045em;line-height:1.05;overflow-wrap:anywhere}.stageLine{width:52px;height:2px;background:#f4a767;margin:20px 0 16px}.roomLink{color:#96f2e2;font-weight:600;font-size:14px;padding:7px}a.primary.action{background:var(--mint);color:#102823}#shortTools{margin:15px 0;padding:12px 0;border-top:1px solid #455057;border-bottom:1px solid #455057}#shortTools summary{color:#dcedef;font-weight:650}.studioInfo .muted{max-width:45ch}@media(max-width:660px){.studioStage{grid-template-columns:1fr}.roomScreen video{height:clamp(340px,55vh,520px)}.studioInfo{padding:18px}.stageLine{margin:13px 0}.studioInfo h1{font-size:32px}}
 
@@ -329,7 +335,8 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
 <div class="crewLinks"><button id="ytRefresh" type="button">Refresh status</button><button id="ytAnalyticsLink" type="button">Open Song Report Card</button><button id="ytAuthorize" type="button">Enable video uploads with Google</button></div>
 <h3>Publish a video or Short</h3><p>Choose a video and confirm the channel above. YouTube classifies eligible vertical videos as Shorts.</p>
 <form id="ytForm"><fieldset id="ytInputs" class="deskFields"><legend>Upload details</legend>
-<label>Video file<input id="ytFile" type="file" accept="video/mp4,video/quicktime,video/webm" required></label>
+<label>Video file<input id="ytFile" type="file" accept="video/mp4,video/quicktime,video/webm"></label>
+<div class="ytPick" style="grid-column:1/-1"><button type="button" id="ytPickOpen">Or choose from my StudioSound videos</button><div id="ytPickList" hidden></div><p id="ytFileNote" role="status"></p></div>
 <label>Title<input id="ytTitle" required maxlength="100"></label><label>Description<textarea id="ytDescription" maxlength="5000"></textarea></label>
 <label>Audience<select id="ytAudience" required><option value="">Choose audience</option><option value="no">Not made for kids</option><option value="yes">Made for kids</option></select></label>
 <label>Visibility<select id="ytVisibility"><option value="private">Private</option><option value="unlisted">Unlisted</option><option value="public">Public now</option><option value="scheduled">Schedule public release</option></select></label>
@@ -1307,6 +1314,56 @@ function createYouTubeDesk() {
   const el=id=>document.getElementById(id);
   let revenueResult='',sample=false;
   let currentTab=false, generation=0, busy=false, loading=false, active=null, report=null, publishing=null, error='';
+  let picked=null, pickGen=0;
+  // YouTube treats vertical or square videos up to 3 minutes as Shorts, and blocks a Short over 1 minute
+  // if it gets a Content ID match (most distributed songs are on Content ID).
+  function inspectVideo(file){
+    const note=el('ytFileNote'), mine=++pickGen;note.textContent='';note.className='';
+    if(!file)return;
+    const v=document.createElement('video'),url=URL.createObjectURL(file);
+    v.preload='metadata';v.muted=true;
+    v.onloadedmetadata=()=>{
+      if(mine!==pickGen){URL.revokeObjectURL(url);return;}
+      const d=v.duration,w=v.videoWidth,h=v.videoHeight;URL.revokeObjectURL(url);
+      if(!Number.isFinite(d)||!w||!h)return;
+      const len=Math.floor(d/60)+':'+String(Math.round(d%60)).padStart(2,'0'),upright=h>=w;
+      if(upright&&d>60&&d<=180){note.className='warn';note.textContent='Heads up: this '+len+' vertical video will post as a Short. YouTube blocks Shorts over 1 minute if the song gets a Content ID match. Use a 59-second clip, or a wide 16:9 version for the full song.';}
+      else note.textContent=(picked?'Using “'+picked.name+'” from your StudioSound videos · ':'')+len+(upright&&d<=180?' · posts as a Short':' · posts as a regular video');
+    };
+    v.onerror=()=>URL.revokeObjectURL(url);
+    v.src=url;
+  }
+  el('ytFile').onchange=()=>{picked=null;el('ytPickList').hidden=true;inspectVideo(el('ytFile').files[0]);};
+  el('ytPickOpen').onclick=async()=>{
+    const list=el('ytPickList'),api=teamRuntime?.youtube,gen=generation;
+    if(!api?.videos)return;
+    if(!list.hidden){list.hidden=true;return;}
+    list.hidden=false;list.replaceChildren(Object.assign(document.createElement('p'),{textContent:'Loading your videos…'}));
+    try{
+      const vids=await api.videos();if(gen!==generation)return;
+      list.replaceChildren();
+      if(!vids.length){list.append(Object.assign(document.createElement('p'),{textContent:'No saved videos yet. Lyric videos you make in StudioSound show up here once they’re saved to My Assets.'}));return;}
+      for(const it of vids){
+        const b=document.createElement('button');b.type='button';
+        const name=document.createElement('span');name.textContent=it.name;
+        const meta=document.createElement('small');meta.textContent=it.tool+(it.shape?' · '+(it.shape==='wide'?'16:9':'9:16'):'')+(it.seconds?' · '+it.seconds+'s':'');
+        b.append(name,meta);
+        b.onclick=async()=>{
+          const g=generation;el('ytFileNote').className='';el('ytFileNote').textContent='Getting “'+it.name+'”…';
+          try{
+            const r=await fetch(it.url,{cache:'no-store'});if(!r.ok)throw Error();
+            const blob=await r.blob();if(g!==generation)return;
+            const type=it.ext==='webm'?'video/webm':'video/mp4';
+            picked=new File([blob],(it.name.replace(/[^\w\- ]+/g,'').trim()||'studiosound-video')+'.'+it.ext,{type});
+            el('ytFile').value='';list.hidden=true;
+            if(!el('ytTitle').value.trim())el('ytTitle').value=it.name.slice(0,100).replace(/[<>]/g,'');
+            inspectVideo(picked);
+          }catch{if(g===generation){el('ytFileNote').className='warn';el('ytFileNote').textContent='That video couldn’t be loaded. Download it from My Assets and choose it from your device.';}}
+        };
+        list.append(b);
+      }
+    }catch(e){if(gen===generation)list.replaceChildren(Object.assign(document.createElement('p'),{textContent:e.message||'Your videos couldn’t be loaded.'}));}
+  };
   const number=v=>Number.isFinite(v)?v.toLocaleString():'—';
   function paint() {
     const snap=report?.latest, data=snap?.data||{}, week=data.week||{};
@@ -1342,6 +1399,7 @@ function createYouTubeDesk() {
     el('ytAuthorize').hidden=!teamRuntime||!report?.connected||publishing?.enabled;
     el('ytAuthorize').disabled=loading||busy;
     el('ytUpload').disabled=!teamRuntime||!publishing?.enabled||loading||busy;
+    el('ytPickOpen').disabled=!teamRuntime||!publishing?.enabled||loading||busy||!!active;
     el('ytInputs').disabled=busy||!!active;
     el('ytReset').hidden=!active||busy;
     el('ytUpload').textContent=active?'Resume approved upload':'Approve and upload';
@@ -1353,7 +1411,7 @@ function createYouTubeDesk() {
     }
   }
   function reset() {
-    sample=false;generation++;revenueResult='';busy=false;loading=false;active=null;report=null;publishing=null;error='';
+    sample=false;generation++;revenueResult='';busy=false;loading=false;active=null;report=null;publishing=null;error='';picked=null;pickGen++;el('ytPickList').hidden=true;el('ytFileNote').textContent='';
     el('ytForm').reset();el('ytProgress').value=0;el('ytTransfer').textContent='';paint();
   }
   async function refresh() {
@@ -1406,7 +1464,7 @@ function createYouTubeDesk() {
     busy=true;
     try {
       if(!active){
-        const file=el('ytFile').files[0], title=el('ytTitle').value.trim(),visibility=el('ytVisibility').value,channel=report?.link?.channel_id;
+        const file=picked||el('ytFile').files[0], title=el('ytTitle').value.trim(),visibility=el('ytVisibility').value,channel=report?.link?.channel_id;
         if(!file||!file.size||!title||!channel||!el('ytAudience').value)throw Error('Choose a video, title, audience and connected channel.');
         const due=visibility==='scheduled'?new Date(el('ytTime').value):null;
         if(due&&!(due.getTime()>Date.now()))throw Error('Choose a future release time.');
@@ -1427,7 +1485,7 @@ function createYouTubeDesk() {
       }
       if(!valid())return;
       el('ytProgress').value=1;el('ytTransfer').textContent='YouTube confirmed '+reply.title+' · '+(reply.publishAt?'Scheduled '+new Date(reply.publishAt).toLocaleString():reply.privacy||'Uploaded')+'.';
-      log('Dev · '+el('ytTransfer').textContent);persist();active=null;el('ytFile').value='';busy=false;await refresh();
+      log('Dev · '+el('ytTransfer').textContent);persist();active=null;el('ytFile').value='';picked=null;el('ytFileNote').textContent='';busy=false;await refresh();
     } catch(err){if(valid())el('ytTransfer').textContent=err.message;}
     finally{if(valid()){busy=false;paint();}}
   };

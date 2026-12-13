@@ -86,7 +86,25 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
   const youtube = {
     report: () => api('youtube-connect'),
     publish: body => api('workspace-youtube',body),
-    openReport: () => { if (!signal.aborted && isOwnAccount()) host.switchTool('report',null); }
+    openReport: () => { if (!signal.aborted && isOwnAccount()) host.switchTool('report',null); },
+    // Lyric Video and Ad Kit videos saved to My Assets, newest first (only public storage links on this Supabase project)
+    async videos(){
+      await session();
+      const {data,error}=await client.from('assets').select('name,tool,data,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(80);
+      if(error)throw Error('Your saved videos couldn’t be loaded.');
+      if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
+      let base='';try{base=new URL(client.supabaseUrl||client.storageUrl||'').origin;}catch{}
+      const out=[];
+      for(const a of data||[]){
+        const url=a?.data?.videoUrl;if(typeof url!=='string')continue;
+        let u;try{u=new URL(url);}catch{continue;}
+        if(u.protocol!=='https:'||(base&&u.origin!==base)||!u.pathname.includes('/storage/v1/object/public/assets/'))continue;
+        const ext=/\.webm$/i.test(u.pathname)?'webm':'mp4';
+        out.push({name:String(a.name||'StudioSound video').slice(0,100),tool:String(a.tool||'Video'),url:u.href,ext,shape:a.data.shape==='wide'?'wide':a.data.shape==='vertical'?'vertical':null,seconds:Number.isFinite(a.data.seconds)?a.data.seconds:null});
+        if(out.length>=20)break;
+      }
+      return out;
+    }
   };
   // Phase 2 (Studio Sound): crew tools, merch, saved desk results, room sync and Zliing orders.
   // YouTube uploads: api/workspace-youtube (Dev's desk). Inbox, social posting and Google Calendar arrive in
