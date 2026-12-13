@@ -32,6 +32,25 @@ body{font-family:'Sora',sans-serif;background:var(--bg);color:var(--text);overfl
 .logoname{font-size:13px;font-weight:800;color:#fff;}
 .sidebar-section{padding:12px 12px 4px;}
 .sidebar-label{color:#5a5a72;font-size:10px;font-weight:700;letter-spacing:0.06em;padding:0 8px;margin-bottom:6px;}
+/* ===== ARTIST WORKSPACE (Premium) ===== */
+#tool-workspace{max-width:1240px;margin:0 auto;}
+.ws-door{display:grid;overflow:hidden;border:1px solid #41364a;border-radius:16px;background:#1b1520;}
+.ws-door>img{display:block;width:100%;max-height:51vh;object-fit:cover;object-position:50% 51%;}
+.ws-copy{padding:clamp(20px,3vw,36px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 22px;align-items:center;}
+.ws-copy h1{margin:0;color:#faf4ee;font:700 clamp(24px,3.5vw,46px)/1.08 'Sora',sans-serif;letter-spacing:-.05em;}
+.ws-copy p{grid-column:1;margin:3px 0;color:#cbbfca;font-size:clamp(13px,1.2vw,17px);}
+.ws-enter{grid-row:1/3;grid-column:2;border:1px solid #a4ede7;padding:11px 19px;display:inline-flex;align-items:center;gap:18px;border-radius:7px;color:#08221f;background:#8be9df;font:700 14px 'Sora',sans-serif;cursor:pointer;}
+.ws-enter:hover{background:#b5fff8;}.ws-enter:focus-visible{outline:3px solid #fff9ef;outline-offset:3px;}
+.ws-note{border:1px solid var(--border);background:var(--card);border-radius:14px;padding:22px;color:var(--muted);font-size:13px;line-height:1.6;}
+.ws-note h2{color:#fff;font-size:18px;margin-bottom:6px;}
+.ws-note a,.ws-note button{display:inline-block;margin-top:12px;}
+.ws-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
+.ws-back{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:6px 12px;font:600 12px 'Sora',sans-serif;cursor:pointer;}
+.ws-back:hover{color:#fff;border-color:#5a5a72;}
+.ws-pill{font:700 10px 'Sora',sans-serif;letter-spacing:.06em;color:#8ee6d7;background:#0e2a28;border:1px solid #2b5c57;border-radius:6px;padding:4px 8px;}
+.ws-bar small{color:#8a8aa6;font-size:11px;}
+.ws-frame{display:block;width:100%;height:calc(100dvh - 150px);min-height:560px;border:0;border-radius:12px;background:#100e16;}
+@media(max-width:650px){.ws-copy{grid-template-columns:1fr}.ws-enter{grid-column:1;grid-row:auto;justify-self:start;margin-top:12px}.ws-door>img{min-height:165px}.ws-frame{height:calc(100dvh - 120px);min-height:480px}}
 .sidebar-item{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;transition:all 0.15s;margin-bottom:2px;border:none;background:transparent;width:100%;text-align:left;font-family:'Sora',sans-serif;}
 .sidebar-item:hover{background:var(--card);color:#fff;}
 .sidebar-item.active{background:#00FFD115;color:var(--neon);}
@@ -439,6 +458,7 @@ body{overflow:auto;height:auto;}
   <div class="sidebar-nav">
   <div class="sidebar-section">
     <div class="sidebar-label">TOOLS</div>
+    <button class="sidebar-item ws-gate" style="display:none;" onclick="switchTool('workspace',this)"><i class="ti ti-building-skyscraper"></i> Artist Workspace</button>
     <button class="sidebar-item" onclick="switchTool('forecast',this)"><i class="ti ti-chart-line"></i> Earnings Forecast <span class="badge">NEW</span></button>
     <button class="sidebar-item rc-gate" style="display:none;" onclick="switchTool('report',this)"><i class="ti ti-report-analytics"></i> Song Report Card <span class="badge">NEW</span></button>
     <button class="sidebar-item mx-gate" style="display:none;" onclick="switchTool('master',this)"><i class="ti ti-adjustments-horizontal"></i> Mastering <span class="badge">NEW</span></button>
@@ -1345,6 +1365,28 @@ body{overflow:auto;height:auto;}
       </div>
     </div>
 
+    <!-- ARTIST WORKSPACE (Premium) -->
+    <div id="tool-workspace" class="hidden">
+      <div id="ws-loading" class="ws-note">Checking your access…</div>
+      <div id="ws-locked" class="ws-note" style="display:none;"></div>
+      <section id="ws-landing" class="ws-door" style="display:none;" aria-labelledby="ws-title">
+        <img src="assets/700-studios-room.webp" alt="The 700 Studios room with the StudioSound crew at work" width="1126" height="606">
+        <div class="ws-copy">
+          <h1 id="ws-title">Studio Sound Artist Workspace</h1>
+          <p>Meet your crew, check your release, and review what needs your approval.</p>
+          <button type="button" class="ws-enter" onclick="wsEnterStudio()">My Studio <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+      <div id="ws-studio" style="display:none;">
+        <div class="ws-bar">
+          <button type="button" class="ws-back" onclick="wsShowLanding()">← Artist Workspace</button>
+          <span class="ws-pill">PILOT</span>
+          <small id="ws-studio-note">Some figures in the room are samples until your accounts are connected.</small>
+        </div>
+        <div id="ws-frame-box"></div>
+      </div>
+    </div>
+
     <!-- EARNINGS FORECAST -->
     <div id="tool-forecast" class="hidden">
       <div class="generator" style="align-items:start;">
@@ -1749,6 +1791,7 @@ setTimeout(() => { try { ssTagNotes(); } catch (e) {} }, 0);
 
 sbAuth.auth.getSession().then(async ({ data }) => {
   if (!data.session) {
+    try { if (/^#(artist-)?workspace$/i.test(location.hash)) localStorage.setItem('ssNext', 'workspace'); } catch (e) {}
     window.location.href = 'signin.html';
     return;
   }
@@ -1761,6 +1804,7 @@ sbAuth.auth.getSession().then(async ({ data }) => {
   // managers: which account are we working in? (must be known before anything loads or saves)
   await mgInit();
   rwInit();
+  wsCheck();
 
   // show real plan in sidebar
   if (!mgActing) try {
@@ -1865,7 +1909,8 @@ function applyDeepLink() {
     '#resize':'resize', '#wav':'audio', '#audio':'audio', '#trim':'trim', '#split':'split',
     '#forecast':'forecast', '#earnings':'forecast',
     '#meta':'meta', '#metadata':'meta', '#check':'check', '#checklist':'check',
-    '#ads':'ads', '#ad':'ads', '#adgenerator':'ads', '#master':'master', '#mastering':'master', '#report':'report', '#reportcard':'report'
+    '#ads':'ads', '#ad':'ads', '#adgenerator':'ads', '#master':'master', '#mastering':'master', '#report':'report', '#reportcard':'report',
+    '#workspace':'workspace', '#artist-workspace':'workspace'
   };
   let tool = map[(location.hash || '').toLowerCase()];
   // New artists who clicked a tool on the homepage signed up first: send them to that tool once.
@@ -2099,14 +2144,103 @@ function closeSidebar() {
   document.getElementById('sb-overlay').classList.remove('show');
 }
 
+// ====== ARTIST WORKSPACE (Premium) ======
+// The server decides access (api/workspace.js): Premium accounts, founders, and managers inside a Premium
+// artist's account, limited to the pilot list until WORKSPACE_PUBLIC=true. Nothing here trusts currentPlan.
+// The room itself is the partner's page (artist-workspace-preview.html), loaded unchanged in a same-origin frame.
+let wsAccess = null, wsChecking = null, wsFrame = null, wsUnmount = null;
+function wsCheck() {
+  wsChecking = (async () => {
+    try {
+      const r = await fetch('/api/workspace', { headers: await authHeaders(), cache: 'no-store' });
+      const d = await r.json().catch(() => ({}));
+      wsAccess = r.ok && d.enabled ? d : { enabled: false, reason: d.reason || 'unavailable' };
+    } catch (e) { wsAccess = { enabled: false, reason: 'unavailable' }; }
+    document.querySelectorAll('.ws-gate').forEach(el => { el.style.display = wsAccess.enabled ? '' : 'none'; });
+    return wsAccess;
+  })();
+  return wsChecking;
+}
+function wsPanels(which) {
+  ['ws-loading', 'ws-locked', 'ws-landing', 'ws-studio'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.style.display = id === which ? '' : 'none';
+  });
+}
+async function wsOpen() {
+  wsPanels('ws-loading');
+  const a = await wsCheck();            // re-checked on every visit, so plan changes apply right away
+  if (window.__ssTool !== 'workspace') return;
+  if (a.enabled) { wsShowLanding(); return; }
+  const box = document.getElementById('ws-locked');
+  let h;
+  if (a.reason === 'plan') {
+    h = mgActing
+      ? '<h2>Artist Workspace is part of Premium</h2>This artist’s plan doesn’t include Artist Workspace. Ask them to upgrade to Premium.'
+      : '<h2>Artist Workspace is part of Premium</h2>Your own crew of agents that run your release, merch and stats in one studio. Upgrade to Premium to open it.<br><a class="topbar-btn" href="pricing.html">See Premium</a>';
+  } else if (a.reason === 'pilot') {
+    h = '<h2>Artist Workspace is coming soon</h2>We’re opening it to Premium artists in waves. You’ll see it here as soon as your studio is ready.';
+  } else if (a.reason === 'signin') {
+    window.location.href = 'signin.html'; return;
+  } else {
+    h = '<h2>Artist Workspace couldn’t open</h2>Check your connection and open the tab again.';
+  }
+  box.innerHTML = h;
+  wsPanels('ws-locked');
+}
+function wsScroll() { try { document.getElementById('tool-workspace').scrollIntoView({ block: 'start' }); } catch (e) {} }
+function wsShowLanding() { wsClose(); wsPanels('ws-landing'); wsScroll(); }
+function wsClose() {
+  try { wsUnmount && wsUnmount(); } catch (e) {}
+  wsUnmount = null;
+  if (wsFrame) { wsFrame.remove(); wsFrame = null; }
+}
+async function wsEnterStudio() {
+  const a = await wsCheck();
+  if (!a.enabled) { wsOpen(); return; }
+  wsClose();
+  wsPanels('ws-studio');
+  wsScroll();
+  const accountId = a.account_id || (currentUser && currentUser.id) || '';
+  const owner = !!a.owner && !mgActing;
+  const startUser = currentUser && currentUser.id;
+  document.getElementById('ws-studio-note').textContent = owner
+    ? 'Some figures in the room are samples until your accounts are connected.'
+    : 'You’re in this artist’s studio as their manager. Private Stop One numbers stay with the artist.';
+  const f = document.createElement('iframe');
+  f.className = 'ws-frame';
+  f.title = 'Studio Sound Artist Workspace';
+  f.name = 'ss-artist-workspace-' + accountId;   // the room scopes its saved state to this name
+  f.src = '/artist-workspace-preview.html#my-studio';
+  f.addEventListener('load', () => {
+    if (wsFrame !== f) return;
+    try {
+      const w = f.contentWindow, d = w.document;
+      if (w.location.origin !== location.origin) throw new Error('origin');
+      // The room's own preview header is replaced by the StudioSound app shell.
+      const st = d.createElement('style'); st.textContent = '.aBrand{display:none!important}'; d.head.appendChild(st);
+      const world = d.getElementById('stopOneWorldLink');
+      if (world && a.worldUrl) { world.href = a.worldUrl; world.hidden = false; }
+      if (typeof w.mountStopOneArtistPage === 'function') {
+        const isOwn = () => owner && !mgActing && !!currentUser && currentUser.id === startUser;
+        wsUnmount = w.mountStopOneArtistPage(sbAuth.auth, isOwn, location.origin);
+      }
+    } catch (e) {
+      document.getElementById('ws-studio-note').textContent = 'The studio could not load. Go back and open My Studio again.';
+    }
+  }, { once: true });
+  wsFrame = f;
+  document.getElementById('ws-frame-box').replaceChildren(f);
+}
+
 function switchTool(tool, sidebarBtn) {
   window.__ssTool = tool;
   closeSidebar();
   document.querySelectorAll('[id^="tool-"]').forEach(t => t.classList.add('hidden'));
   document.getElementById('tool-' + tool).classList.remove('hidden');
   document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c.dataset.tool === tool));
-  const titles = {art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff'};
+  const titles = {art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff', workspace:'Studio Sound Artist Workspace'};
   document.getElementById('topbar-title').textContent = titles[tool] || 'Dashboard';
+  if(tool === 'workspace') wsOpen(); else wsClose();
   if(tool === 'assets') showAssetsPanel();
   if(tool === 'settings') fillSettings();
   if(tool === 'team') { tmLoad(); gfLoad(); }

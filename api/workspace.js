@@ -1,0 +1,61 @@
+import { resolveAccount, planOf, isFounder } from './_usage.js';
+
+// Artist Workspace access (Premium only).
+// GET -> { enabled: true, plan, acting_as, owner, worldUrl? }  or  { enabled: false, reason }
+//
+// Who qualifies (decided by Saad, Dec 2026):
+//   - the account's plan in profiles.plan is 'premium' (paid or gifted; both are stored there)
+//   - founders (FOUNDER_EMAILS), for testing
+//   - a manager working inside a Premium artist's account (X-Act-As, checked against the managers table)
+//   - Staff are NOT included on their own
+//
+// Pilot rollout: until WORKSPACE_PUBLIC=true, only founders and the accounts listed in
+// WORKSPACE_PILOT_USERS (comma-separated SS user UUIDs or emails) get in. A Premium artist
+// outside the pilot gets reason 'pilot' (a "coming soon" message, not an upgrade prompt).
+//
+// The browser never decides this. Every protected workspace request goes through workspaceAccess().
+// Private Stop One numbers stay owner-only: that check lives in api/artist-workspace-pilot.js
+// and in the Stop One function itself.
+
+const list = (v) => String(v || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+
+function inPilot(accountId, accountEmail) {
+  if (String(process.env.WORKSPACE_PUBLIC || '').toLowerCase() === 'true') return true;
+  const allowed = new Set([
+    ...list(process.env.WORKSPACE_PILOT_USERS),
+    ...list(process.env.SS_BLACK_FLAG_USER_ID),
+    ...list(process.env.SS_YOUTUBE_PILOT_USER_ID),
+  ]);
+  return allowed.has(String(accountId || '').toLowerCase()) ||
+         (!!accountEmail && allowed.has(String(accountEmail).toLowerCase()));
+}
+
+function worldUrl() {
+  const raw = process.env.STOP_ONE_WORLD_URL;
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && !u.username && !u.password ? u.href : null;
+  } catch (e) { return null; }
+}
+
+export async function workspaceAccess(req) {
+  const a = await resolveAccount(req);
+  if (!a.ok) return { ok: false, status: a.status === 401 ? 401 : 403, reason: a.status === 401 ? 'signin' : 'account' };
+  const founder = !a.actingAs && isFounder(a.user.email);
+  const plan = a.actingAs ? a.accountPlan : (founder ? 'premium' : await planOf(a.accountId));
+  if (plan !== 'premium') return { ok: false, status: 403, reason: 'plan', plan };
+  if (!founder && !inPilot(a.accountId, a.accountEmail)) return { ok: false, status: 403, reason: 'pilot', plan };
+  return { ok: true, plan, accountId: a.accountId, actingAs: a.actingAs };
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const w = await workspaceAccess(req);
+  if (!w.ok) return res.status(w.status).json({ enabled: false, reason: w.reason });
+  const out = { enabled: true, plan: w.plan, acting_as: !!w.actingAs, owner: !w.actingAs, account_id: w.accountId };
+  const world = worldUrl();
+  if (world) out.worldUrl = world;
+  return res.status(200).json(out);
+}
