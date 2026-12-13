@@ -114,5 +114,22 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     if(body===undefined)return {connected:false};
     throw Error('calendar_setup');
   }
-  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),run,merch,lyricCover,youtube,archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar};
+  // Carmen: a distributor CSV/Excel report or an earnings screenshot -> monthly totals (Earnings Forecast's own reader)
+  async function readEarnings(file){
+    await session();
+    if(typeof host.fcReadFileMonths!=='function')throw Error('Open Earnings Forecast in Studio Sound to read earnings files.');
+    const r=await host.fcReadFileMonths(file);
+    if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
+    return {months:(r.months||[]).filter(m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m.month)&&Number.isFinite(m.amount)&&m.amount>=0),currency:r.currency||'USD',note:r.note||''};
+  }
+  // Jules: the numbers read from the artist's latest Song Report Card (Spotify for Artists, distributor dashboards)
+  async function lastReportCard(){
+    await session();
+    const {data,error}=await client.from('assets').select('name,data,created_at').eq('user_id',userId).eq('tool','Report Card').order('created_at',{ascending:false}).limit(1);
+    if(error)throw Error('Your Report Card couldn’t be loaded.');
+    if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
+    const a=(data||[])[0];if(!a?.data?.metrics)return null;
+    return {name:String(a.name||'Song Report Card'),when:String(a.created_at||'').slice(0,10),metrics:a.data.metrics};
+  }
+  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar};
 }
