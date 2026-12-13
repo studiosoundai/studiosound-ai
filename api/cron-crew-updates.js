@@ -1,5 +1,6 @@
 import { db } from './_watch.js';
 import { workspaceEligible } from './workspace.js';
+import { speak, spokenWeekly, saveVoiceNote } from './_voice.js';
 import { crewContext, crewDigest, releaseMove, findAlerts, saveMessage, sendCrewEmail, markEmailed, crewEmailHtml, plainText, prefsOf, byOwner } from './_crew.js';
 
 // Daily crew run (Vercel cron, 9am New York). For every Artist Workspace account that has opened its inbox:
@@ -63,7 +64,11 @@ export default async function handler(req, res) {
         if (weekly && prefs.weekly) {
           const d = crewDigest(ctx, names);
           if (d.sections.some(s => s.lines.length) || d.needs.length) {
-            const r = await post(t, 'weekly-' + day, 'weekly', { title: 'Your crew’s week', intro: st.song ? `Here’s where “${st.song}” stands.` : 'Here’s what your crew is seeing.', sections: d.sections, needs: d.needs }, `Your crew’s week${st.song ? ' · ' + st.song : ''}`);
+            let voiceUrl = null;
+            if (prefs.voice && t.email) {   // a one-minute voice note from Lil, linked in the email
+              try { voiceUrl = await saveVoiceNote(t.owner_id, 'weekly-' + day, await speak(spokenWeekly('', st.song, d.sections, d.needs))); } catch (e) { voiceUrl = null; }
+            }
+            const r = await post(t, 'weekly-' + day, 'weekly', { title: 'Your crew’s week', intro: st.song ? `Here’s where “${st.song}” stands.` : 'Here’s what your crew is seeing.', sections: d.sections, needs: d.needs, voiceUrl }, `Your crew’s week${st.song ? ' · ' + st.song : ''}`);
             if (r.saved) report.weekly++; if (r.emailed) report.emailed++;
           }
         }

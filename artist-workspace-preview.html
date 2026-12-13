@@ -186,7 +186,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
 .opsBox .opsHint{font-size:.875rem;color:#c9becf;margin-top:12px}
 .opsBox summary{padding:10px 0;cursor:pointer}
 #foxOps:not([hidden])+section+form{border-top:1px solid #51424f;padding-top:14px}
-#wideStudio .ytSwitch{display:flex;gap:5px}#wideStudio .ytSwitch button{flex:1;padding:7px;background:#261e2b;color:#c6b6c9}#wideStudio .ytSwitch button[aria-pressed=true]{background:#4c2538;color:#fff;border-color:#b55c7f}#ytWork[hidden],#ytSummary[hidden],#stopAnalytics[hidden],#ytScheduled[hidden]{display:none!important}#ytPeriod{color:#d9cbd7}#wideStudio #ytOpen{margin-top:7px;color:#f6da88;background:#332b23;padding:7px;text-align:left;width:100%}#ytInputs{min-width:0;border:1px solid #554856}#ytInputs label{display:grid;gap:3px}#ytInputs input,#ytInputs textarea,#ytInputs select{max-width:100%;min-width:0;width:100%}#ytHistory a{display:block;color:#8ae5da;padding:4px 0}#ytReport p{font-size:14px}#ytWork button{min-height:40px}</style><style id="artist-inbox-ui">.conversation .thread{max-height:26rem;overflow:auto}.thread article{margin:12px 0;padding:12px 14px;border-radius:12px;background:#18272b;white-space:pre-wrap;overflow-wrap:anywhere}.thread small{color:#9bdcd4}.thread p{margin:4px 0}.thread .outgoing{margin-left:12%;background:#243036}.conversation textarea,dialog textarea{width:100%}.askLil{display:block;margin:12px 0 12px auto}.currentDrop{display:flex;gap:18px;align-items:center}.currentDrop img{width:clamp(68px,18vw,118px);aspect-ratio:1;object-fit:cover;border-radius:10px}.currentDrop button,.card button,dialog button{margin:3px}.card summary{cursor:pointer;font-weight:bold}.card details .card{border:0}#calendar>.split{align-items:start}#needs .row button{display:block}@media(max-width:700px){.askLil{position:sticky;top:5px;z-index:4}.conversation{grid-row:1}.currentDrop{gap:10px}.currentDrop h2{font-size:1.25rem}nav[aria-label="Workspace"]{display:grid;grid-template-columns:1fr 1fr}#release{display:flex;flex-direction:column}#release>div:nth-child(2){order:-1}}.crewPrefs{display:grid;gap:4px;margin:6px 0 10px}.crewPrefs label{display:flex;gap:8px;align-items:center;font-size:.95rem;cursor:pointer}.crewPrefs input{width:18px;height:18px;accent-color:#86e2d6}</style></head>
+#wideStudio .ytSwitch{display:flex;gap:5px}#wideStudio .ytSwitch button{flex:1;padding:7px;background:#261e2b;color:#c6b6c9}#wideStudio .ytSwitch button[aria-pressed=true]{background:#4c2538;color:#fff;border-color:#b55c7f}#ytWork[hidden],#ytSummary[hidden],#stopAnalytics[hidden],#ytScheduled[hidden]{display:none!important}#ytPeriod{color:#d9cbd7}#wideStudio #ytOpen{margin-top:7px;color:#f6da88;background:#332b23;padding:7px;text-align:left;width:100%}#ytInputs{min-width:0;border:1px solid #554856}#ytInputs label{display:grid;gap:3px}#ytInputs input,#ytInputs textarea,#ytInputs select{max-width:100%;min-width:0;width:100%}#ytHistory a{display:block;color:#8ae5da;padding:4px 0}#ytReport p{font-size:14px}#ytWork button{min-height:40px}</style><style id="artist-inbox-ui">.conversation .thread{max-height:26rem;overflow:auto}.thread article{margin:12px 0;padding:12px 14px;border-radius:12px;background:#18272b;white-space:pre-wrap;overflow-wrap:anywhere}.thread small{color:#9bdcd4}.thread p{margin:4px 0}.thread .outgoing{margin-left:12%;background:#243036}.conversation textarea,dialog textarea{width:100%}.askLil{display:block;margin:12px 0 12px auto}.currentDrop{display:flex;gap:18px;align-items:center}.currentDrop img{width:clamp(68px,18vw,118px);aspect-ratio:1;object-fit:cover;border-radius:10px}.currentDrop button,.card button,dialog button{margin:3px}.card summary{cursor:pointer;font-weight:bold}.card details .card{border:0}#calendar>.split{align-items:start}#needs .row button{display:block}@media(max-width:700px){.askLil{position:sticky;top:5px;z-index:4}.conversation{grid-row:1}.currentDrop{gap:10px}.currentDrop h2{font-size:1.25rem}nav[aria-label="Workspace"]{display:grid;grid-template-columns:1fr 1fr}#release{display:flex;flex-direction:column}#release>div:nth-child(2){order:-1}}.crewPrefs{display:grid;gap:4px;margin:6px 0 10px}.crewPrefs label{display:flex;gap:8px;align-items:center;font-size:.95rem;cursor:pointer}.crewPrefs input{width:18px;height:18px;accent-color:#86e2d6}.voiceRow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.voiceRow button{min-height:40px;padding:8px 12px;border-radius:7px;cursor:pointer}.talkLil{background:#91e9da;color:#102127;border:1px solid #8de3d6;font-weight:700}</style></head>
 <body>
 <header class="aBrand"><strong id="appBrand">StudioSound.ai</strong><a href="#home" id="appHome" hidden>StudioSound home</a><span class="demoMark">WORKSPACE PREVIEW</span></header>
 <main id="studioLanding">
@@ -358,7 +358,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <p class="opsHint">This checklist tracks packing only. Manage labels, tracking and shipment confirmation in <a href="https://zliing.com/" target="_blank" rel="noopener noreferrer">Zliing</a>. Samples never affect your store.</p>
   </section>
   <section id="lilOps" class="opsBox" hidden>
-    <div class="opsTiny">STUDIO ASSISTANT</div><h3>Your daily briefing</h3>
+    <div class="opsTiny">STUDIO ASSISTANT</div><h3>Your daily briefing</h3><div class="crewLinks"><button type="button" id="playBriefing">▶ Play my briefing</button></div>
     <p id="ytBrief" hidden></p><p><a href="https://zliing.com/#support" target="_blank" rel="noopener">Open Zliing support</a></p><div id="opsMessage" aria-live="polite"></div>
     <h4>Preview your updates</h4>
     <label><input type="checkbox" id="opsMail"> Daily email to my Studio Sound address</label>
@@ -961,6 +961,24 @@ function attachOps(board){
   document.addEventListener('studio-stats-changed',refreshOps);
   return refreshOps;
 }
+
+// Voice: Lil Stoppp reads things aloud (StudioSound's voice, or the browser's own voice as a fallback)
+let lilPlayer=null,voiceUnlocked=false;
+function unlockVoice(){   // call inside a tap: phones only allow sound that starts from one
+  if(voiceUnlocked)return;voiceUnlocked=true;
+  try{lilPlayer=new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=');lilPlayer.play().catch(()=>{});}catch{}
+  try{if('speechSynthesis' in window)speechSynthesis.speak(new SpeechSynthesisUtterance(''));}catch{}
+}
+function stopLil(){try{lilPlayer?.pause();}catch{}try{speechSynthesis.cancel();}catch{}}
+async function lilSpeak(text){
+  stopLil();text=String(text||'').replace(/[“”]/g,'').replace(/\s+/g,' ').trim().slice(0,1400);if(!text)return;
+  try{
+    if(teamRuntime?.voice){const d=await teamRuntime.voice({action:'speak',text});
+      if(d.audio){lilPlayer=lilPlayer||new Audio();lilPlayer.src=d.audio;await lilPlayer.play();return;}}
+  }catch{}
+  if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(text);u.rate=1.02;speechSynthesis.speak(u);}
+}
+$('playBriefing').onclick=()=>{unlockVoice();lilSpeak($('opsMessage').innerText.split(/\n(?:Email preview|Example urgent text)/)[0]);};
 
 // Carmen: earnings from a CSV/Excel report (most accurate) or a screenshot, merged into the royalties box for review.
 $('moneyCsv').onclick=()=>$('moneyCsvFile').click();
@@ -2989,13 +3007,15 @@ draw();
  const inbox=node('section','','card conversation');panel.before(inbox);
  const header=node('h2','Lil Stoppp inbox'),meta=node('p','','muted'),list=node('div','','thread'),prefs=node('button',''),status=node('p','','help');
  const prefBox=node('div','','crewPrefs'),prefHint=node('p','','help');
- const kinds=[['weekly','Monday crew update'],['release','Release-week daily moves'],['alerts','Alerts when something moves']];
+ const kinds=[['weekly','Monday crew update'],['release','Release-week daily moves'],['alerts','Alerts when something moves'],['voice','Voice note from Lil in my Monday email']];
  const boxes={};for(const [k,label] of kinds){const l=node('label','');const c=document.createElement('input');c.type='checkbox';boxes[k]=c;l.append(c,document.createTextNode(' '+label));prefBox.append(l);
   c.onchange=async()=>{c.disabled=true;try{info={...info,...await teamRuntime.inbox({action:'preferences',prefs:{[k]:c.checked}})};status.textContent=label+(c.checked?' on.':' off.')}catch(e){status.textContent='Could not change that setting.';c.checked=!c.checked}finally{c.disabled=false}}}
  prefBox.append(prefHint);
  status.setAttribute('role','status');list.setAttribute('aria-label','Conversation history');
  const form=node('form',''),label=node('label','Message Lil Stoppp'),input=node('textarea',''),send=node('button','Send message','primary');
- input.rows=2;input.maxLength=2000;input.required=true;label.append(input);form.append(label,send);inbox.append(header,meta,prefs,prefBox,list,form,status);
+ input.rows=2;input.maxLength=2000;input.required=true;label.append(input);
+ const talk=node('button','🎙 Talk to Lil','talkLil');talk.type='button';const playLast=node('button','▶ Play latest update');playLast.type='button';
+ const voiceRow=node('div','','voiceRow');voiceRow.append(talk,playLast);form.append(label,send,voiceRow);inbox.append(header,meta,prefs,prefBox,list,form,status);
  const previewKey=()=>storageKey+'.inbox.'+String(s.artistId||s.artist);
  function saved(){try{return JSON.parse(localStorage.getItem(previewKey())||'[]')}catch{return []}}
  let info={},sending=false,lastAttempt=null,loadSeq=0;
@@ -3021,6 +3041,34 @@ draw();
     const result=await teamRuntime.inbox({action:'message',...lastAttempt});warning=result.warning||'';}
    input.value='';lastAttempt=null;await refresh();list.scrollTop=list.scrollHeight;status.textContent=warning||'Message saved.';
   }catch(e){status.textContent=e.message||'Send failed. Your draft is still here.'}finally{sending=false;send.disabled=false}
+  if(speakNext){speakNext=false;const last=[...(info.messages||[])].reverse().find(m=>m.role==='assistant');if(last)lilSpeak(last.body);}
+ };
+ // Voice: hold a short conversation. Tap to talk, tap again to send; Lil answers out loud.
+ let rec=null,speakNext=false;
+ playLast.onclick=()=>{unlockVoice();const rows=info.messages||saved();const last=[...rows].reverse().find(m=>m.role==='assistant');if(last)lilSpeak(last.body);else status.textContent='No update from Lil yet.';};
+ talk.onclick=async()=>{
+  unlockVoice();
+  if(rec){rec.stop();return;}
+  if(sample||!teamRuntime?.voice){status.textContent='Sign in to Studio Sound to talk to Lil.';return;}
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){status.textContent='This browser can’t record. Type your message instead.';return;}
+  let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}catch{status.textContent='Allow the microphone to talk to Lil.';return;}
+  const type=['audio/webm;codecs=opus','audio/mp4','audio/webm','audio/ogg'].find(t=>MediaRecorder.isTypeSupported?.(t))||'';
+  const chunks=[],started=Date.now();
+  rec=new MediaRecorder(stream,type?{mimeType:type,audioBitsPerSecond:32000}:undefined);
+  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  const tick=setInterval(()=>{const sec=Math.round((Date.now()-started)/1000);talk.textContent='■ Send · 0:'+String(sec).padStart(2,'0');if(sec>=60)rec?.stop();},500);
+  rec.onstop=async()=>{
+   clearInterval(tick);stream.getTracks().forEach(t=>t.stop());const mime=(rec.mimeType||type||'audio/webm').split(';')[0];rec=null;talk.textContent='🎙 Talk to Lil';
+   const blob=new Blob(chunks,{type:mime});if(blob.size<800){status.textContent='Tap, talk, then tap again to send.';return;}
+   status.textContent='Listening…';talk.disabled=true;
+   try{const audio=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(blob);});
+    const {text}=await teamRuntime.voice({action:'listen',audio});
+    if(!text){status.textContent='I didn’t catch that. Try again.';return;}
+    input.value=text;speakNext=true;form.requestSubmit();
+   }catch(e){status.textContent=e.message||'Voice didn’t go through. Type it instead.';}
+   finally{talk.disabled=false;}
+  };
+  rec.start(250);talk.textContent='■ Send · 0:00';status.textContent='Recording… tap again to send.';
  };
  function openInbox(){setTab('calendar');refresh();inbox.scrollIntoView({block:'center'});input.focus({preventScroll:true})}
  const command=el('command').closest('.card');command.hidden=true;
