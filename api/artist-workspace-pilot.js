@@ -1,5 +1,5 @@
 // Place in Studio Sound's api/ directory beside its existing _usage.js.
-import { resolveAccount, planOf } from './_usage.js';
+import { resolveAccount, planOf, isFounder } from './_usage.js';
 
 const reportUrl='https://dupyinyjahkuykzjckwx.supabase.co/functions/v1/studio-sound-artist-page';
 export default async function handler(req,res) {
@@ -14,7 +14,8 @@ export default async function handler(req,res) {
     const account=await resolveAccount(req);
     if(!account.ok) return res.status(account.status||401).json({error:'sign_in'});
     if(account.actingAs) return res.status(403).json({error:'artist_owner_required'});
-    if(await planOf(account.accountId)!=='premium') return res.status(403).json({error:'premium'});
+    // Founder accounts (FOUNDER_EMAILS) count as Premium here, the same as everywhere else in StudioSound.
+    if(!isFounder(account.user?.email) && await planOf(account.accountId)!=='premium') return res.status(403).json({error:'premium'});
     const response=await fetch(reportUrl,{headers:{Authorization:req.headers.authorization},redirect:'error',
       signal:AbortSignal.timeout(20000),cache:'no-store'});
     const body=await response.json();
