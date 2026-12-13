@@ -46,7 +46,7 @@ export async function workspaceAccess(req) {
   const plan = a.actingAs ? a.accountPlan : (founder ? 'premium' : await planOf(a.accountId));
   if (plan !== 'premium') return { ok: false, status: 403, reason: 'plan', plan };
   if (!founder && !inPilot(a.accountId, a.accountEmail)) return { ok: false, status: 403, reason: 'pilot', plan };
-  return { ok: true, plan, accountId: a.accountId, actingAs: a.actingAs };
+  return { ok: true, plan, accountId: a.accountId, accountEmail: a.accountEmail || (a.user && a.user.email) || '', actingAs: a.actingAs };
 }
 
 export default async function handler(req, res) {

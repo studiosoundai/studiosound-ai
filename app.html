@@ -2356,9 +2356,34 @@ async function wsEnterStudio() {
       w.__ssArtistName = wsArtistName();   // the big wall screen welcomes the artist by name
       const world = d.getElementById('stopOneWorldLink');
       if (world && a.worldUrl) { world.href = a.worldUrl; world.hidden = false; }
+      const isOwn = () => owner && !mgActing && !!currentUser && currentUser.id === startUser;
       if (typeof w.mountStopOneArtistPage === 'function') {
-        const isOwn = () => owner && !mgActing && !!currentUser && currentUser.id === startUser;
         wsUnmount = w.mountStopOneArtistPage(sbAuth.auth, isOwn, location.origin);
+      }
+      // Phase 2: the crew desks run the artist's real StudioSound tools, save their results,
+      // keep the room in sync across devices and show Zliing orders at Blue Fox's desk.
+      // Owner only; a manager sees the studio without running the artist's crew.
+      if (owner && typeof w.mountWorkspaceTools === 'function') {
+        const life = new AbortController();
+        const stopPage = wsUnmount;
+        wsUnmount = () => { life.abort(); if (stopPage) stopPage(); };
+        Promise.all([import('/crew-runtime.mjs'), import('/order-feed.mjs')]).then(([crew, feed]) => {
+          if (wsFrame !== f || life.signal.aborted) return;
+          const runtime = crew.createCrewRuntime({ client: sbAuth, userId: startUser, isOwnAccount: isOwn, host: window, signal: life.signal });
+          const stopTools = w.mountWorkspaceTools(runtime, isOwn);
+          const stopFeed = feed.watchSellerOrders({
+            load: runtime.orders,
+            current: () => wsFrame === f && isOwn(),
+            publish: data => w.dispatchEvent(new w.CustomEvent('studiosound:seller-orders', { detail: data }))
+          });
+          wsUnmount = () => {
+            try { stopFeed(); } catch (e) {}
+            try { if (typeof stopTools === 'function') stopTools(); } catch (e) {}
+            life.abort(); if (stopPage) stopPage();
+          };
+        }).catch(() => {
+          if (wsFrame === f) document.getElementById('ws-studio-note').textContent = 'The crew desks could not load. Go back and open My Studio again.';
+        });
       }
     } catch (e) {
       document.getElementById('ws-studio-note').textContent = 'The studio could not load. Go back and open My Studio again.';
