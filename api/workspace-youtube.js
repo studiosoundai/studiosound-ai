@@ -2,7 +2,7 @@ import {randomBytes,createHash} from 'node:crypto';
 import {workspaceAccess} from './workspace.js';
 import {db} from './_watch.js';
 import {lock,unlock,myChannel,refreshAccess,SCOPES,baseUrl} from './_youtube.js';
-import {uploadScope,metadata,rangeFor,nextByte,fail} from './_youtube-upload.mjs';
+import {uploadScope,metadata,rangeFor,nextByte,fail} from './_youtube-upload.js';
 
 // Artist Workspace: Dev's YouTube desk (from the Black Flag pilot handoff).
 // GET                                  -> { enabled, revenueEnabled, receipts }
