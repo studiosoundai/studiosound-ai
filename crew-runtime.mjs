@@ -107,13 +107,8 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     }
   };
   // Phase 2 (Studio Sound): crew tools, merch, saved desk results, room sync and Zliing orders.
-  // YouTube uploads: api/workspace-youtube (Dev's desk). Inbox, social posting and Google Calendar arrive in
-  // later phases. Leaving inbox/posts out makes the room use its local fallbacks; calendar says it's on the way.
-  async function calendar(body){
-    await session();
-    if(body===undefined)return {connected:false};
-    throw Error('calendar_setup');
-  }
+  // YouTube uploads: api/workspace-youtube (Dev's desk). Crew inbox, voice and Google Calendar are live.
+  // Social posting arrives later; leaving posts out makes the room use its local fallback.
   // Carmen: a distributor CSV/Excel report or an earnings screenshot -> monthly totals (Earnings Forecast's own reader)
   async function readEarnings(file){
     await session();
@@ -131,5 +126,5 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     const a=(data||[])[0];if(!a?.data?.metrics)return null;
     return {name:String(a.name||'Song Report Card'),when:String(a.created_at||'').slice(0,10),metrics:a.data.metrics};
   }
-  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar};
+  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
 }
