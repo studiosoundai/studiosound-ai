@@ -1,0 +1,100 @@
+// Studio Sound Artist Workspace crew runtime (from the Black Flag pilot handoff, Phase 2 scope).
+import {createDeskArchive} from './desk-archive.mjs';
+export const toolPaths={lil:'chat',engineer:'master',design:'generate-art',release:'generate-plan',social:'generate-ads',finance:'generate-forecast'};
+
+export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
+  async function session(){
+    if(signal.aborted||!isOwnAccount())throw Error('Open your own artist workspace.');
+    const {data,error}=await client.auth.getSession();
+    if(signal.aborted||!isOwnAccount()||error||data.session?.user.id!==userId)throw Error('Sign in to your Studio Sound artist account again.');
+    return data.session;
+  }
+  async function api(path,body){
+    const auth=await session();
+    const r=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+auth.access_token,'Content-Type':'application/json'},
+      body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal});
+    const d=await r.json().catch(()=>({}));if(!r.ok){
+      const error=Error(d.error==='not_enabled'?'This tool is unavailable on your Studio Sound account.':d.error||'Studio Sound could not complete this request.');
+      if(path==='master'&&typeof d.job==='string')error.job=d.job;
+      if(path.startsWith('master?job=')&&r.status===404)error.clearJob=true;
+      throw error;
+    }
+    if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
+    return d;
+  }
+  async function run(id,ctx,input,progress){
+    const {artist,song,date,direction}=ctx,brief=input.note?.trim()||direction;
+    if(id==='lil'){const d=await api('chat',{messages:[{role:'user',content:'Artist: '+artist+'\nRelease: '+song+'\nRelease date: '+date+'\n'+input.note}],tool:'plan'});if(!d.reply)throw Error('The assistant returned no reply.');return {text:d.reply};}
+    if(id==='design'){
+      const d=await api('generate-art',{prompt:'Square release cover for '+song+' by '+artist+'. '+brief});
+      const image=d.data?.[0]?.url;if(!/^data:image\/(png|jpeg|webp);base64,/.test(image||''))throw Error('No cover image was returned.');
+      return {image};
+    }
+    if(id==='release')return {report:await api('generate-plan',{projectName:song,releaseDate:date,artistName:artist,details:brief,genre:input.genre||'',careerStage:'',city:'',budget:''})};
+    if(id==='social')return {report:await api('generate-ads',{artist,title:song,releaseDate:date,status:date<new Date().toISOString().slice(0,10)?'out':'upcoming',
+      platform:input.platform,vibe:brief+' Write for '+ctx.destination+'.',budgetMode:'recommend',goal:'streams'})};
+    if(id==='finance'){
+      const monthly=input.months;if(!Array.isArray(monthly)||monthly.length<2)throw Error('Enter at least two months of royalties.');
+      if(typeof host.fcProject!=='function')throw Error('Open Earnings Forecast in Studio Sound to use the current forecast model.');
+      const {stats,scenarios}=host.fcProject(monthly);
+      return {report:await api('generate-forecast',{monthly:monthly.slice(-12),stats,scenarios,currency:'USD',genre:'',city:'',releasesPerYear:host.fcSongsPlanned?.()||0})};
+    }
+    if(id==='engineer'){
+      let job=input.job;
+      if(!job){
+        const f=input.file;if(!f||!f.size||f.size>200*1048576||!(/\.(wav|aif|aiff|flac|mp3|m4a)$/i.test(f.name)))throw Error('Choose a WAV, AIFF, FLAC, MP3 or M4A file under 200 MB.');
+        const enabled=await api('master');if(!enabled.enabled)throw Error('Mastering is unavailable on this Studio Sound account.');
+        await session();const ext=f.name.split('.').pop().toLowerCase(),path=userId+'/'+crypto.randomUUID()+'/mix.'+ext;
+        progress('Uploading your mix');const upload=await client.storage.from('mastering').upload(path,f,{upsert:false,contentType:f.type||'application/octet-stream'});
+        if(upload.error)throw Error('The mix could not be uploaded.');
+        const d=await api('master',{action:'start',input_path:path,file_name:f.name,style:'balanced',loudness:'standard',strength:1});
+        if(!d.job)throw Error('Mastering did not return a job.');job=d.job;progress('Mastering preview queued',job);
+      }
+      for(let i=0;i<80;i++){
+        const d=await api('master?job='+encodeURIComponent(job));
+        if(d.status==='done'){if(!/^https:\/\//.test(d.preview_url||''))throw Error('This preview is unavailable.');return {audio:d.preview_url,masterJob:job};}
+        if(d.status==='failed')throw Object.assign(Error(d.error||'Mastering failed. Choose a mix to try again.'),{clearJob:true});
+        progress('Mastering preview · '+(d.status||'queued'),job);
+        await new Promise(resolve=>setTimeout(resolve,3000));
+      }
+      throw Error('The preview is still processing. Check the same job again.');
+    }
+    throw Error('Unknown team tool.');
+  }
+  async function merch(imageData,productType,color,title,send){
+    if(!/^data:image\/(png|jpeg|webp);base64,/.test(imageData||''))throw Error('Choose artwork for this mockup.');
+    if(imageData.length>4*1024*1024)throw Error('Use artwork smaller than 3 MB.');
+    if(send){
+      const reply=await api('zliing-send',{imageData,productType,color,title});
+      if(!reply.ok)throw Error('The Zliing draft was not confirmed.');
+      return {sent:true,next:reply.approved_seller?'https://zliing.com/#products':reply.has_account?'https://zliing.com/#seller':'https://zliing.com/#signin'};
+    }
+    const reply=await api('generate-merch',{imageData,productType,color,prompt:title});
+    const image=reply.data?.[0]?.url;
+    if(!/^data:image\/(png|jpeg|webp);base64,/.test(image||''))throw Error('No mockup image was returned.');
+    return {image,productType,color,title};
+  }
+  async function lyricCover(image,title){
+    await session();
+    const field=host.document.getElementById('lv-title');
+    if(!field||typeof host.lvLoadBg!=='function'||typeof host.switchTool!=='function')throw Error('Open Lyric Video Creator in Studio Sound.');
+    if(field.value.trim()&&field.value.trim()!==title)throw Error('Finish or clear the other lyric-video draft in Studio Sound first.');
+    const blob=await (await fetch(image,{signal})).blob();
+    await session();field.value=title;host.lvLoadBg({files:[new File([blob],'release-cover.'+(blob.type.split('/')[1]||'png'),{type:blob.type})]});
+    host.switchTool('lyric',null);
+  }
+  const youtube = {
+    report: () => api('youtube-connect'),
+    publish: body => api('workspace-youtube',body),
+    openReport: () => { if (!signal.aborted && isOwnAccount()) host.switchTool('report',null); }
+  };
+  // Phase 2 (Studio Sound): crew tools, merch, saved desk results, room sync and Zliing orders.
+  // YouTube uploads: api/workspace-youtube (Dev's desk). Inbox, social posting and Google Calendar arrive in
+  // later phases. Leaving inbox/posts out makes the room use its local fallbacks; calendar says it's on the way.
+  async function calendar(body){
+    await session();
+    if(body===undefined)return {connected:false};
+    throw Error('calendar_setup');
+  }
+  return {orders:()=>api('workspace-zliing'),run,merch,lyricCover,youtube,archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar};
+}
