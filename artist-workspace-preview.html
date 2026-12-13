@@ -2528,6 +2528,17 @@ let renderStudioShort=null, renderStudioFrame=null;
   g.restore();
 }
 
+  // Small idle moments for the crew at their desks: a lean back, a stretch or a nod every several seconds.
+  // Walkers (Lil Stoppp, Blue Fox) and Nova already move on their own routes.
+  function idleMove(m,t){
+    if(placing||['lil','fox','engineer'].includes(m.id))return null;
+    const seed=[...m.id].reduce((a,c)=>a+c.charCodeAt(0),0),period=8+seed%7,off=(seed*1.37)%period,dur=1.9;
+    const local=(t+off)%period;if(local>dur)return null;
+    const u=Math.sin(Math.PI*local/dur),kind=(Math.floor((t+off)/period)+seed)%3;
+    if(kind===0)return {dx:-2.5*u,dy:0,r:-.045*u,sx:1,sy:1};
+    if(kind===1)return {dx:0,dy:0,r:0,sx:1-.012*u,sy:1+.04*u};
+    return {dx:0,dy:-3.2*Math.abs(Math.sin(local*7.5))*u,r:.012*Math.sin(local*7.5)*u,sx:1,sy:1};
+  }
   function paint(g,t,marks) {
     if (!ready) return;
     g.drawImage(room,0,0,width,height);paintReleaseWall(g,t);
@@ -2544,6 +2555,8 @@ let renderStudioShort=null, renderStudioFrame=null;
         shade.addColorStop(0,'rgba(14,5,18,.48)');shade.addColorStop(1,'rgba(14,5,18,0)');
         g.fillStyle=shade;g.fillRect(-1,-1,2,2);g.restore();
       }
+      const idle=idleMove(m,t);
+      if(idle){const fx=p.x+p.w/2,fy=p.y+p.h;g.translate(fx+idle.dx,fy+idle.dy);g.rotate(idle.r);g.scale(idle.sx,idle.sy);g.translate(-fx,-fy);}
       g.translate(p.x+(p.flip?p.w:0),p.y); if(p.flip)g.scale(-1,1);
       if(m.id==='engineer'){
         const em=engineerMotion(t);g.scale(p.w/420,p.h/235);
