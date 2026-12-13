@@ -49,10 +49,27 @@ body.ws-on .main{min-width:0;}
 .ws-note{border:0.5px solid var(--border);background:var(--card);border-radius:16px;padding:26px;color:var(--muted);font-size:13px;line-height:1.7;max-width:640px;}
 .ws-note h2{color:#fff;font-size:18px;font-weight:800;margin-bottom:6px;}
 .ws-note .topbar-btn{display:inline-flex;margin-top:14px;text-decoration:none;}
-.ws-hero{position:relative;overflow:hidden;border:0.5px solid var(--neon);border-radius:18px;background:#05050a;min-height:min(72vh,640px);display:flex;align-items:flex-end;}
-.ws-hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 45%;}
-.ws-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,5,10,0) 30%,rgba(5,5,10,.72) 62%,#05050a 100%);}
-.ws-hero-copy{position:relative;z-index:1;padding:clamp(20px,3.2vw,40px);display:flex;align-items:flex-end;justify-content:space-between;gap:24px;width:100%;flex-wrap:wrap;}
+.ws-hero{position:relative;overflow:hidden;border:0.5px solid var(--neon);border-radius:18px;background:#05050a;}
+.ws-stage{position:relative;aspect-ratio:1672/941;container-type:inline-size;}
+.ws-stage>img{position:absolute;inset:0;width:100%;height:100%;display:block;}
+.ws-stage::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,5,10,0) 52%,rgba(5,5,10,.78) 80%,#05050a 100%);pointer-events:none;}
+/* The live wall screen, drawn exactly over the monitor in the room art (canvas 1672x941, monitor at 405,140, 356x145, sheared 0.1) */
+.ws-wall{position:absolute;left:24.222%;top:14.878%;width:21.292%;height:15.409%;transform:skewY(5.711deg);transform-origin:0 0;overflow:hidden;
+  background:linear-gradient(120deg,#0f2a2b,#111221 55%,#30152e);font-family:Arial,Helvetica,sans-serif;}
+.ws-wall::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent);width:35%;animation:wsSheen 7s linear infinite;}
+@keyframes wsSheen{from{transform:translateX(-120%)}to{transform:translateX(320%)}}
+.ws-wall-in{position:absolute;inset:0;padding:.78cqw .78cqw 0;transition:opacity .45s ease,transform .45s ease;}
+.ws-wall-in.out{opacity:0;transform:translateX(-2cqw);}
+.ws-wall-label{color:#75e9dd;font-weight:700;font-size:.78cqw;letter-spacing:.02em;}
+.ws-wall-title{color:#fff;font-weight:700;font-size:2.15cqw;line-height:1.15;margin-top:.55cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:linear-gradient(90deg,#fff,#bfeee9);-webkit-background-clip:text;background-clip:text;color:transparent;}
+.ws-wall-sub{color:#c1c4d1;font-size:.96cqw;margin-top:.4cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ws-wall-bars{position:absolute;left:.84cqw;right:.84cqw;bottom:1.15cqw;height:1.1cqw;display:flex;align-items:flex-end;gap:.18cqw;}
+.ws-wall-bars i{flex:1;background:#42cdca;height:30%;animation:wsBar 1.6s ease-in-out infinite alternate;border-radius:1px;}
+.ws-wall-bars i:nth-child(n+28){background:#b682d9;}
+@keyframes wsBar{from{height:18%}to{height:100%}}
+@media(prefers-reduced-motion:reduce){.ws-wall::before,.ws-wall-bars i{animation:none}}
+.ws-hero-copy{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:clamp(20px,3.2vw,40px);display:flex;align-items:flex-end;justify-content:space-between;gap:24px;width:100%;flex-wrap:wrap;}
 .ws-kicker{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--neon);margin-bottom:10px;}
 .ws-hero h1{margin:0;color:#fff;font-weight:900;font-size:clamp(26px,3.6vw,46px);line-height:1.04;letter-spacing:-.035em;}
 .ws-hero p{margin:10px 0 0;color:#cfd0e0;font-size:clamp(13px,1.15vw,16px);max-width:560px;line-height:1.6;}
@@ -67,10 +84,8 @@ body.ws-on .main{min-width:0;}
 .ws-frame{display:block;width:100%;height:calc(100dvh - 150px);min-height:560px;border:0.5px solid var(--border);border-radius:16px;background:#05050a;}
 @media(max-width:768px){
   .ws-modes{display:none!important;}
-  .ws-hero{min-height:0;display:block;}
-  .ws-hero>img{position:static;height:auto;aspect-ratio:1126/606;}
-  .ws-hero::after{display:none;}
-  .ws-hero-copy{padding:18px;}
+  .ws-stage::after{display:none;}
+  .ws-hero-copy{position:static;padding:18px;}
   .ws-enter{width:100%;justify-content:center;}
   .ws-frame{height:calc(100dvh - 120px);min-height:480px;border-radius:12px;}
 }
@@ -1400,7 +1415,13 @@ body{overflow:auto;height:auto;}
       <div id="ws-loading" class="ws-note">Opening your workspace…</div>
       <div id="ws-locked" class="ws-note" style="display:none;"></div>
       <section id="ws-landing" class="ws-hero" style="display:none;" aria-labelledby="ws-title">
-        <img src="assets/700-studios-room.webp" alt="The 700 Studios room with the StudioSound crew at work" width="1126" height="606">
+        <div class="ws-stage">
+          <img src="assets/700-studios-floor.webp" alt="The 700 Studios floor with the StudioSound crew at work" width="1672" height="941">
+          <div class="ws-wall" aria-hidden="true">
+            <div class="ws-wall-in" id="ws-wall-in"><div class="ws-wall-label" id="ws-wall-label">STUDIO SOUND WELCOMES</div><div class="ws-wall-title" id="ws-wall-title">Your Studio</div><div class="ws-wall-sub" id="ws-wall-sub">700 Studios · Your crew is on the floor</div></div>
+            <div class="ws-wall-bars" id="ws-wall-bars"></div>
+          </div>
+        </div>
         <div class="ws-hero-copy">
           <div>
             <div class="ws-kicker"><i class="ti ti-sparkles"></i> 700 STUDIOS · YOUR CREW</div>
@@ -2232,9 +2253,43 @@ async function wsOpen() {
   box.innerHTML = h;
   wsPanels('ws-locked');
 }
+function wsArtistName() {
+  if (mgActing) return mgActing.name || '';
+  const m = (currentUser && currentUser.user_metadata) || {};
+  return (m.artist_name || m.full_name || [m.first_name, m.last_name].filter(Boolean).join(' ') || '').trim();
+}
 function wsScroll() { try { document.querySelector('.main').scrollTo({ top: 0 }); } catch (e) {} }
-function wsShowLanding() { wsClose(); wsPanels('ws-landing'); wsScroll(); }
+let wsWallTimer = null;
+function wsWallStart() {
+  const bars = document.getElementById('ws-wall-bars');
+  if (bars && !bars.childElementCount) {
+    for (let i = 0; i < 54; i++) { const b = document.createElement('i'); b.style.animationDelay = (-(i * 0.137) % 1.6).toFixed(2) + 's'; b.style.animationDuration = (1.1 + (i * 7 % 9) / 10).toFixed(2) + 's'; bars.appendChild(b); }
+  }
+  const name = wsArtistName() || 'Your Studio';
+  const screens = [
+    ['STUDIO SOUND WELCOMES', name, '700 Studios · Your crew is on the floor'],
+    ['YOUR CREW', '7 on the floor', 'Release, merch, mixes, socials and money'],
+    ['TODAY IN THE STUDIO', 'Live stats inside', 'Open My Studio to see your numbers move']
+  ];
+  let k = 0;
+  const show = () => {
+    const [l, t, sub] = screens[k % screens.length];
+    document.getElementById('ws-wall-label').textContent = l;
+    document.getElementById('ws-wall-title').textContent = t;
+    document.getElementById('ws-wall-sub').textContent = sub;
+  };
+  show();
+  clearInterval(wsWallTimer);
+  wsWallTimer = setInterval(() => {
+    const box = document.getElementById('ws-wall-in');
+    box.classList.add('out');
+    setTimeout(() => { k++; show(); box.classList.remove('out'); }, 450);
+  }, 5000);
+}
+function wsWallStop() { clearInterval(wsWallTimer); wsWallTimer = null; }
+function wsShowLanding() { wsClose(); wsPanels('ws-landing'); wsScroll(); wsWallStart(); }
 function wsClose() {
+  wsWallStop();
   try { wsUnmount && wsUnmount(); } catch (e) {}
   wsUnmount = null;
   if (wsFrame) { wsFrame.remove(); wsFrame = null; }
@@ -2263,6 +2318,7 @@ async function wsEnterStudio() {
       if (w.location.origin !== location.origin) throw new Error('origin');
       // The room's own preview header is replaced by the StudioSound app shell.
       const st = d.createElement('style'); st.textContent = '.aBrand{display:none!important}'; d.head.appendChild(st);
+      w.__ssArtistName = wsArtistName();   // the big wall screen welcomes the artist by name
       const world = d.getElementById('stopOneWorldLink');
       if (world && a.worldUrl) { world.href = a.worldUrl; world.hidden = false; }
       if (typeof w.mountStopOneArtistPage === 'function') {
