@@ -89,13 +89,12 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     openReport: () => { if (!signal.aborted && isOwnAccount()) host.switchTool('report',null); }
   };
   // Phase 2 (Studio Sound): crew tools, merch, saved desk results, room sync and Zliing orders.
-  // Inbox, social posting, Google Calendar and YouTube uploads arrive in later phases. Leaving
-  // inbox/posts out makes the room use its local fallbacks; calendar and uploads say they're on the way.
+  // YouTube uploads: api/workspace-youtube (Dev's desk). Inbox, social posting and Google Calendar arrive in
+  // later phases. Leaving inbox/posts out makes the room use its local fallbacks; calendar says it's on the way.
   async function calendar(body){
     await session();
     if(body===undefined)return {connected:false};
     throw Error('calendar_setup');
   }
-  youtube.publish=async()=>{throw Error('Video uploads from the studio are coming in the next update. Upload in YouTube Studio for now.');};
   return {orders:()=>api('workspace-zliing'),run,merch,lyricCover,youtube,archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar};
 }

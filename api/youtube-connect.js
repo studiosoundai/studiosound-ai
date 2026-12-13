@@ -42,7 +42,7 @@ export default async function handler(req, res) {
       const old = (await db(`youtube_links?user_id=eq.${uid}&select=refresh_token`))[0];
       if (old) { try { await revoke(unlock(old.refresh_token)); } catch (e) {} }
       await db('youtube_links?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: { user_id: uid, channel_id: ch.id, channel_title: ch.title, channel_image: ch.image, refresh_token: lock(t.refresh_token), connected_at: new Date().toISOString(), last_error: null } });
+        body: { user_id: uid, channel_id: ch.id, channel_title: ch.title, channel_image: ch.image, refresh_token: lock(t.refresh_token), workspace_upload_channel: null, workspace_revenue_channel: null, connected_at: new Date().toISOString(), last_error: null } });
       try { await pullAndSave(uid); } catch (e) { console.error('yt first pull', e); }
       return back(req, res, 'connected');
     } catch (e) {
