@@ -67,7 +67,11 @@ export default async function handler(req, res) {
     if (!w.ok) return res.status(w.status || 401).json({ error: w.reason === 'signin' ? 'sign_in' : 'premium_owner' });
     if (w.actingAs) return res.status(403).json({ error: 'premium_owner' });
     const target = byUser(w.accountId), b = req.body || {};
-    if (req.method === 'POST' && b.action === 'disconnect') { await db(target, { method: 'DELETE' }); setCookie(res, '', 0); return res.json({ connected: false }); }
+    if (req.method === 'POST' && b.action === 'disconnect') {
+      const [old] = await db(target + '&select=refresh_secret');
+      if (old && old.refresh_secret) { try { await fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(unlock(old.refresh_secret)), { method: 'POST', signal: AbortSignal.timeout(8000) }); } catch (e) {} }
+      await db(target, { method: 'DELETE' }); setCookie(res, '', 0); return res.json({ connected: false });
+    }
     if (!c.id || !c.secret) return res.status(503).json({ error: 'calendar_setup' });
     if (req.method === 'POST' && b.action === 'start') {
       const state = random(), browser = random(), verifier = random();
