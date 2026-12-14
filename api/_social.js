@@ -12,7 +12,7 @@ export const DESTINATIONS = ['artist_fan_page', 'artist_own_page'];
 export const socialReady = () => !!process.env.BUNDLE_SOCIAL_API_KEY;
 const API = 'https://api.bundle.social/api/v1/';
 const SITE = (process.env.SITE_URL || 'https://studiosound.ai').replace(/\/$/, '');
-const TYPE = { instagram: 'INSTAGRAM', facebook: 'FACEBOOK', threads: 'THREADS', youtube: 'YOUTUBE', tiktok: 'TIKTOK' };
+export const TYPE = { instagram: 'INSTAGRAM', facebook: 'FACEBOOK', threads: 'THREADS', youtube: 'YOUTUBE', tiktok: 'TIKTOK' };
 const FROM_TYPE = Object.fromEntries(Object.entries(TYPE).map(([k, v]) => [v, k]));
 const POST_HOSTS = {
   instagram: ['instagram.com', 'www.instagram.com'],
@@ -24,13 +24,14 @@ const POST_HOSTS = {
 const fail = (message, status = 502) => Object.assign(new Error(message), { httpStatus: status });
 const safeId = v => typeof v === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(v) ? v : null;
 
-async function bs(path, { method = 'GET', body } = {}) {
+export async function bs(path, { method = 'GET', body } = {}) {
   const headers = { 'x-api-key': process.env.BUNDLE_SOCIAL_API_KEY, Accept: 'application/json' };
   if (body) headers['Content-Type'] = 'application/json';
   const r = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined, redirect: 'error', signal: AbortSignal.timeout(25000) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
     if (r.status !== 404) console.error('bundle.social', method, path.split('?')[0], r.status, JSON.stringify(d).slice(0, 240));
+    if (r.status === 402) throw fail('That needs a higher bundle.social plan.', 402);
     if (r.status === 401 || r.status === 403) throw fail('Social posting isn’t set up yet.', 503);
     if (r.status === 404) throw Object.assign(fail('Not found.', 404), { notFound: true });
     if (r.status === 429) throw fail('The social service is busy. Try again in a minute.', 429);

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { db } from './_watch.js';
 import { workspaceAccess } from './workspace.js';
+import { refreshSocial, socialSummary } from './_social-stats.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
 // Dev's release posts (from the Black Flag pilot handoff): drafts, artist approval, scheduling to Instagram,
@@ -14,6 +15,7 @@ import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, store
 // POST { action:'clips', release, series, destination, platforms:[instagram|facebook|youtube], approved:true,
 //        clips:[{ url, caption, due_at }] }  -> daily clip drops: each clip goes out once, to every chosen platform
 // POST { action:'stop', release, series }  -> cancel the clips in a series that haven't gone out yet
+// POST { action:'stats', release, refresh? } -> { summary, available } followers per account + best posts (Dev's desk, Lil's briefing)
 // GET  ?connected=1                                                  -> "connected, close this tab" page
 // Owner only, workspace accounts only. Tables: sql/workspace-social.sql. Env: BUNDLE_SOCIAL_API_KEY
 
@@ -70,6 +72,14 @@ export default async function handler(req, res) {
     const key = Buffer.from(b.release, 'utf8').toString('base64url');   // never interpolate the release label into filters
     const scope = table + '?owner_id=eq.' + encodeURIComponent(owner) + '&release_key=eq.' + key;
     if (b.action === 'list') return res.json({ posts: ((await db(scope + '&order=created_at.desc&limit=100')) || []).map(visible) });
+    if (b.action === 'stats') {
+      let available = socialReady() ? null : false, reason = socialReady() ? null : 'not_setup';
+      if (b.refresh === true && socialReady()) {   // at most once every 30 minutes per artist
+        const [last] = await db('workspace_social_snapshots?owner_id=eq.' + encodeURIComponent(owner) + '&select=pulled_at&order=pulled_at.desc.nullslast&limit=1');
+        if (!last || !last.pulled_at || Date.now() - Date.parse(last.pulled_at) > 30 * 60000) { const r = await refreshSocial(owner); available = r.available; reason = r.reason || null; }
+      }
+      return res.json({ available, reason, summary: await socialSummary(owner) });
+    }
     if (b.action === 'channels' || b.action === 'connect') {
       if (!DESTINATIONS.includes(b.destination)) throw bad('Choose where to post.');
       if (!socialReady()) return b.action === 'channels' ? res.json({ configured: false, instagramOnly: false, channels: [] }) : res.status(409).json({ error: 'Social posting is being set up. Check back soon.' });

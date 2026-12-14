@@ -48,3 +48,24 @@ on conflict (id) do nothing;
 drop policy if exists "SS artist attaches own post media" on storage.objects;
 create policy "SS artist attaches own post media" on storage.objects for insert to authenticated
 with check (bucket_id = 'workspace-post-media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- social numbers (bundle.social analytics, Pro plan): one row per connected account per day, read by Dev's desk and Lil
+create table if not exists public.workspace_social_snapshots (
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  destination text not null check (destination in ('artist_fan_page','artist_own_page')),
+  platform text not null,
+  day date not null,
+  label text,
+  followers integer, following integer, views bigint, impressions bigint, likes bigint, comments bigint, post_count integer,
+  followers_week_ago integer,
+  measured_at timestamptz,
+  pulled_at timestamptz not null default now(),
+  primary key (owner_id, destination, platform, day)
+);
+create index if not exists workspace_social_snapshots_recent on public.workspace_social_snapshots (owner_id, day desc);
+alter table public.workspace_social_snapshots enable row level security;
+revoke all on public.workspace_social_snapshots from public, anon, authenticated;
+grant select, insert, update, delete on public.workspace_social_snapshots to service_role;
+-- how each post / clip did
+alter table public.workspace_social_posts add column if not exists stats jsonb;
+alter table public.workspace_social_posts add column if not exists stats_at timestamptz;

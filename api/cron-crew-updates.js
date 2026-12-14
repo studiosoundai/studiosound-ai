@@ -1,3 +1,4 @@
+import { refreshSocial } from './_social-stats.js';
 import { stopOneDay } from './workspace-command.js';
 import { db } from './_watch.js';
 import { workspaceEligible } from './workspace.js';
@@ -45,6 +46,7 @@ export default async function handler(req, res) {
         const email = await ssEmail(t.owner_id);
         if (!email || !(await workspaceEligible(t.owner_id, email))) { report.skipped++; continue; }
         report.checked++;
+        try { await refreshSocial(t.owner_id); } catch (e) { console.error('social numbers', e && e.message); }   // bundle.social analytics (Pro plan)
         const prefs = prefsOf(t), ctx = await crewContext(t.owner_id, email), st = ctx.state || {};
         const names = { lil: st.agent || 'Lil Stoppp', release: 'Jules', social: 'Dev', fox: 'Blue Fox', finance: 'Carmen' };
         // release week

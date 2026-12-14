@@ -1,3 +1,4 @@
+import { socialSummary, socialLines, socialAlerts } from './_social-stats.js';
 import crypto from 'node:crypto';
 import { db } from './_watch.js';
 import { zliingOrders } from './workspace-zliing.js';
@@ -94,12 +95,13 @@ export const plainText = ({ title, intro, sections = [], needs = [], voiceUrl })
 // ---------- what the crew knows about this artist ----------
 export async function crewContext(owner, email) {
   const safe = p => p.catch(() => null);
-  const [room, snaps, yt, card, orders] = await Promise.all([
+  const [room, snaps, yt, card, orders, social] = await Promise.all([
     safe(db('workspace_room_state?' + byOwner(owner) + '&select=state')),
     safe(db('music_snapshots?user_id=eq.' + encodeURIComponent(owner) + '&select=taken_on,data&order=taken_on.desc&limit=2')),
     safe(db('youtube_snapshots?user_id=eq.' + encodeURIComponent(owner) + '&select=taken_on,data&order=taken_on.desc&limit=1')),
     safe(db('assets?user_id=eq.' + encodeURIComponent(owner) + '&tool=eq.Report%20Card&select=name,data,created_at&order=created_at.desc&limit=1')),
     email ? safe(zliingOrders(email)) : null,
+    safe(socialSummary(owner)),
   ]);
   return {
     state: (room && room[0] && room[0].state) || null,
@@ -107,6 +109,7 @@ export async function crewContext(owner, email) {
     youtube: (yt && yt[0]) || null,
     card: card && card[0] && card[0].data && card[0].data.metrics ? { name: card[0].name, when: String(card[0].created_at || '').slice(0, 10), metrics: card[0].data.metrics } : null,
     orders: orders ? orders.orders : null,
+    social: social || null,
   };
 }
 const todayNY = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -139,6 +142,7 @@ export function crewDigest(ctx, names = {}) {
   if (vid) dev.push(`Newest video “${vid.title}”: ${num(vid.views)} views.`);
   const gv = a.genius && ((a.genius.latest && a.genius.latest.pageviews) || a.genius.pageviews);
   if (gv) dev.push(`Genius lyric views: ${num(gv)}${gv >= 1000 ? ' (people are looking up the words: a lyric video clip is a good next post)' : ''}.`);
+  dev.push(...socialLines(ctx.social));
   sections.push({ who: N('social'), lines: dev });
   const fox = [];
   if (ctx.orders) {
@@ -195,7 +199,8 @@ export function findAlerts(ctx, seen = {}) {
   if (w && w.week && w.prev_week && w.week.views >= 500 && w.week.views >= 2 * (w.prev_week.views || 0) && seen.ytWeek !== ctx.youtube.taken_on)
     out.push(`YouTube views doubled this week: ${num(w.week.views)} (up from ${num(w.prev_week.views)}).`);
   if (ctx.youtube) next.ytWeek = ctx.youtube.taken_on;
-  return { alerts: out, seen: next };
+  const soc = socialAlerts(ctx.social, next);
+  return { alerts: out.concat(soc.alerts), seen: soc.seen };
 }
 
 // ---------- Lil Stoppp's answers ----------
@@ -217,7 +222,7 @@ export async function lilAnswer(ctx, question, history = []) {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
       signal: AbortSignal.timeout(25000),
       body: JSON.stringify({ model: process.env.CREW_MODEL || 'gpt-4o-mini', temperature: 0.5, max_tokens: 350, messages: [
-        { role: 'system', content: 'You are Lil Stoppp, the studio assistant in this independent artist’s StudioSound Artist Workspace. Your crew: Jules (release plan, streaming numbers), Dev (posts, ads, YouTube, page traffic), Kai (cover art and merch design), Nova (mixing and mastering), Carmen (earnings), Blue Fox (Zliing merch orders). Talk artist-to-artist: short, warm, direct, 2-5 sentences, plain text, no markdown. Use ONLY the facts below; never invent numbers, dates or playlists. If you do not know something, say which crew member or StudioSound tool can get it. Approvals and actions happen in My Studio, so point there when needed. Dev also runs daily clip drops: in My Studio, Dev’s desk → Daily clip drops, the artist picks one video (a StudioSound lyric video or one from their device), Dev cuts it into vertical clips of 15-59 seconds and, after the artist approves, posts one a day to Instagram Reels, Facebook Reels and YouTube Shorts. Videos attached to emails aren’t used, so if they ask for clips, tell them it’s set up there (in the app chat it opens for them automatically). If they give you a whole release in one message (cover, master, merch, lyric video, clips, calendar and so on), say in one or two sentences that you laid out the plan right above the chat in My Studio for them to check and start, and that you’ll send the cover and master first.\n\nWHAT THE CREW KNOWS RIGHT NOW\n' + contextText(ctx) },
+        { role: 'system', content: 'You are Lil Stoppp, the studio assistant in this independent artist’s StudioSound Artist Workspace. Your crew: Jules (release plan, streaming numbers), Dev (posts, clip drops, social numbers, ads, YouTube, page traffic), Kai (cover art and merch design), Nova (mixing and mastering), Carmen (earnings), Blue Fox (Zliing merch orders). Talk artist-to-artist: short, warm, direct, 2-5 sentences, plain text, no markdown. Use ONLY the facts below; never invent numbers, dates or playlists. If you do not know something, say which crew member or StudioSound tool can get it. Approvals and actions happen in My Studio, so point there when needed. Dev also runs daily clip drops: in My Studio, Dev’s desk → Daily clip drops, the artist picks one video (a StudioSound lyric video or one from their device), Dev cuts it into vertical clips of 15-59 seconds and, after the artist approves, posts one a day to Instagram Reels, Facebook Reels and YouTube Shorts. Videos attached to emails aren’t used, so if they ask for clips, tell them it’s set up there (in the app chat it opens for them automatically). If they give you a whole release in one message (cover, master, merch, lyric video, clips, calendar and so on), say in one or two sentences that you laid out the plan right above the chat in My Studio for them to check and start, and that you’ll send the cover and master first.\n\nWHAT THE CREW KNOWS RIGHT NOW\n' + contextText(ctx) },
         ...history.slice(-6).map(m => ({ role: m.role === 'artist' ? 'user' : 'assistant', content: String(m.body).slice(0, 1500) })),
         { role: 'user', content: String(question).slice(0, 2000) },
       ] }),
