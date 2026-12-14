@@ -6,7 +6,7 @@
 //
 // GET  ?inspect=1  -> founders/cron only, read-only: collection names, field names/types and the artist page slugs
 // GET  ?inspect=1&slug=…&song=…  -> also a read-only preview of what release day would change on that page (no writes)
-// POST { action:'preview'|'swap', slug, song, releaseType?, cover?, hero? }  -> what changes / the result
+// POST { action:'preview'|'swap', slug, song, releaseType?, cover?, hero?, motion? (mp4 loop for Hero Motion Cover) }  -> what changes / the result
 //   Auth: Authorization: Bearer CRON_SECRET (the crew cron) or a signed-in founder (FOUNDER_EMAILS).
 // Env: FRAMER_API_KEY (from the Framer project's Site Settings), FRAMER_PROJECT_URL (optional),
 //      FRAMER_ARTIST_COLLECTION (optional; default: the collection with "Artist Name" and "Song Title" fields)
@@ -38,6 +38,7 @@ function plan(fields, item, b) {
   const byName = n => fields.find(f => norm(f.name) === n);
   const song = byName('song title'), content = byName('content'), type = byName('release type'), hero = byName('hero image');
   const art = fields.find(f => f.type === 'image' && f !== hero && /cover|art|album/i.test(f.name));
+  const motion = fields.find(f => f.type === 'file' && /motion|video|loop/i.test(f.name));
   const set = {}, before = {}, after = {};
   const put = (f, entry, shown) => { if (!f) return; set[f.id] = entry; const cur = item.fieldData[f.id]; before[f.name] = cur ? (typeof cur.value === 'object' && cur.value ? (cur.value.url || cur.value.id || '[set]') : cur.value) : null; after[f.name] = shown; };
   const text = (f, v) => f && (f.type === 'formattedText' ? { type: 'formattedText', value: '<p dir="auto">' + esc(v) + '</p>' } : { type: 'string', value: v });
@@ -49,6 +50,8 @@ function plan(fields, item, b) {
   }
   if (hero && (b.hero || b.cover)) put(hero, { type: 'image', value: b.hero || b.cover }, b.hero || b.cover);
   if (art && b.cover) put(art, { type: 'image', value: b.cover }, b.cover);
+  // the old song's moving cover must never play over the new release: new loop if we have one, otherwise cleared
+  if (motion && (b.motion || item.fieldData[motion.id] && item.fieldData[motion.id].value)) put(motion, { type: 'file', value: b.motion || null }, b.motion || '(cleared; the still cover shows)');
   return { set, before, after };
 }
 async function founder(req) {
@@ -75,7 +78,7 @@ export default async function handler(req, res) {
           const { collection, fields } = await artistCollection(framer);
           const item = collection && (await collection.getItems()).find(i => i.slug === q.slug);
           if (!item) return { slug: q.slug, found: false };
-          const p = plan(fields, item, { song: q.song.trim(), releaseType: 'Single', cover: 'https://example.com/cover.jpg', hero: 'https://example.com/hero.jpg' });
+          const p = plan(fields, item, { song: q.song.trim(), releaseType: 'Single', cover: 'https://example.com/cover.jpg', hero: 'https://example.com/hero.jpg', motion: q.motion === '0' ? null : 'https://example.com/cover-motion.mp4' });
           return { slug: q.slug, found: true, collection: collection.name, before: p.before, after: p.after };
         });
         return res.json(preview);
@@ -98,7 +101,7 @@ export default async function handler(req, res) {
     if (!['preview', 'swap'].includes(b.action)) return res.status(400).json({ error: 'Unknown action.' });
     if (typeof b.slug !== 'string' || !/^[a-z0-9-]{1,80}$/.test(b.slug) || typeof b.song !== 'string' || !b.song.trim() || b.song.length > 120)
       return res.status(400).json({ error: 'Send the artist page slug and the song title.' });
-    const body = { song: b.song.trim(), releaseType: typeof b.releaseType === 'string' ? b.releaseType : 'Single', cover: httpsUrl(b.cover), hero: httpsUrl(b.hero) };
+    const body = { song: b.song.trim(), releaseType: typeof b.releaseType === 'string' ? b.releaseType : 'Single', cover: httpsUrl(b.cover), hero: httpsUrl(b.hero), motion: httpsUrl(b.motion) };
     const out = await withFramer(async framer => {
       const { collection, fields } = await artistCollection(framer);
       if (!collection) throw Object.assign(new Error('Couldn’t find the artist pages collection in Framer.'), { status: 404 });

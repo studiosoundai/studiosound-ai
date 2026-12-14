@@ -3397,7 +3397,7 @@ draw();
    const body=mk('div');body.append(mk('b',LABEL[k]+(k==='clips'?' · '+p.clips_days+' days':'')),mk('small',WHO[k]+(st.note?' · '+st.note:'')));
    const o=st.out||{};
    const links=[];
-   if(k==='cover'){for(const [x,l] of [['distributor','3000×3000'],['square','Square'],['story','Story'],['thumb','YouTube thumb']])if(o[x])links.push([l,o[x]]);}
+   if(k==='cover'){for(const [x,l] of [['distributor','3000×3000'],['square','Square'],['story','Story'],['thumb','YouTube thumb'],['motion','Motion cover']])if(o[x])links.push([l,o[x]]);}
    if(k==='lyric_vertical'&&o.url)links.push(['Watch',o.url]);if(k==='lyric_wide'&&o.url)links.push(['Watch',o.url]);
    if(k==='youtube'&&o.videoId)links.push(['YouTube Studio','https://studio.youtube.com/video/'+o.videoId+'/edit']);
    if(links.length){const ln=mk('div','','runLinks');for(const [l,u] of links){const a=mk('a',l);a.href=u;a.target='_blank';a.rel='noopener noreferrer';ln.append(a);}body.append(ln);}
@@ -3460,6 +3460,31 @@ draw();
   const b=mk('canvas');b.width=Math.round(W/8);b.height=Math.round(H/8);const bg=b.getContext('2d');bg.filter='blur(4px)';const r=Math.max(b.width/i.width,b.height/i.height);bg.drawImage(i,(b.width-i.width*r)/2,(b.height-i.height*r)/2,i.width*r,i.height*r);
   g.imageSmoothingQuality='high';g.drawImage(b,-W*.04,-H*.04,W*1.08,H*1.08);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,0,W,H);
   const side=Math.round(Math.min(W,H)*(W>H?.86:.9));g.drawImage(i,(W-side)/2,(H-side)/2,side,side);return c;}
+ // Motion cover for the Stop One page hero: an 8-second seamless loop made from the cover (slow push-in, drift, light sweep).
+ // MP4 only (the page has to play it everywhere); browsers that can't record MP4 skip it.
+ async function motionCover(i){
+  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)return null;
+  const mime=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1.4d0028','video/mp4;codecs=avc1.42E01F','video/mp4;codecs=avc1','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t));
+  if(!mime)return null;
+  const S=1080,LEN=8000,TAU=Math.PI*2,c=mk('canvas');c.width=S;c.height=S;const g=c.getContext('2d');g.imageSmoothingQuality='high';
+  const draw=t=>{
+   const k=(1-Math.cos(t*TAU))/2,sc=1.02+.06*k,w=S*sc,dx=Math.sin(t*TAU)*S*.012,dy=Math.sin(t*TAU*2)*S*.006;
+   g.fillStyle='#000';g.fillRect(0,0,S,S);g.drawImage(i,(S-w)/2+dx,(S-w)/2+dy,w,w);
+   const p=(t-.55)/.3;if(p>0&&p<1){const x=-S*.6+p*S*2.2,gr=g.createLinearGradient(x-S*.25,0,x+S*.25,S*.35);
+    gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(.5,'rgba(255,255,255,'+(.16*Math.sin(p*Math.PI)).toFixed(3)+')');gr.addColorStop(1,'rgba(255,255,255,0)');
+    g.save();g.globalCompositeOperation='screen';g.fillStyle=gr;g.fillRect(0,0,S,S);g.restore();}
+   const v=g.createRadialGradient(S/2,S/2,S*.42,S/2,S/2,S*.75);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,'+(.22+.06*k).toFixed(3)+')');g.fillStyle=v;g.fillRect(0,0,S,S);
+  };
+  draw(0);const rec=new MediaRecorder(c.captureStream(30),{mimeType:mime,videoBitsPerSecond:3500000}),chunks=[];
+  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  const stopped=new Promise(ok=>rec.onstop=ok);rec.start(1000);
+  await new Promise(done=>{const t0=performance.now();let over=false;
+   const fin=()=>{if(!over){over=true;clearInterval(guard);done();}};
+   const guard=setInterval(()=>{if(performance.now()-t0>=LEN+400)fin();else draw(((performance.now()-t0)%LEN)/LEN);},100);
+   const step=()=>{if(over)return;const e=performance.now()-t0;if(e>=LEN)return fin();draw(e/LEN);requestAnimationFrame(step);};requestAnimationFrame(step);});
+  draw(0);await new Promise(r=>setTimeout(r,60));rec.stop();await stopped;
+  const blob=new Blob(chunks,{type:'video/mp4'});return blob.size>20000?blob:null;
+ }
  async function fileFrom(url,name){const r=await fetch(url);if(!r.ok)throw Error('Couldn’t load '+name+'.');const b=await r.blob();return new File([b],name,{type:b.type});}
  async function songForVideo(){
   if(mem.song)return mem.song;
@@ -3480,6 +3505,7 @@ draw();
    const i=await img(r.image),out={};
    for(const [k,W,H,name] of [['distributor',3000,3000,'cover-3000.jpg'],['square',1080,1080,'cover-1080.jpg'],['story',1080,1920,'cover-story.jpg'],['thumb',1280,720,'cover-youtube.jpg']]){
     say('Kai · saving the '+k+' size…');out[k]=await rt().files.put(await toBlob(framed(i,W,H)),folder()+name);}
+   try{say('Kai · making the motion cover for the Stop One page…');const mv=await motionCover(i);if(mv)out.motion=await rt().files.put(mv,folder()+'cover-motion.mp4');}catch(e){console.warn('motion cover',e);}
    mem.coverFile=null;mem.vertical=null;mem.wide=null;
    return {note:i.width<3000?'Made at '+i.width+'px and enlarged to 3000×3000 for the distributor':'',out};
   },
