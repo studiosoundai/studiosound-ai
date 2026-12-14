@@ -1,5 +1,5 @@
 import { db } from './_watch.js';
-import { workspaceAccess } from './workspace.js';
+import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { thread, saveMessage, sendCrewEmail, crewEmailHtml, plainText, markEmailed } from './_crew.js';
 
 // "Hey Lil Stoppp…" release commands. One spoken or typed message becomes a release run that the crew works through
@@ -17,7 +17,7 @@ import { thread, saveMessage, sendCrewEmail, crewEmailHtml, plainText, markEmail
 // POST { action:'approve', id }         -> { run }
 // POST { action:'finish', id, done:[], needs:[] } -> { run, emailed }
 // POST { action:'cancel', id }          -> { run }
-// Owner only, workspace accounts only. Table: sql/workspace-release-runs.sql
+// The artist or a full-control manager (recorded as started_by); view-only managers can read runs. Table: sql/workspace-release-runs.sql
 
 const T = 'workspace_release_runs';
 export const STEPS = ['master', 'cover', 'package', 'deliver', 'merch', 'lyric_vertical', 'lyric_wide', 'youtube', 'clips', 'calendar', 'stop_one'];
@@ -170,7 +170,8 @@ export default async function handler(req, res) {
     if (!['GET', 'POST'].includes(req.method)) throw bad('Use a workspace action.', 405);
     const w = await workspaceAccess(req);
     if (!w.ok) throw bad(w.reason === 'signin' ? 'Sign in to Studio Sound.' : 'Release commands are part of the Artist Workspace.', w.status || 403);
-    if (w.actingAs) throw bad('Only the artist can give Lil Stoppp release commands.', 403);
+    if (req.method === 'POST' && !canAct(w)) throw bad(managerDenied, 403);
+    const mgr = w.actingAs ? w.actorEmail : '';
     const owner = w.accountId;
     if (req.method === 'GET') return res.json({ runs: ((await db(T + '?owner_id=eq.' + encodeURIComponent(owner) + '&order=created_at.desc&limit=3')) || []).map(visible) });
     const b = req.body || {};
@@ -185,10 +186,10 @@ export default async function handler(req, res) {
       if (!plan.song || !plan.release_date) throw bad('Give the song a title and a release date first.');
       if (typeof b.command !== 'string' || !b.command.trim()) throw bad('Missing the command.');
       const rows = await db(T + '?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
-        body: { id: b.id, owner_id: owner, command: b.command.trim().slice(0, 3000), plan, steps: freshSteps(plan), status: 'running', release_date: plan.release_date } });
+        body: { id: b.id, owner_id: owner, command: b.command.trim().slice(0, 3000), plan, steps: freshSteps(plan), status: 'running', release_date: plan.release_date, ...(mgr ? { started_by: mgr } : {}) } });
       const run = (rows && rows[0]) || (await db(byId(owner, b.id)))[0];
       if (!run || run.owner_id !== owner) throw bad('That release run belongs to another account.', 409);
-      if (rows && rows[0]) await lil(owner, 'run-' + b.id + '-start', 'On it. ' + plan.song + ' drops ' + pretty(plan.release_date) + '. I’ll send you the cover and the mastered audio first, then wait for your OK before the crew builds on them.');
+      if (rows && rows[0]) await lil(owner, 'run-' + b.id + '-start', (mgr ? 'Your manager (' + mgr + ') started this release run. ' : '') + 'On it. ' + plan.song + ' drops ' + pretty(plan.release_date) + '. I’ll send you the cover and the mastered audio first, then wait for your OK before the crew builds on them.');
       return res.json({ run: visible(run) });
     }
     const [run] = await db(byId(owner, b.id));
@@ -233,7 +234,7 @@ export default async function handler(req, res) {
     }
     if (b.action === 'approve') {
       if (run.status !== 'waiting' && run.status !== 'running') return res.json({ run: visible(run) });
-      await lil(owner, 'run-' + b.id + '-approved', 'Approved. The crew is building the merch, lyric videos and clips on the new cover.');
+      await lil(owner, 'run-' + b.id + '-approved', (mgr ? 'Your manager (' + mgr + ') approved the cover and master. ' : 'Approved. ') + 'The crew is building the merch, lyric videos and clips on the new cover.');
       return res.json({ run: visible(await save({ status: 'approved' })) });
     }
     if (b.action === 'cancel') return res.json({ run: visible(await save({ status: 'cancelled' })) });

@@ -2,7 +2,10 @@
 import {createDeskArchive} from './desk-archive.mjs';
 export const toolPaths={lil:'chat',engineer:'master',design:'generate-art',release:'generate-plan',social:'generate-ads',finance:'generate-forecast'};
 
-export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
+// actAs: the artist's user id when a manager is working in that artist's account (everything then runs on the artist's
+// account: their plan, their saved work, their files). The server decides what the manager may do (view / full control).
+export function createCrewRuntime({client,userId,isOwnAccount,host,signal,actAs=null}){
+  const accountId=actAs||userId;
   async function session(){
     if(signal.aborted||!isOwnAccount())throw Error('Open your own artist workspace.');
     const {data,error}=await client.auth.getSession();
@@ -11,7 +14,7 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
   }
   async function api(path,body){
     const auth=await session();
-    const r=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+auth.access_token,'Content-Type':'application/json'},
+    const r=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+auth.access_token,'Content-Type':'application/json',...(actAs?{'X-Act-As':actAs}:{})},
       body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal});
     const d=await r.json().catch(()=>({}));if(!r.ok){
       const error=Error(d.error==='not_enabled'?'This tool is unavailable on your Studio Sound account.':d.error||'Studio Sound could not complete this request.');
@@ -21,6 +24,24 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     }
     if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
     return d;
+  }
+  // Save a file into the ARTIST's folder. bucket 'assets' -> { path, publicUrl }; 'mastering' -> { path }
+  async function store(bucket,blob,{name,ext}){
+    await session();
+    let path,publicUrl=null;
+    if(actAs){
+      const s=await api('workspace-upload',{bucket,name,ext});
+      const {error}=await client.storage.from(bucket).uploadToSignedUrl(s.path,s.token,blob,{contentType:blob.type||'application/octet-stream'});
+      if(error)throw Error('The file couldn’t be uploaded'+(/size|large/i.test(error.message||'')?' (too large).':'. Try again.'));
+      path=s.path;publicUrl=s.publicUrl||null;
+    }else{
+      path=bucket==='mastering'?accountId+'/'+crypto.randomUUID()+'/mix.'+ext:accountId+'/'+name;
+      const {error}=await client.storage.from(bucket).upload(path,blob,{upsert:bucket==='assets',contentType:blob.type||'application/octet-stream'});
+      if(error)throw Error('The file couldn’t be uploaded'+(/size|large/i.test(error.message||'')?' (too large).':'. Try again.'));
+    }
+    if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
+    if(bucket==='assets'&&!publicUrl)publicUrl=client.storage.from('assets').getPublicUrl(path).data.publicUrl;
+    return {path,publicUrl};
   }
   async function run(id,ctx,input,progress){
     const {artist,song,date,direction}=ctx,brief=input.note?.trim()||direction;
@@ -44,9 +65,8 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
       if(!job){
         const f=input.file;if(!f||!f.size||f.size>200*1048576||!(/\.(wav|aif|aiff|flac|mp3|m4a)$/i.test(f.name)))throw Error('Choose a WAV, AIFF, FLAC, MP3 or M4A file under 200 MB.');
         const enabled=await api('master');if(!enabled.enabled)throw Error('Mastering is unavailable on this Studio Sound account.');
-        await session();const ext=f.name.split('.').pop().toLowerCase(),path=userId+'/'+crypto.randomUUID()+'/mix.'+ext;
-        progress('Uploading your mix');const upload=await client.storage.from('mastering').upload(path,f,{upsert:false,contentType:f.type||'application/octet-stream'});
-        if(upload.error)throw Error('The mix could not be uploaded.');
+        const ext=f.name.split('.').pop().toLowerCase();
+        progress('Uploading your mix');let path;try{({path}=await store('mastering',f,{ext}));}catch(e){throw Error('The mix could not be uploaded.');}
         const d=await api('master',{action:'start',input_path:path,file_name:f.name,style:'balanced',loudness:'standard',strength:1});
         if(!d.job)throw Error('Mastering did not return a job.');job=d.job;progress('Mastering preview queued',job);
       }
@@ -91,7 +111,7 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     // Lyric Video and Ad Kit videos saved to My Assets, newest first (only public storage links on this Supabase project)
     async videos(){
       await session();
-      const {data,error}=await client.from('assets').select('name,tool,data,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(80);
+      const {data,error}=await client.from('assets').select('name,tool,data,created_at').eq('user_id',accountId).order('created_at',{ascending:false}).limit(80);
       if(error)throw Error('Your saved videos couldn’t be loaded.');
       if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
       let base='';try{base=new URL(client.supabaseUrl||client.storageUrl||'').origin;}catch{}
@@ -110,13 +130,9 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
   // Release runs ("Hey Lil Stoppp…"): files the run makes go to the artist's own public assets folder
   const files = {
     async put(blob, name){
-      await session();
-      if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
       const clean=String(name).replace(/[^A-Za-z0-9_./-]/g,'').replace(/\.\.+/g,'.').replace(/^\/+/,'').slice(0,120);
       if(!clean)throw Error('Bad file name.');
-      const {error}=await client.storage.from('assets').upload(userId+'/'+clean,blob,{upsert:true,contentType:blob.type||'application/octet-stream'});
-      if(error)throw Error('A file couldn’t be saved'+(/size|large/i.test(error.message||'')?' (too large).':'. Try again.'));
-      return client.storage.from('assets').getPublicUrl(userId+'/'+clean).data.publicUrl;
+      return (await store('assets',blob,{name:clean})).publicUrl;
     }
   };
   const master = { download:(job,format='wav24')=>api('master',{action:'download',job,format}) };
@@ -132,13 +148,9 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
   // Daily clip drops: a clip cut in the browser -> the artist's own public assets folder (bundle.social fetches it from there)
   const clips = {
     async upload(blob, name){
-      await session();
-      if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
       const type=String(blob.type||'').split(';')[0],ext=type==='video/webm'?'webm':'mp4';
-      const path=userId+'/'+String(name).replace(/[^A-Za-z0-9_-]/g,'').slice(0,80)+'.'+ext;
-      const {error}=await client.storage.from('assets').upload(path,blob,{upsert:true,contentType:type||'video/mp4'});
-      if(error)throw Error('A clip couldn’t be uploaded'+(/size|large/i.test(error.message||'')?' (too large).':'. Try again.'));
-      return client.storage.from('assets').getPublicUrl(path).data.publicUrl;
+      const file=blob.type===type?blob:new Blob([blob],{type:type||'video/mp4'});
+      return (await store('assets',file,{name:String(name).replace(/[^A-Za-z0-9_-]/g,'').slice(0,80)+'.'+ext})).publicUrl;
     }
   };
   // Phase 2 (Studio Sound): crew tools, merch, saved desk results, room sync and Zliing orders.
@@ -154,7 +166,7 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
   // Jules: the numbers read from the artist's latest Song Report Card (Spotify for Artists, distributor dashboards)
   async function lastReportCard(){
     await session();
-    const {data,error}=await client.from('assets').select('name,data,created_at').eq('user_id',userId).eq('tool','Report Card').order('created_at',{ascending:false}).limit(1);
+    const {data,error}=await client.from('assets').select('name,data,created_at').eq('user_id',accountId).eq('tool','Report Card').order('created_at',{ascending:false}).limit(1);
     if(error)throw Error('Your Report Card couldn’t be loaded.');
     if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
     const a=(data||[])[0];if(!a?.data?.metrics)return null;

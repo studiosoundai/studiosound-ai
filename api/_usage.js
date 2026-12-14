@@ -77,15 +77,19 @@ export async function resolveAccount(req) {
   if (!UUID.test(actAs)) return { ok: false, status: 400, error: 'Pick an account again.' };
 
   let row = null;
-  try {
-    const r = await fetch(`${url}/rest/v1/managers?owner_id=eq.${actAs}&manager_id=eq.${user.id}&status=eq.active&select=owner_email`, { headers: svcHeaders() });
-    const rows = r.ok ? await r.json() : [];
-    row = Array.isArray(rows) && rows[0] ? rows[0] : null;
-  } catch (e) { row = null; }
+  for (const cols of ['owner_email,access', 'owner_email']) {   // 'access' arrives with managers-desk.sql
+    try {
+      const r = await fetch(`${url}/rest/v1/managers?owner_id=eq.${actAs}&manager_id=eq.${user.id}&status=eq.active&select=${cols}`, { headers: svcHeaders() });
+      if (!r.ok) continue;
+      const rows = await r.json();
+      row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+      break;
+    } catch (e) { row = null; }
+  }
   if (!row) return { ok: false, status: 403, error: 'not_manager', message: 'You\u2019re no longer a manager on that account. Switch back to your own account.' };
   const plan = await managerPlanOf(actAs, row.owner_email);
   if (!(MANAGER_LIMITS[plan] > 0)) return { ok: false, status: 403, error: 'manager_plan', message: 'This artist\u2019s plan doesn\u2019t include managers right now. Ask them to upgrade to Pro or Premium.' };
-  return { ok: true, user, accountId: actAs, accountEmail: row.owner_email || null, actingAs: true, accountPlan: plan };
+  return { ok: true, user, accountId: actAs, accountEmail: row.owner_email || null, actingAs: true, accountPlan: plan, managerAccess: row.access === 'full' ? 'full' : 'view' };
 }
 
 // For routes that need "the account" as a user-like object (Mastering, A&R Check):

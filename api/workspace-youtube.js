@@ -1,5 +1,5 @@
 import {randomBytes,createHash} from 'node:crypto';
-import {workspaceAccess} from './workspace.js';
+import {workspaceAccess,canAct} from './workspace.js';
 import {db} from './_watch.js';
 import {lock,unlock,myChannel,refreshAccess,SCOPES,baseUrl} from './_youtube.js';
 import {uploadScope,metadata,rangeFor,nextByte,fail} from './_youtube-upload.js';
@@ -12,7 +12,8 @@ import {uploadScope,metadata,rangeFor,nextByte,fail} from './_youtube-upload.js'
 // POST { action:'revenue' }            -> { amount, currency, startDate, endDate }
 // GET ?state=&code=                    -> Google returns here after consent
 //
-// Who: the account owner of a workspace account (workspaceAccess: Premium/founder + pilot list). Managers can't publish.
+// Who: the account owner of a workspace account (workspaceAccess: Premium/founder + pilot list). A full-control manager can
+// publish to the channel the artist connected; connecting Google and revenue access stay with the artist.
 // The channel must already be connected in the Song Report Card (youtube_links). Same Google OAuth client as analytics.
 // Setup: run sql/workspace-youtube.sql; in Google Cloud add the redirect URI <origin>/api/workspace-youtube and the
 // youtube.upload scope; while the app is in testing, add the artist's Google account as a test user.
@@ -121,7 +122,7 @@ export default async function handler(req,res) {
   try {
     const access=await workspaceAccess(req);
     if (!access.ok) fail(access.reason==='signin'?'Sign in to StudioSound again.':'YouTube publishing is part of the Artist Workspace pilot.',access.status||403);
-    if (access.actingAs) fail('Only the artist can publish to their YouTube channel.',403);
+    if (access.actingAs && req.method!=='GET' && !(canAct(access) && ['begin','chunk'].includes(req.body?.action))) fail(canAct(access)?'Only the artist can connect Google or turn on revenue access.':'Your manager access is view only. Ask the artist for full control to publish.',403);
     const uid=access.accountId;
     const [link]=await db(byOwner(uid)+'&select=channel_id,channel_title,workspace_upload_channel,workspace_revenue_channel,refresh_token')||[];
     if (req.method==='GET') {

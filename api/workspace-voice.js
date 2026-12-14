@@ -1,4 +1,4 @@
-import { workspaceAccess } from './workspace.js';
+import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { speak } from './_voice.js';
 
 // Voice for the Artist Workspace: talk to Lil Stoppp and hear him answer, and play the briefing aloud.
@@ -36,7 +36,7 @@ export default async function handler(req, res) {
   try {
     const w = await workspaceAccess(req);
     if (!w.ok) return res.status(w.status).json({ error: 'Voice is part of the Artist Workspace.' });
-    if (w.actingAs) return res.status(403).json({ error: 'Only the artist can use Lil Stoppp’s voice.' });
+    if (!canAct(w)) return res.status(403).json({ error: managerDenied });
     const b = req.body || {};
     if (b.action === 'listen') {
       if (!process.env.OPENAI_API_KEY) return res.status(503).json({ error: 'Voice isn’t switched on yet.' });

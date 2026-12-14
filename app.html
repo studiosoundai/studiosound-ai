@@ -407,6 +407,7 @@ body{overflow:auto;height:auto;}
 .tm-add{display:grid;grid-template-columns:1.4fr 1fr auto;gap:8px;}
 .gf-add{grid-template-columns:1.6fr 1fr 1fr;} .gf-add #gf-note{grid-column:1 / span 2;}
 /* Managers */
+.md-wrap{margin:0 0 22px;}.md-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:10px;}.md-sub{color:var(--muted);font-size:12px;margin-top:4px;}.md-sub b{color:var(--L-amber,#FFC83D);}.md-refresh{font-size:12px;}.md-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;}.md-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;display:grid;gap:7px;align-content:start;}.md-card.md-hot{border-color:#FFC83D66;}.md-top{display:flex;justify-content:space-between;align-items:center;gap:8px;}.md-name{font-weight:800;font-size:15px;}.md-rel{font-size:13px;font-weight:700;}.md-line{font-size:12px;line-height:1.45;color:var(--L-text2,#e8e8f5);}.md-line i{color:var(--L-ink,var(--neon));}.md-muted{color:var(--muted)!important;}.md-needs{display:flex;flex-wrap:wrap;gap:6px;}.md-needs span{font-size:11px;font-weight:800;background:#FFC83D22;color:var(--L-amber,#FFC83D);border-radius:99px;padding:3px 9px;}.md-actions{margin-top:4px;}
 .mg-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#00FFD10d;border:0.5px solid #00FFD155;border-radius:10px;padding:10px 14px;margin:0 0 14px;color:var(--L-text2,#e8e8f5);font-size:12px;line-height:1.5;}
 .mg-bar b{color:var(--L-text,#fff);}
 .mg-bar button,.mg-btn{background:var(--neon);color:#05050a;border:none;border-radius:8px;padding:7px 12px;font-size:11px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;}
@@ -639,6 +640,9 @@ body{overflow:auto;height:auto;}
         <div class="usage-text">Free plan — 3 generations</div>
       </div>
     </div>
+
+    <!-- MANAGERS' DESK (managers and labels: every artist they manage) -->
+    <div id="mg-desk" class="md-wrap" style="display:none;"></div>
 
     <!-- TOOLS GRID -->
     <div class="section-label">YOUR TOOLS</div>
@@ -1907,6 +1911,7 @@ sbAuth.auth.getSession().then(async ({ data }) => {
 
   // managers: which account are we working in? (must be known before anything loads or saves)
   await mgInit();
+  mgAfterSwitch(); mdLoad();
   rwInit();
   wsCheck();
 
@@ -2367,9 +2372,13 @@ async function wsEnterStudio() {
   const accountId = a.account_id || (currentUser && currentUser.id) || '';
   const owner = !!a.owner && !mgActing;
   const startUser = currentUser && currentUser.id;
+  const full = !owner && a.access === 'full';
+  const who = (mgActing && mgActing.name) || 'this artist';
   document.getElementById('ws-studio-note').textContent = owner
     ? 'Some figures in the room are samples until your accounts are connected.'
-    : 'You’re in this artist’s studio as their manager. Private Stop One numbers stay with the artist.';
+    : full
+      ? 'You’re running ' + who + '’s crew as their manager. Anything you approve or post is marked as yours, and Lil tells them. Private Stop One numbers stay with the artist.'
+      : 'View only: you can see everything in ' + who + '’s studio. Ask them for full control to run the crew, approve and post.';
   const f = document.createElement('iframe');
   f.className = 'ws-frame';
   f.title = 'Studio Sound Artist Workspace';
@@ -2386,23 +2395,26 @@ async function wsEnterStudio() {
       const world = d.getElementById('stopOneWorldLink');
       if (world && a.worldUrl) { world.href = a.worldUrl; world.hidden = false; }
       const isOwn = () => owner && !mgActing && !!currentUser && currentUser.id === startUser;
+      // the artist, or their manager while still working in this same artist's account
+      const isHere = () => !!currentUser && currentUser.id === startUser && (owner ? !mgActing : !!mgActing && mgActing.owner_id === accountId);
+      w.__ssManager = owner ? null : { access: full ? 'full' : 'view', name: who };
       if (typeof w.mountStopOneArtistPage === 'function') {
-        wsUnmount = w.mountStopOneArtistPage(sbAuth.auth, isOwn, location.origin);
+        wsUnmount = w.mountStopOneArtistPage(sbAuth.auth, isOwn, location.origin);   // private Stop One numbers: artist only
       }
       // Phase 2: the crew desks run the artist's real StudioSound tools, save their results,
       // keep the room in sync across devices and show Zliing orders at Blue Fox's desk.
-      // Owner only; a manager sees the studio without running the artist's crew.
-      if (owner && typeof w.mountWorkspaceTools === 'function') {
+      // The artist, and their managers: the server decides what a manager may do (view only / full control).
+      if (typeof w.mountWorkspaceTools === 'function') {
         const life = new AbortController();
         const stopPage = wsUnmount;
         wsUnmount = () => { life.abort(); if (stopPage) stopPage(); };
         Promise.all([import('/crew-runtime.mjs'), import('/order-feed.mjs')]).then(([crew, feed]) => {
           if (wsFrame !== f || life.signal.aborted) return;
-          const runtime = crew.createCrewRuntime({ client: sbAuth, userId: startUser, isOwnAccount: isOwn, host: window, signal: life.signal });
-          const stopTools = w.mountWorkspaceTools(runtime, isOwn);
+          const runtime = crew.createCrewRuntime({ client: sbAuth, userId: startUser, isOwnAccount: isHere, host: window, signal: life.signal, actAs: owner ? null : accountId });
+          const stopTools = w.mountWorkspaceTools(runtime, isHere);
           const stopFeed = feed.watchSellerOrders({
             load: runtime.orders,
-            current: () => wsFrame === f && isOwn(),
+            current: () => wsFrame === f && isHere(),
             publish: data => w.dispatchEvent(new w.CustomEvent('studiosound:seller-orders', { detail: data }))
           });
           wsUnmount = () => {
@@ -4320,7 +4332,7 @@ async function mgInit() {
   if (!d || !d.accounts) { mgStore(''); return; }           // managers not set up yet: nothing changes
   const want = mgStored();
   const acct = want && d.accounts.find(a => a.owner_id === want && a.usable);
-  if (acct) mgActing = { owner_id: acct.owner_id, name: mgName(acct), email: acct.owner_email, plan: acct.owner_plan };
+  if (acct) mgActing = { owner_id: acct.owner_id, name: mgName(acct), email: acct.owner_email, plan: acct.owner_plan, access: acct.access === 'full' ? 'full' : 'view' };
   else if (want) mgStore('');
   mgApply();
 }
@@ -4337,7 +4349,7 @@ function mgApply() {
   // bars under the top bar
   let h = '';
   if (mgActing) {
-    h += '<div class="mg-bar"><span class="sp">👤 You\u2019re working in <b>' + tmEsc(mgActing.name) + '\u2019s</b> account. Everything you make saves to their account and uses their ' + tmEsc(mgCap(mgActing.plan)) + ' plan.</span><button type="button" class="ghost" onclick="mgSwitch(\'\')">Switch to my account</button></div>';
+    h += '<div class="mg-bar"><span class="sp">👤 You\u2019re working in <b>' + tmEsc(mgActing.name) + '\u2019s</b> account (' + (mgActing.access === 'full' ? 'full control' : 'view only in My Studio') + '). Everything you make saves to their account and uses their ' + tmEsc(mgCap(mgActing.plan)) + ' plan.</span><button type="button" class="ghost" onclick="mgSwitch(\'\')">Switch to my account</button></div>';
   }
   invites.forEach(a => {
     h += '<div class="mg-bar mg-invite"><span class="sp">✉️ <b>' + tmEsc(mgName(a)) + '</b>' + (a.owner_name && a.owner_email ? ' (' + tmEsc(a.owner_email) + ')' : '') + ' invited you to manage their StudioSound account.</span>' +
@@ -4353,6 +4365,10 @@ function mgApply() {
     const ut = document.querySelector('.usage-text'); if (ut) ut.textContent = mgCap(currentPlan) + ' plan (' + mgActing.name + '\u2019s)' + (currentPlan !== 'free' ? ' \u2014 limits raised' : '');
     document.getElementById('welcome-title').innerHTML = 'Working in <span>' + tmEsc(mgActing.name) + '</span>\u2019s account 👋';
   }
+}
+function mgAfterSwitch() {   // opened from the Managers' desk: go straight into the artist's studio
+  let go = false; try { go = localStorage.getItem('ssOpenStudio') === '1'; localStorage.removeItem('ssOpenStudio'); } catch (e) {}
+  if (go && mgActing) setTimeout(() => { try { switchTool('workspace', document.querySelector('.ws-side')); setTimeout(() => { const b = document.querySelector('.ws-enter'); if (b) b.click(); }, 900); } catch (e) {} }, 300);
 }
 function mgSwitch(v) {
   mgStore(v || '');
@@ -4372,8 +4388,11 @@ function mgRenderMine() {
   if (list.length) {
     h += list.map(m => {
       const pill = m.status === 'active' ? '<span class="tm-pill ok">Active</span>' : '<span class="tm-pill wait">' + (m.signed_up ? 'Invite sent' : 'Invite sent · not signed up yet') + '</span>';
-      return '<div class="tm-row"><div><div class="tm-email">' + tmEsc(m.name || m.email) + '</div><div class="tm-meta">' + pill + (m.name ? '<span>' + tmEsc(m.email) + '</span>' : '') + '</div></div>' +
-        '<button type="button" class="tm-remove" data-id="' + tmEsc(m.id) + '" onclick="mgRemove(this.dataset.id, this)">Remove</button></div>';
+      const full = m.access === 'full';
+      const acc = '<span class="tm-pill ' + (full ? 'ok' : 'wait') + '">' + (full ? 'Full control' : 'View only') + '</span>';
+      return '<div class="tm-row"><div><div class="tm-email">' + tmEsc(m.name || m.email) + '</div><div class="tm-meta">' + pill + acc + (m.name ? '<span>' + tmEsc(m.email) + '</span>' : '') + '</div></div><div class="mg-row-actions">' +
+        '<button type="button" class="mg-btn" data-id="' + tmEsc(m.id) + '" data-access="' + (full ? 'view' : 'full') + '" onclick="mgSetAccess(this.dataset.id, this.dataset.access, this)">' + (full ? 'Make view only' : 'Give full control') + '</button>' +
+        '<button type="button" class="tm-remove" data-id="' + tmEsc(m.id) + '" onclick="mgRemove(this.dataset.id, this)">Remove</button></div></div>';
     }).join('');
   }
   if (me.limit < 1) {
@@ -4382,7 +4401,9 @@ function mgRenderMine() {
   } else if (list.length < me.limit) {
     h += '<div class="section-label" style="margin:' + (list.length ? '16px' : '0') + ' 0 8px;">ADD A MANAGER <span style="color:var(--muted);">(' + list.length + ' of ' + me.limit + ' on ' + tmEsc(mgCap(me.plan)) + ')</span></div>' +
       '<div class="mg-add"><input class="form-input" id="mg-email" type="email" placeholder="Your manager\u2019s email" autocomplete="off" onkeydown="if(event.key===\'Enter\')mgInvite()"/>' +
+      '<select class="form-input" id="mg-access" style="max-width:150px;" title="What they can do"><option value="view">View only</option><option value="full">Full control</option></select>' +
       '<button class="gen-btn" id="mg-add-btn" style="margin:0;white-space:nowrap;" onclick="mgInvite()"><i class="ti ti-user-plus"></i> Invite</button></div>' +
+      '<div class="mx-note" style="margin-top:8px;"><b>View only:</b> they see your studio, releases, numbers and orders. <b>Full control:</b> they can also run your crew, approve and post for you (Lil tells you when they do). You can change this anytime.</div>' +
       '<div class="mx-note" style="margin-top:8px;">They sign in (or sign up) with that email and tap Accept. Send them this link: <a style="color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;" onclick="mgCopyLink(this)">Copy sign-up link</a></div>';
   } else {
     h += '<div class="mx-note" style="margin-top:10px;">' + (me.plan === 'pro' ? 'Pro includes 1 manager. Upgrade to Premium for up to 3.' : 'You have the most managers your plan allows (' + me.limit + ').') + '</div>';
@@ -4396,7 +4417,7 @@ function mgRenderAccounts() {
   document.getElementById('mg-accounts').innerHTML = rows.map(a => {
     const here = mgActing && mgActing.owner_id === a.owner_id;
     return '<div class="tm-row"><div><div class="tm-email">' + tmEsc(mgName(a)) + '</div><div class="tm-meta">' +
-      (a.usable ? '<span class="tm-pill ok">' + tmEsc(mgCap(a.owner_plan)) + '</span>' : '<span class="tm-pill wait">Their plan doesn\u2019t include managers</span>') +
+      (a.usable ? '<span class="tm-pill ok">' + tmEsc(mgCap(a.owner_plan)) + '</span><span class="tm-pill ' + (a.access === 'full' ? 'ok' : 'wait') + '">' + (a.access === 'full' ? 'Full control' : 'View only') + '</span>' : '<span class="tm-pill wait">Their plan doesn\u2019t include managers</span>') +
       (a.owner_email ? '<span>' + tmEsc(a.owner_email) + '</span>' : '') + '</div></div><div class="mg-row-actions">' +
       (a.usable ? (here ? '<span class="tm-pill ok" style="align-self:center;">Working here now</span>' : '<button type="button" class="mg-btn" data-id="' + tmEsc(a.owner_id) + '" onclick="mgSwitch(this.dataset.id)">Work in this account</button>') : '') +
       '<button type="button" class="tm-remove" data-id="' + tmEsc(a.id) + '" onclick="mgLeave(this.dataset.id, this)">Leave</button></div></div>';
@@ -4413,10 +4434,17 @@ async function mgInvite() {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { mgSay('Enter a valid email address.'); return; }
   const btn = document.getElementById('mg-add-btn'); if (btn) btn.disabled = true;
   try {
-    const d = await mgFetch({ action: 'invite', email });
+    const sel = document.getElementById('mg-access');
+    const d = await mgFetch({ action: 'invite', email, access: sel && sel.value === 'full' ? 'full' : 'view' });
     if (d.error || d.message) mgSay(d.message || d.error);
     else mgSay('', '✓ Invite sent to ' + email.toLowerCase() + '. They\u2019ll see it when they sign in with that email.');
   } catch (e) { mgSay('Couldn\u2019t reach the server. Try again.'); }
+  mgRenderMine();
+}
+async function mgSetAccess(id, access, btn) {
+  if (access === 'full' && btn.dataset.confirm !== '1') { btn.dataset.confirm = '1'; btn.textContent = 'Tap again: they can approve and post for you'; setTimeout(() => { btn.dataset.confirm = ''; btn.textContent = 'Give full control'; }, 5000); return; }
+  btn.disabled = true; mgSay('', '');
+  try { const d = await mgFetch({ action: 'access', id, access }); if (d.error) mgSay(d.error); else mgSay('', access === 'full' ? 'Full control on. Lil tells you whenever they approve or post.' : 'They\u2019re view only now.'); } catch (e) { mgSay('Couldn\u2019t reach the server. Try again.'); }
   mgRenderMine();
 }
 async function mgRemove(id, btn) {
@@ -4439,7 +4467,7 @@ async function mgAccept(id, btn) {
     const d = await mgFetch({ action: 'accept', id });
     if (d.error) { alert(d.error); btn.disabled = false; return; }
     const a = (d.accounts || []).find(x => x.id === id);
-    mgApply();
+    mgApply(); mdLoad(true);
     if (a) {
       const bars = document.getElementById('mg-bars');
       bars.insertAdjacentHTML('afterbegin', '<div class="mg-bar"><span class="sp">✓ You now manage <b>' + tmEsc(mgName(a)) + '</b>. Switch accounts anytime from the menu (bottom left).</span>' +
@@ -4456,6 +4484,63 @@ function mgCopyLink(el) {
   const link = window.location.origin + '/signup.html';
   const done = () => { const o = el.textContent; el.textContent = 'Copied: ' + link; setTimeout(() => el.textContent = o, 2500); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, done); else done();
+}
+
+// ====== MANAGERS' DESK: every artist a manager / label manages, on one screen (api/manager-roster) ======
+let mdData = null, mdBusy = false;
+function mdDays(r) {
+  if (!r || r.days == null) return '';
+  return r.days > 1 ? r.days + ' days out' : r.days === 1 ? 'tomorrow' : r.days === 0 ? 'out today' : 'out ' + (-r.days) + ' day' + (r.days === -1 ? '' : 's') + ' ago';
+}
+function mdNum(n) { return n == null ? '—' : n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, '') + 'K' : Number(n).toLocaleString(); }
+function mdOpen(ownerId) {
+  try { localStorage.setItem('ssOpenStudio', '1'); } catch (e) {}
+  mgSwitch(ownerId);   // reloads into the artist's account, then opens their studio
+}
+function mdRender() {
+  const box = document.getElementById('mg-desk');
+  if (!box) return;
+  const list = (mdData && mdData.artists) || [];
+  if (mgActing || !list.length) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  const waiting = list.reduce((n, a) => n + a.needs.length, 0);
+  let h = '<div class="md-head"><div><div class="section-label" style="margin:0;">MANAGERS’ DESK</div><div class="md-sub">' + list.length + ' artist' + (list.length === 1 ? '' : 's') +
+    (waiting ? ' · <b>' + waiting + ' thing' + (waiting === 1 ? '' : 's') + ' waiting on you</b>' : ' · nothing waiting') + '</div></div>' +
+    '<button type="button" class="ghost md-refresh" onclick="mdLoad(true)">' + (mdBusy ? 'Refreshing…' : 'Refresh') + '</button></div><div class="md-grid">';
+  h += list.map(a => {
+    const rel = a.release ? '<div class="md-rel">“' + tmEsc(a.release.song) + '”' + (a.release.date ? ' · ' + tmEsc(a.release.date) + ' · ' + mdDays(a.release) : '') + '</div>' : '<div class="md-rel md-muted">No release set</div>';
+    const run = a.run ? '<div class="md-line"><i class="ti ti-player-play"></i> ' + tmEsc(a.run.label) + (a.run.started_by ? ' <span class="md-muted">(started by ' + tmEsc(a.run.started_by) + ')</span>' : '') + '</div>' : '';
+    const posts = a.posts.scheduled ? '<div class="md-line"><i class="ti ti-calendar-time"></i> ' + a.posts.scheduled + ' post' + (a.posts.scheduled === 1 ? '' : 's') + ' scheduled' + (a.posts.next ? ', next ' + new Date(a.posts.next).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '') + '</div>' : '';
+    const soc = a.social.accounts.length ? '<div class="md-line"><i class="ti ti-users"></i> ' + a.social.accounts.map(x => tmEsc(x.name) + ' ' + mdNum(x.followers) + (x.change ? ' (' + (x.change > 0 ? '+' : '−') + mdNum(Math.abs(x.change)) + ')' : '')).join(' · ') + '</div>' : '';
+    const best = a.social.best ? '<div class="md-line"><i class="ti ti-flame"></i> ' + (a.social.best.clip ? 'Clip ' + a.social.best.clip : 'Best post') + ': ' + mdNum(a.social.best.views) + ' views on ' + tmEsc(a.social.best.name) + '</div>' : '';
+    const e = a.earnings, usd = v => v == null ? '—' : v >= 1000 ? '$' + (v / 1000).toFixed(v >= 100000 ? 0 : 1).replace(/\.0$/, '') + 'k' : '$' + Math.round(v);
+    const earn = e && e.avgMonthly != null ? '<div class="md-line"><i class="ti ti-cash"></i> Earnings: ' + usd(e.avgMonthly) + '/mo' + (e.trend ? ' (' + (e.trend > 0 ? '+' : '') + e.trend + '%/mo trend)' : '') +
+      (e.nextYear && e.nextYear.low != null ? ' · next 12 months ' + usd(e.nextYear.low) + '–' + usd(e.nextYear.high) : '') + (e.when ? ' <span class="md-muted">(forecast ' + tmEsc(e.when) + ')</span>' : '') + '</div>'
+      : '<div class="md-line md-muted"><i class="ti ti-cash"></i> No earnings forecast yet</div>';
+    const goal = e && e.goal ? '<div class="md-line"><i class="ti ti-target"></i> Goal ' + usd(e.goal.goal) + ' · ' + usd(e.goal.soFar) + ' so far (' + Math.min(100, Math.round(e.goal.soFar / e.goal.goal * 100)) + '%)</div>' : '';
+    const alert = a.alert ? '<div class="md-line md-muted"><i class="ti ti-bell"></i> ' + tmEsc(a.alert.body) + '</div>' : '';
+    const needs = a.needs.length ? '<div class="md-needs">' + a.needs.map(n => '<span>' + tmEsc(n) + '</span>').join('') + '</div>' : '';
+    const pill = '<span class="tm-pill ' + (a.access === 'full' ? 'ok' : 'wait') + '">' + (a.access === 'full' ? 'Full control' : 'View only') + '</span>';
+    const open = a.usable ? '<button type="button" class="mg-btn" data-id="' + tmEsc(a.owner_id) + '" onclick="mdOpen(this.dataset.id)">Open their studio</button>'
+      : '<span class="md-muted" style="font-size:11px;">Their plan doesn’t include managers</span>';
+    return '<div class="md-card' + (a.needs.length ? ' md-hot' : '') + '"><div class="md-top"><div class="md-name">' + tmEsc(a.name) + '</div>' + pill + '</div>' + rel + needs + run + posts + soc + best + earn + goal + alert +
+      '<div class="md-actions">' + open + '</div></div>';
+  }).join('');
+  box.innerHTML = h + '</div>';
+}
+async function mdLoad(force) {
+  if (mgActing || mdBusy) return;
+  const d = mgState || { accounts: [] };
+  if (!d.accounts.some(a => a.status === 'active')) { mdData = null; mdRender(); return; }
+  if (!force && mdData && Date.now() - mdData.at < 120000) { mdRender(); return; }
+  mdBusy = true; mdRender();
+  try {
+    const { data } = await sbAuth.auth.getSession();
+    const r = await fetch('/api/manager-roster', { headers: { Authorization: 'Bearer ' + (data.session ? data.session.access_token : '') } });   // always as yourself
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) mdData = { artists: j.artists || [], at: Date.now() };
+  } catch (e) {}
+  mdBusy = false; mdRender();
 }
 
 // ====== STAFF (owner only; internally "team"): add people by email; they get Premium + early access ======

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { db } from './_watch.js';
-import { workspaceAccess } from './workspace.js';
+import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
@@ -17,7 +17,7 @@ import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, store
 // POST { action:'stop', release, series }  -> cancel the clips in a series that haven't gone out yet
 // POST { action:'stats', release, refresh? } -> { summary, available } followers per account + best posts (Dev's desk, Lil's briefing)
 // GET  ?connected=1                                                  -> "connected, close this tab" page
-// Owner only, workspace accounts only. Tables: sql/workspace-social.sql. Env: BUNDLE_SOCIAL_API_KEY
+// The artist or a full-control manager (approvals are recorded as theirs); view-only managers can read. Workspace accounts only. Tables: sql/workspace-social.sql. Env: BUNDLE_SOCIAL_API_KEY
 
 const table = 'workspace_social_posts', returnRows = { Prefer: 'return=representation' };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -66,8 +66,9 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') throw bad('Use a workspace action.', 405);
     const w = await workspaceAccess(req);
     if (!w.ok) throw bad(w.reason === 'signin' ? 'Sign in to Studio Sound.' : 'Posting is part of the Artist Workspace.', w.status || 403);
-    if (w.actingAs) throw bad('Only the artist can connect and approve their own posts.', 403);
     const b = req.body || {}, owner = w.accountId;
+    if (!['list', 'channels', 'stats'].includes(b.action) && !canAct(w)) throw bad(managerDenied, 403);
+    const by = w.actingAs ? { approved_by: w.actorEmail } : {};
     if (typeof b.release !== 'string' || !b.release.length || b.release.length > 400) throw bad('Choose a release.');
     const key = Buffer.from(b.release, 'utf8').toString('base64url');   // never interpolate the release label into filters
     const scope = table + '?owner_id=eq.' + encodeURIComponent(owner) + '&release_key=eq.' + key;
@@ -124,7 +125,7 @@ export default async function handler(req, res) {
       const missing = targets.filter(t => typeof t === 'string');
       if (missing.length) throw bad('Connect ' + missing.map(p => ({ instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', tiktok: 'TikTok' })[p]).join(' and ') + ' first.', 409);
       const rows = plan.flatMap((c, i) => targets.map(t => ({ id: randomUUID(), owner_id: owner, release_key: key, series_id: b.series, clip_index: i, destination: b.destination, platform: t.platform,
-        caption: c.caption, media_url: c.url, media_path: '', due_at: c.due_at, status: 'submitting', channel_id: t.id, channel_label: t.label })));
+        caption: c.caption, media_url: c.url, media_path: '', due_at: c.due_at, status: 'submitting', channel_id: t.id, channel_label: t.label, ...by })));
       await db(table, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: rows });
       await pool(plan, 4, async (c, i) => {
         let results; try { results = await scheduleClip({ key: b.series + '-' + i, caption: c.caption, media_url: c.url, due_at: c.due_at, targets, owner, destination: b.destination }); } catch (e) { results = null; }
@@ -167,7 +168,7 @@ export default async function handler(req, res) {
     const linked = (await channels(await storedProfile(owner, post.destination))).find(c => c.platform === post.platform && c.id === b.channel_id);
     if (!linked) throw bad('The connected account changed. Refresh and approve again.', 409);
     const media = await mediaLink(post);
-    const held = await update('&status=eq.draft&revision=eq.' + post.revision, { status: 'submitting', channel_id: linked.id, channel_label: linked.label });
+    const held = await update('&status=eq.draft&revision=eq.' + post.revision, { status: 'submitting', channel_id: linked.id, channel_label: linked.label, ...by });
     let result;
     try { result = await schedule({ ...held, media_url: media }); } catch (e) { result = { status: 'unconfirmed' }; }
     return res.json({ post: visible(await update('&status=eq.submitting', result)) });

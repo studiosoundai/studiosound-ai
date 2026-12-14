@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { db } from './_watch.js';
-import { workspaceAccess } from './workspace.js';
+import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { thread, byOwner, exchange, prefsOf, sendReady, replyReady, unsubKey, SITE } from './_crew.js';
 
 // Lil Stoppp's inbox in My Studio (Inbox & calendar).
@@ -32,7 +32,7 @@ export default async function handler(req, res) {
     if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ error: 'method' });
     const w = await workspaceAccess(req);
     if (!w.ok) return res.status(w.status).json({ error: w.reason === 'signin' ? 'Sign in to Studio Sound.' : 'Your crew inbox is part of the Artist Workspace.' });
-    if (w.actingAs) return res.status(403).json({ error: 'Only the artist can read and send their crew messages.' });
+    // managers read the artist's crew messages; full-control managers can also message Lil; emails stay the artist's call
     const owner = w.accountId;
     const t = await thread(owner);
     const state = () => ({ emailEnabled: !!t.email, email: t.email || null, prefs: prefsOf(t), mailReady: sendReady(), replyReady: replyReady(),
@@ -42,6 +42,8 @@ export default async function handler(req, res) {
       return res.json({ messages: (rows || []).reverse(), ...state() });
     }
     const b = req.body || {};
+    if (b.action === 'preferences' && w.actingAs) return res.status(403).json({ error: 'Only the artist can change where their crew emails go.' });
+    if (b.action === 'message' && !canAct(w)) return res.status(403).json({ error: managerDenied });
     if (b.action === 'preferences') {
       const patch = {};
       if (b.enabled === true) {
@@ -64,7 +66,7 @@ export default async function handler(req, res) {
     }
     if (b.action === 'message') {
       if (typeof b.key !== 'string' || !/^[a-f0-9-]{36}$/i.test(b.key) || typeof b.body !== 'string' || !b.body.trim() || b.body.length > 2000) return res.status(400).json({ error: 'Write a message up to 2,000 characters.' });
-      const reply = await exchange(owner, w.accountEmail, b.key, 'app', b.body.trim());
+      const reply = await exchange(owner, w.accountEmail, b.key, 'app', (w.actingAs ? '[From ' + w.actorEmail + ', manager] ' : '') + b.body.trim());
       return res.json({ saved: true, reply: reply && { id: reply.id, body: reply.body, created_at: reply.created_at } });
     }
     return res.status(400).json({ error: 'Unknown action.' });

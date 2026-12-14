@@ -27,7 +27,6 @@ export default async function handler(req, res) {
   try {
     const w = await workspaceAccess(req);
     if (!w.ok) return res.status(w.status === 401 ? 401 : 403).json({ error: w.status === 401 ? 'sign_in' : 'unlinked' });
-    if (w.actingAs) return res.status(403).json({ error: 'unlinked' });
     const out = await zliingOrders(w.accountEmail);
     return res.json({ ...out, asOf: new Date().toISOString() });
   } catch (e) {

@@ -53,7 +53,8 @@ export async function workspaceAccess(req) {
   const plan = a.actingAs ? a.accountPlan : (founder ? 'premium' : await planOf(a.accountId));
   if (plan !== 'premium') return { ok: false, status: 403, reason: 'plan', plan };
   if (!founder && !inPilot(a.accountId, a.accountEmail)) return { ok: false, status: 403, reason: 'pilot', plan };
-  return { ok: true, plan, accountId: a.accountId, accountEmail: a.accountEmail || (a.user && a.user.email) || '', actingAs: a.actingAs };
+  return { ok: true, plan, accountId: a.accountId, accountEmail: a.accountEmail || (a.user && a.user.email) || '', actingAs: a.actingAs,
+    access: a.actingAs ? a.managerAccess || 'view' : 'owner', actorEmail: (a.user && a.user.email) || '' };
 }
 
 export default async function handler(req, res) {
@@ -61,8 +62,12 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   const w = await workspaceAccess(req);
   if (!w.ok) return res.status(w.status).json({ enabled: false, reason: w.reason });
-  const out = { enabled: true, plan: w.plan, acting_as: !!w.actingAs, owner: !w.actingAs, account_id: w.accountId };
+  const out = { enabled: true, plan: w.plan, acting_as: !!w.actingAs, owner: !w.actingAs, account_id: w.accountId, access: w.access };
   const world = worldUrl();
   if (world) out.worldUrl = world;
   return res.status(200).json(out);
 }
+
+// The artist, or a manager they gave full control: may run the crew, approve and post.
+export const canAct = w => !!w && w.ok && (!w.actingAs || w.access === 'full');
+export const managerDenied = 'Your manager access is view only. Ask the artist for full control to do this.';

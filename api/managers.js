@@ -7,6 +7,9 @@ import { MANAGER_LIMITS, managerPlanOf } from './_usage.js';
 // POST { action: 'invite', email }  -> the artist invites a manager (Free 0, Pro 1, Premium 3)
 // POST { action: 'remove', id }     -> the artist removes a manager, or a manager leaves / declines
 // POST { action: 'accept', id }     -> the invited person accepts (must be signed in with the invited email)
+// POST { action: 'access', id, access: 'view'|'full' } -> the artist sets what a manager may do (managers-desk.sql)
+//   view: see the studio, releases, numbers, orders and crew messages; full: also run the crew, approve and post
+// invite takes an optional access too (default view)
 // Every POST answers with the same shape as GET, so the Studio can just redraw.
 // This route always acts as the person signed in (never as an artist they manage):
 // only the artist can add or remove managers on their own account.
@@ -37,17 +40,34 @@ async function rpc(name, args) {
   return data;
 }
 
+// access per manager row (column from managers-desk.sql; before it runs, everyone is view only)
+async function accessMap(filter) {
+  const { url } = env();
+  try {
+    const r = await fetch(`${url}/rest/v1/managers?${filter}&select=id,access`, { headers: svc() });
+    if (!r.ok) return {};
+    return Object.fromEntries((await r.json()).map(x => [x.id, x.access === 'full' ? 'full' : 'view']));
+  } catch (e) { return {}; }
+}
+async function setAccess(ownerId, id, access) {
+  const { url } = env();
+  const r = await fetch(`${url}/rest/v1/managers?id=eq.${id}&owner_id=eq.${ownerId}`, { method: 'PATCH', headers: { ...svc(), Prefer: 'return=representation' }, body: JSON.stringify({ access }) });
+  if (!r.ok) { const e = new Error('managers access ' + r.status); e.setup = true; throw e; }
+  return ((await r.json()) || []).length > 0;
+}
 async function state(user) {
   const plan = await managerPlanOf(user.id, user.email);
-  const [mine, accounts] = await Promise.all([
+  const [mine, accounts, mineAccess, theirAccess] = await Promise.all([
     rpc('managers_of', { p_owner: user.id }),
     rpc('accounts_for', { p_uid: user.id, p_email: user.email || '' }),
+    accessMap('owner_id=eq.' + user.id),
+    accessMap('manager_id=eq.' + user.id),
   ]);
   return {
-    me: { plan, limit: MANAGER_LIMITS[plan] || 0, managers: Array.isArray(mine) ? mine : [] },
+    me: { plan, limit: MANAGER_LIMITS[plan] || 0, managers: (Array.isArray(mine) ? mine : []).map(m => ({ ...m, access: mineAccess[m.id] || 'view' })) },
     accounts: (Array.isArray(accounts) ? accounts : []).map(a => ({
       id: a.id, owner_id: a.owner_id, owner_email: a.owner_email, owner_name: a.owner_name || null,
-      owner_plan: a.owner_plan, status: a.status,
+      owner_plan: a.owner_plan, status: a.status, access: theirAccess[a.id] || 'view',
       // a manager can only work in the account while the artist's plan includes managers
       usable: a.status === 'active' && (MANAGER_LIMITS[a.owner_plan] || 0) > 0,
     })),
@@ -76,7 +96,10 @@ export default async function handler(req, res) {
           : 'You have the most managers your plan allows (' + cur.me.limit + '). Remove one to add someone new.' }));
       }
       await rpc('manager_invite', { p_owner: user.id, p_email: email });
-      return res.status(200).json(await state(user));
+      const after = await state(user);
+      const row = after.me.managers.find(m => String(m.email || '').toLowerCase() === email);
+      if (row && body.access === 'full') { try { await setAccess(user.id, row.id, 'full'); return res.status(200).json(await state(user)); } catch (e) {} }
+      return res.status(200).json(after);
     }
 
     if (body.action === 'remove' || body.action === 'accept') {
@@ -84,6 +107,15 @@ export default async function handler(req, res) {
       const fn = body.action === 'accept' ? 'manager_accept' : 'manager_remove';
       const ok = await rpc(fn, { p_id: body.id, p_uid: user.id, p_email: user.email || '' });
       if (!ok) return res.status(404).json(Object.assign(await state(user), { error: body.action === 'accept' ? 'That invite isn’t for this account. Sign in with the email it was sent to.' : 'Not found.' }));
+      return res.status(200).json(await state(user));
+    }
+
+    if (body.action === 'access') {
+      if (!UUID.test(String(body.id || '')) || !['view', 'full'].includes(body.access)) return res.status(400).json({ error: 'Something went wrong. Refresh and try again.' });
+      let ok = false;
+      try { ok = await setAccess(user.id, body.id, body.access); }
+      catch (e) { return res.status(500).json(Object.assign(await state(user), { error: 'Manager access levels aren’t set up yet. Run managers-desk.sql in Supabase first.' })); }
+      if (!ok) return res.status(404).json(Object.assign(await state(user), { error: 'Not found.' }));
       return res.status(200).json(await state(user));
     }
 
