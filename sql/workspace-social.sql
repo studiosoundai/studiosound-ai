@@ -1,11 +1,11 @@
--- Artist Workspace: Dev's release posts to Instagram, Facebook and Threads (through Zernio).
+-- Artist Workspace: Dev's release posts and daily clip drops to Instagram, Facebook, Threads and YouTube Shorts (through Zernio).
 -- Run once in the StudioSound Supabase project (SQL editor). Safe to run again.
 create table if not exists public.workspace_social_posts (
   id uuid primary key,
   owner_id uuid not null references auth.users(id) on delete cascade,
   release_key text not null,
   destination text not null check (destination in ('artist_fan_page','artist_own_page')),
-  platform text not null check (platform in ('instagram','facebook','threads')),
+  platform text not null,
   caption text not null,
   media_url text not null default '',
   media_path text not null default '',
@@ -19,6 +19,11 @@ create table if not exists public.workspace_social_posts (
   public_url text,
   created_at timestamptz not null default now()
 );
+alter table public.workspace_social_posts add column if not exists series_id uuid;
+alter table public.workspace_social_posts add column if not exists clip_index integer;
+alter table public.workspace_social_posts drop constraint if exists workspace_social_posts_platform_check;
+alter table public.workspace_social_posts add constraint workspace_social_posts_platform_check check (platform in ('instagram','facebook','threads','youtube'));
+create index if not exists workspace_social_posts_series on public.workspace_social_posts (owner_id, series_id, clip_index);
 create index if not exists workspace_social_posts_release on public.workspace_social_posts (owner_id, release_key, created_at desc);
 alter table public.workspace_social_posts enable row level security;
 revoke all on public.workspace_social_posts from public, anon, authenticated;

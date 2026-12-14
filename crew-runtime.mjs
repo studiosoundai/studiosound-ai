@@ -106,6 +106,18 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
       return out;
     }
   };
+  // Daily clip drops: a clip cut in the browser -> the artist's own public assets folder (Zernio fetches it from there)
+  const clips = {
+    async upload(blob, name){
+      await session();
+      if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
+      const type=String(blob.type||'').split(';')[0],ext=type==='video/webm'?'webm':'mp4';
+      const path=userId+'/'+String(name).replace(/[^A-Za-z0-9_-]/g,'').slice(0,80)+'.'+ext;
+      const {error}=await client.storage.from('assets').upload(path,blob,{upsert:true,contentType:type||'video/mp4'});
+      if(error)throw Error('A clip couldn’t be uploaded'+(/size|large/i.test(error.message||'')?' (too large).':'. Try again.'));
+      return client.storage.from('assets').getPublicUrl(path).data.publicUrl;
+    }
+  };
   // Phase 2 (Studio Sound): crew tools, merch, saved desk results, room sync and Zliing orders.
   // YouTube uploads: api/workspace-youtube (Dev's desk). Crew inbox, voice, Google Calendar and social posting (Zernio) are live.
   // Carmen: a distributor CSV/Excel report or an earnings screenshot -> monthly totals (Earnings Forecast's own reader)
@@ -125,5 +137,5 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     const a=(data||[])[0];if(!a?.data?.metrics)return null;
     return {name:String(a.name||'Song Report Card'),when:String(a.created_at||'').slice(0,10),metrics:a.data.metrics};
   }
-  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),posts:body=>api('workspace-posts',body),voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
+  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),posts:body=>api('workspace-posts',body),clips,voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
 }

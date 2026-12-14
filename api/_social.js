@@ -1,11 +1,12 @@
-// Social posting for the Artist Workspace through Zernio (zernio.com): Instagram, Facebook and Threads.
+// Social posting for the Artist Workspace through Zernio (zernio.com): Instagram, Facebook, Threads and YouTube (Shorts).
 // Zernio holds the Meta app approvals and the artists' social logins. Each artist gets their own Zernio profile per
 // destination (fan page / own page), created automatically the first time they connect; we store only its id.
 // Env: ZERNIO_API_KEY (Read & write, access to all profiles)
 
 import { db } from './_watch.js';
 
-export const PLATFORMS = ['instagram', 'facebook', 'threads'];
+export const PLATFORMS = ['instagram', 'facebook', 'threads', 'youtube'];
+export const CLIP_PLATFORMS = ['instagram', 'facebook', 'youtube'];   // Reels, Facebook Reels, YouTube Shorts
 export const DESTINATIONS = ['artist_fan_page', 'artist_own_page'];
 export const socialReady = () => !!process.env.ZERNIO_API_KEY;
 const API = 'https://zernio.com/api/v1/';
@@ -13,6 +14,7 @@ const POST_HOSTS = {
   instagram: ['instagram.com', 'www.instagram.com'],
   facebook: ['facebook.com', 'www.facebook.com', 'm.facebook.com', 'fb.com'],
   threads: ['threads.net', 'www.threads.net', 'threads.com', 'www.threads.com'],
+  youtube: ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'],
 };
 const id = v => typeof v === 'string' ? v : (v && (v._id || v.id)) || '';
 const fail = (message, status = 502) => Object.assign(new Error(message), { httpStatus: status });
@@ -58,7 +60,7 @@ export async function channels(profileId) {
 
 // Zernio's sign-in link for one platform; Meta's screens handle the login and page choice.
 export async function connectUrl(profileId, platform, redirect) {
-  if (!PLATFORMS.includes(platform)) throw fail('Choose Instagram, Facebook or Threads.', 400);
+  if (!PLATFORMS.includes(platform)) throw fail('Choose Instagram, Facebook, Threads or YouTube.', 400);
   const q = new URLSearchParams({ profileId, redirect_url: redirect });
   if (platform === 'instagram') q.set('loginMethod', 'instagram_login');
   const d = await z('connect/' + platform + '?' + q);
@@ -67,18 +69,40 @@ export async function connectUrl(profileId, platform, redirect) {
   return u.href;
 }
 
-const mediaType = url => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(url) ? 'video' : 'image';
+export const mediaType = url => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(url) ? 'video' : 'image';
+export const ytTitle = caption => (String(caption).split(/\r?\n/).find(l => l.trim()) || 'New music').trim().slice(0, 90);
+// Per-platform options: videos go out as Reels on Facebook, YouTube needs a title (vertical clips under 3 min become Shorts).
+function target(platform, accountId, caption, video) {
+  const t = { platform, accountId };
+  if (platform === 'youtube') t.platformSpecificData = { title: ytTitle(caption) + (video ? ' #Shorts' : ''), visibility: 'public', madeForKids: false };
+  if (platform === 'facebook' && video) t.platformSpecificData = { contentType: 'reel' };
+  if (platform === 'instagram' && video) t.platformSpecificData = { shareToFeed: true };
+  return t;
+}
 
 // Submit an approved post. Returns { provider_id, status, public_url }
 export async function schedule(post) {
   const body = {
     content: post.caption,
-    platforms: [{ platform: post.platform, accountId: post.channel_id }],
+    platforms: [target(post.platform, post.channel_id, post.caption, post.media_url && mediaType(post.media_url) === 'video')],
     ...(post.media_url ? { mediaItems: [{ type: mediaType(post.media_url), url: post.media_url }] } : {}),
     ...(post.due_at ? { scheduledFor: post.due_at, timezone: 'UTC' } : { publishNow: true }),
   };
   const d = await z('posts', { method: 'POST', body, idem: 'ss-post-' + post.id });
   return receipt(d, post);
+}
+// One clip to several platforms at once (Reels + Facebook Reels + Shorts). targets: [{ platform, id }]
+export async function scheduleClip({ key, caption, media_url, due_at, targets }) {
+  const body = { content: caption, mediaItems: [{ type: 'video', url: media_url }], scheduledFor: due_at, timezone: 'UTC',
+    platforms: targets.map(t => target(t.platform, t.id, caption, true)) };
+  const d = await z('posts', { method: 'POST', body, idem: 'ss-clip-' + key });
+  return Object.fromEntries(targets.map(t => [t.platform, receipt(d, { platform: t.platform })]));
+}
+// Cancel a post that hasn't gone out yet.
+export async function cancel(providerId) {
+  if (!/^[A-Za-z0-9_-]{6,64}$/.test(providerId || '')) return false;
+  await z('posts/' + providerId, { method: 'DELETE' });
+  return true;
 }
 export async function check(post) {
   if (!/^[A-Za-z0-9_-]{6,64}$/.test(post.provider_id || '')) return null;

@@ -4,7 +4,8 @@ import { workspaceAccess } from './workspace.js';
 import { thread, byOwner, exchange, prefsOf, sendReady, replyReady, unsubKey, SITE } from './_crew.js';
 
 // Lil Stoppp's inbox in My Studio (Inbox & calendar).
-// GET                                    -> { messages, emailEnabled, email, prefs, mailReady, replyReady }
+// GET                                    -> { messages, emailEnabled, email, prefs, mailReady, replyReady, lilAddress }
+//   lilAddress: the artist's private address for Lil Stoppp (write anytime from their StudioSound email)
 // GET ?unsub=<owner>&k=<key>             -> one-click "turn off crew emails" from any crew email (no login)
 // POST { action:'message', key, body }   -> Lil answers (AI, with what the crew knows), saved once per key
 // POST { action:'preferences', enabled?, prefs? } -> crew emails on/off (to the verified StudioSound email),
@@ -34,7 +35,8 @@ export default async function handler(req, res) {
     if (w.actingAs) return res.status(403).json({ error: 'Only the artist can read and send their crew messages.' });
     const owner = w.accountId;
     const t = await thread(owner);
-    const state = () => ({ emailEnabled: !!t.email, email: t.email || null, prefs: prefsOf(t), mailReady: sendReady(), replyReady: replyReady() });
+    const state = () => ({ emailEnabled: !!t.email, email: t.email || null, prefs: prefsOf(t), mailReady: sendReady(), replyReady: replyReady(),
+      lilAddress: t.email && replyReady() && t.reply_key ? 'lil+' + t.reply_key + '@' + process.env.SS_REPLY_DOMAIN : null });
     if (req.method === 'GET') {
       const rows = await db('ss_inbox_messages?' + byOwner(owner) + '&select=id,role,channel,kind,body,created_at&order=id.desc&limit=100');
       return res.json({ messages: (rows || []).reverse(), ...state() });

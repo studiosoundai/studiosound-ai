@@ -43,7 +43,7 @@ export default async function handler(req, res) {
     if (!domain) return res.status(204).end();
     const mail = await resend('emails/receiving/' + id);
     const recipient = (mail.to || []).map(x => String(x).toLowerCase().replace(/^.*<|>.*$/g, '')).find(x => x.endsWith('@' + domain));
-    const token = recipient && recipient.split('@')[0];
+    const token = recipient && recipient.split('@')[0].replace(/^lil\+/, '');   // <key>@ (replies) or lil+<key>@ (written fresh)
     if (!token || !/^[a-f0-9-]{36}$/.test(token)) return res.status(204).end();
     const [t] = await db('ss_inbox_threads?reply_key=eq.' + token);
     const sender = ((String(mail.from || '').match(/<([^<>]+)>$/) || [])[1] || mail.from || '').trim().toLowerCase();
