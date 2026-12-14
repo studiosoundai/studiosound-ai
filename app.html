@@ -1904,6 +1904,10 @@ sbAuth.auth.getSession().then(async ({ data }) => {
     return;
   }
   currentUser = data.session.user;
+  try {   // the welcome email goes out after the artist confirms (once; the server keeps track)
+    const k = 'ssWelcome_' + currentUser.id;
+    if (!localStorage.getItem(k) && !(currentUser.app_metadata || {}).welcomed) { localStorage.setItem(k, '1'); fetch('/api/welcome', { method: 'POST', headers: { Authorization: 'Bearer ' + data.session.access_token } }).catch(() => {}); }
+  } catch (e) {}
   const meta = currentUser.user_metadata || {};
   const first = meta.first_name || 'Artist';
   document.getElementById('user-name').textContent = first + (meta.last_name ? ' ' + meta.last_name.charAt(0) + '.' : '');
