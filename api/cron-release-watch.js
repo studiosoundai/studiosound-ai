@@ -10,6 +10,24 @@ import { db, spotifyReady, latestReleases, takeSnapshot, saveSnapshot, sendEmail
 // Env: CRON_SECRET (Vercel sends it automatically to cron runs), plus everything _watch.js uses.
 
 const DAY = 86400000;
+// keep numbers (and the YYYY-MM-DD style dates that index them); drop every other YouTube string
+const numbersOnly = v => Array.isArray(v) ? v.map(numbersOnly).filter(x => x !== undefined)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, numbersOnly(x)]).filter(([, x]) => x !== undefined && !(x && typeof x === 'object' && !Object.keys(x).length)))
+  : typeof v === 'number' || typeof v === 'boolean' ? v : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v : undefined;
+const hasText = v => typeof v === 'string' ? !/^\d{4}-\d{2}-\d{2}/.test(v) : v && typeof v === 'object' ? Object.values(v).some(hasText) : false;
+async function trimOldYouTube() {
+  const cutoff = new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10);
+  let n = 0;
+  const yt = await db(`youtube_snapshots?taken_on=lt.${cutoff}&select=user_id,taken_on,data&order=taken_on.asc&limit=200`).catch(() => []) || [];
+  for (const r of yt) if (r.data && hasText(r.data)) {
+    await db(`youtube_snapshots?user_id=eq.${r.user_id}&taken_on=eq.${r.taken_on}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { data: numbersOnly(r.data) } }); n++;
+  }
+  const ms = await db(`music_snapshots?taken_on=lt.${cutoff}&select=user_id,taken_on,data&order=taken_on.asc&limit=200`).catch(() => []) || [];
+  for (const r of ms) if (r.data && r.data.youtube && hasText(r.data.youtube)) {
+    await db(`music_snapshots?user_id=eq.${r.user_id}&taken_on=eq.${r.taken_on}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { data: { ...r.data, youtube: numbersOnly(r.data.youtube) } } }); n++;
+  }
+  return n;
+}
 
 export default async function handler(req, res) {
   const auth = req.headers.authorization || '';
@@ -103,5 +121,8 @@ export default async function handler(req, res) {
   // gifted plans (Staff page): end the ones that ran out, keep the live ones applied
   try { const g = await db('rpc/gift_daily', { method: 'POST', body: {} }); if (g && g.ended) out.gifts_ended = g.ended; }
   catch (e) { if (!/gift_daily|404/.test(e.message || '')) console.error('gift_daily', e.message); }
+  // YouTube API data rules: only numbers may be kept past 30 days. Older snapshots keep their YouTube numbers
+  // (views, subscribers, counts) and lose YouTube text (video titles, channel names, comments, thumbnails).
+  try { out.youtube_trimmed = await trimOldYouTube(); } catch (e) { console.error('youtube retention', e && e.message); }
   return res.status(200).json(Object.assign({ ok: true, watched: (watches || []).length }, out));
 }
