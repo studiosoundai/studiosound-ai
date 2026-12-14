@@ -5,7 +5,7 @@ import { zliingOrders } from './workspace-zliing.js';
 // The Artist Workspace crew's messages: Lil Stoppp's inbox (in the app and by email), the Monday crew
 // update, release-week daily moves and alerts when something moves. Built on the Black Flag pilot
 // handoff's inbox (threads + messages), widened to every workspace account.
-// Env: RESEND_API_KEY (sending), SS_INBOX_FROM (optional sender), SS_REPLY_DOMAIN + RESEND_WEBHOOK_SECRET
+// Env: RESEND_API_KEY (sending), RESEND_INBOUND_KEY (Full access, reads replies), SS_INBOX_FROM (optional sender), SS_REPLY_DOMAIN + RESEND_WEBHOOK_SECRET
 // (email replies), OPENAI_API_KEY (Lil's answers), CRON_SECRET.
 
 export const SITE = (process.env.SITE_URL || 'https://studiosound.ai').replace(/\/$/, '');
@@ -43,7 +43,9 @@ export const unsubLink = owner => SITE + '/api/workspace-inbox?unsub=' + encodeU
 
 // ---------- email ----------
 export async function resend(path, options = {}) {
-  const r = await fetch('https://api.resend.com/' + path, { ...options, headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json', ...(options.headers || {}) }, signal: AbortSignal.timeout(15000) });
+  // Reading received replies needs a Full access key; sending keeps using the sending-only key.
+  const key = path.startsWith('emails/receiving') ? (process.env.RESEND_INBOUND_KEY || process.env.RESEND_API_KEY) : process.env.RESEND_API_KEY;
+  const r = await fetch('https://api.resend.com/' + path, { ...options, headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', ...(options.headers || {}) }, signal: AbortSignal.timeout(15000) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error('email ' + r.status + ' ' + JSON.stringify(d).slice(0, 160));
   return d;
