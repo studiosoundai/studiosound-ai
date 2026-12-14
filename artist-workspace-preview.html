@@ -399,7 +399,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <p id="socialIdentity" role="status"></p><button type="button" id="linkSocial" hidden>Connect social account</button>
     <label>Caption<textarea id="postText" rows="3" maxlength="2200"></textarea></label>
     <div class="crewLinks"><button type="button" id="postSuggest">Use release-day caption</button><button type="button" id="postUseKit" hidden>Use Dev’s campaign copy</button></div>
-    <label>Public image link<input id="postMedia" type="url" placeholder="https://" maxlength="2500"></label>
+    <label>Image or video link (public)<input id="postMedia" type="url" placeholder="https://… (.jpg, .png or .mp4)" maxlength="2500"></label>
     <div class="crewLinks"><button type="button" id="useKaiArt" hidden>Attach Kai’s cover</button><button type="button" id="removeKaiArt" hidden>Remove cover</button><span id="postAttachment"></span></div>
     <label>Posting time <span id="postZone"></span><input id="postTime" type="datetime-local"></label>
     <div class="crewLinks"><button type="button" id="postSave">Save draft</button><button type="button" id="postNew">New post</button></div>
@@ -1274,8 +1274,8 @@ function paintPosts(){
   $('postAttachment').textContent=attachedCover?'Kai’s cover attached':'';
   $('useKaiArt').hidden=!teamRuntime?.archive?.attach||!!attachedCover;$('removeKaiArt').hidden=!attachedCover;
   $('postMedia').disabled=!!attachedCover;$('useKaiArt').disabled=postBusy;
-  $('socialIdentity').textContent=cloud?(linked?'Connected · '+linked.label:postConfigured?'Connect this '+selected.platform+' account to schedule a post.':'Live social accounts are awaiting setup.'):'Preview drafts are saved on this device.';
-  $('linkSocial').hidden=!cloud||!postConfigured;$('linkSocial').textContent=linked?'Manage social connection':'Connect social account';
+  $('socialIdentity').textContent=cloud?(linked?'Connected · '+linked.label:postConfigured?'Connect your '+({instagram:'Instagram (Business or Creator)',facebook:'Facebook Page',threads:'Threads'})[selected.platform]+' to schedule a post.':'Social posting is being set up. You can save drafts now.'):'Preview drafts are saved on this device.';
+  $('linkSocial').hidden=!cloud||!postConfigured;$('linkSocial').textContent=linked?'Reconnect '+({instagram:'Instagram',facebook:'Facebook',threads:'Threads'})[selected.platform]:'Connect '+({instagram:'Instagram',facebook:'Facebook Page',threads:'Threads'})[selected.platform];
   if(igOnly&&selected.platform!=='instagram'){
     $('linkSocial').hidden=true;
     $('socialIdentity').textContent='This pilot schedules Instagram only. You can still save a draft here.';
@@ -1373,9 +1373,9 @@ $('linkSocial').onclick=async()=>{
   const runtime=teamRuntime,scope=deskScope(),epoch=postGeneration;
   if(!runtime?.posts||!postConfigured)return;
   const tab=window.open('about:blank','_blank');if(!tab){$('postMessage').textContent='Allow a popup to connect your account.';return;}tab.opener=null;
-  try{const data=await runtime.posts({action:'connect',release:scope,destination:$('postAudience').value});
+  try{const data=await runtime.posts({action:'connect',release:scope,destination:$('postAudience').value,platform:$('postPlatform').value});
     if(epoch!==postGeneration||runtime!==teamRuntime||scope!==deskScope()){tab.close();return;}
-    const url=new URL(data.url);if(url.username||url.password||!['https://profile.ayrshare.com','https://www.instagram.com','https://instagram.com','https://api.instagram.com','https://zernio.com','https://app.zernio.com'].includes(url.origin))throw Error('Unable to open social linking.');
+    const url=new URL(data.url);if(url.username||url.password||!['https://www.instagram.com','https://instagram.com','https://api.instagram.com','https://www.facebook.com','https://facebook.com','https://m.facebook.com','https://www.threads.net','https://threads.net','https://www.threads.com','https://threads.com','https://zernio.com','https://app.zernio.com'].includes(url.origin))throw Error('Unable to open social linking.');
     tab.location.replace(url.href);
   }catch(e){tab.close();if(epoch===postGeneration)$('postMessage').textContent=e.message;}
 };
