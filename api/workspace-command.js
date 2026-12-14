@@ -1,6 +1,6 @@
 import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
-import { thread, saveMessage, sendCrewEmail, crewEmailHtml, plainText, markEmailed } from './_crew.js';
+import { thread, saveMessage, sendCrewEmail, crewEmailHtml, plainText, markEmailed, resend } from './_crew.js';
 
 // "Hey Lil Stoppp…" release commands. One spoken or typed message becomes a release run that the crew works through
 // in My Studio: master, cover (+ every size), release package, then a checkpoint (cover + master sent to the artist,
@@ -262,30 +262,45 @@ export async function approveByEmail(owner, text) {
   await db(byId(owner, run.id), { method: 'PATCH', body: { status: 'approved', updated_at: new Date().toISOString() } });
   return run;
 }
-// Release day: switch the Stop One artist page to the new release (when Stop One's swap function is connected),
-// otherwise remind the artist with a link to the Stop One portal.
+// Release day: point the artist's Stop One page (Framer CMS row, linked in stop_one_pages) at the new release and
+// publish it (api/stopone-page). If Framer has other unpublished work, the row is updated and the Stop One team is
+// emailed to publish; with no linked page (or Framer not connected), Lil reminds the artist with the portal link.
+const SITE_URL = () => (process.env.SITE_URL || 'https://studiosound.ai').replace(/\/$/, '');
+async function tellStopOneTeam(subject, text) {
+  const to = String(process.env.STOP_ONE_TEAM_EMAILS || process.env.FOUNDER_EMAILS || '').split(',').map(x => x.trim()).filter(x => /@/.test(x)).slice(0, 5);
+  if (!to.length || !process.env.RESEND_API_KEY) return;
+  try { await resend('emails', { method: 'POST', body: JSON.stringify({ from: process.env.SS_INBOX_FROM || process.env.EMAIL_FROM || 'StudioSound <updates@studiosound.ai>', to, subject, text }) }); } catch (e) { console.error('stop one team email', e && e.message); }
+}
 export async function stopOneDay(now = new Date()) {
   const today = todayIn(ZONE, now);
   const runs = await db(T + '?release_date=eq.' + today + '&stop_one_status=eq.scheduled&status=in.(approved,done)&limit=50') || [];
-  let swapped = 0, reminded = 0;
+  let swapped = 0, updated = 0, reminded = 0;
   for (const run of runs) {
     const cover = run.steps && run.steps.cover && run.steps.cover.out || {};
-    let status = 'reminded';
-    if (process.env.STOP_ONE_SWAP_URL && process.env.STOP_ONE_SWAP_SECRET) {
+    let status = 'reminded', page = null;
+    try { [page] = await db('stop_one_pages?owner_id=eq.' + encodeURIComponent(run.owner_id) + '&select=slug'); } catch (e) { page = null; }
+    if (page && page.slug && process.env.FRAMER_API_KEY && process.env.CRON_SECRET) {
       try {
-        const t = await thread(run.owner_id);
-        const r = await fetch(process.env.STOP_ONE_SWAP_URL, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
-          headers: { Authorization: 'Bearer ' + process.env.STOP_ONE_SWAP_SECRET, 'Content-Type': 'application/json', 'Idempotency-Key': 'ss-swap-' + run.id },
-          body: JSON.stringify({ studiosound_owner: run.owner_id, artist_email: t && t.email || null, title: run.plan.song, release_date: run.release_date, cover_url: cover.distributor || cover.square || null }) });
-        if (r.ok) status = 'swapped'; else console.error('stop one swap', r.status);
+        const r = await fetch(SITE_URL() + '/api/stopone-page', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(55000),
+          headers: { Authorization: 'Bearer ' + process.env.CRON_SECRET, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'swap', slug: page.slug, song: run.plan.song, releaseType: 'Single', cover: cover.distributor || cover.square || null, hero: cover.thumb || null }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.published) status = 'swapped';
+        else if (r.ok && d.updated) {
+          status = 'updated';
+          await tellStopOneTeam('Publish the Stop One site: ' + run.plan.song + ' is out today',
+            'Lil Stoppp updated the Stop One artist page "' + page.slug + '" for "' + run.plan.song + '", but didn’t publish because other changes are waiting in Framer.\n\nOpen the Framer project, check the pending changes, and publish.');
+        } else console.error('stop one swap', r.status, JSON.stringify(d).slice(0, 200));
       } catch (e) { console.error('stop one swap', e && e.message); }
     }
-    const body = status === 'swapped' ? run.plan.song + ' is out today. Your Stop One artist page now shows it.' : run.plan.song + ' is out today. Switch your Stop One artist page to it: https://portal.stoponelinks.com/';
+    const body = status === 'swapped' ? run.plan.song + ' is out today. Your Stop One artist page now shows it.'
+      : status === 'updated' ? run.plan.song + ' is out today. Your Stop One artist page is updated and goes live as soon as the Stop One team publishes the site today.'
+      : run.plan.song + ' is out today. Switch your Stop One artist page to it: https://portal.stoponelinks.com/';
     const msg = await lil(run.owner_id, 'run-' + run.id + '-stopone', body, 'alert');
     await emailLil(run.owner_id, 'run-' + run.id + '-stopone', msg, { subject: run.plan.song + ' is out today', title: run.plan.song + ' is out today', intro: body,
-      links: status === 'swapped' ? [] : [{ label: 'Open the Stop One portal', url: 'https://portal.stoponelinks.com/' }] });
+      links: status === 'reminded' ? [{ label: 'Open the Stop One portal', url: 'https://portal.stoponelinks.com/' }] : [] });
     await db(T + '?id=eq.' + run.id, { method: 'PATCH', body: { stop_one_status: status } });
-    status === 'swapped' ? swapped++ : reminded++;
+    status === 'swapped' ? swapped++ : status === 'updated' ? updated++ : reminded++;
   }
-  return { swapped, reminded };
+  return { swapped, updated, reminded };
 }
