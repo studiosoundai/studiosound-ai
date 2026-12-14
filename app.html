@@ -6428,7 +6428,9 @@ async function lvAutoLyrics() {
     document.getElementById('lv-lyrics').value = merged.map(l => l.text).join('\n');
     lvTimes = merged.map(l => l.t);
     status.innerHTML = '✓ <strong style="color:var(--L-ink,var(--neon));">' + merged.length + ' lines pulled from your song, timed and paced.</strong> Fix any misheard words below — timing stays locked. Then just add your cover and export.';
-    document.getElementById('lv-sync-status').textContent = '✓ Auto-synced from your song — no tapping needed.';
+    document.getElementById('lv-sync-status').textContent = data.estimated
+      ? 'Timing is estimated for this song. Use Manual Sync below to lock each line to the beat.'
+      : '✓ Auto-synced from your song — no tapping needed.';
   } catch(e) {
     console.error(e);
     status.textContent = (e.message || 'Auto-lyrics failed') + ' — you can still paste lyrics and tap-sync below.';
