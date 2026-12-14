@@ -20,6 +20,8 @@ import {uploadScope,metadata,rangeFor,nextByte,fail} from './_youtube-upload.js'
 // Env: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, YT_TOKEN_KEY (via _youtube.js), optional SS_YOUTUBE_ORIGIN.
 
 const monetaryScope='https://www.googleapis.com/auth/yt-analytics-monetary.readonly';
+// Revenue access stays off until Google approves the monetary scope (it's left out of the first OAuth review).
+const revenueOn=()=>process.env.YT_REVENUE_ENABLED==='true';
 const returning = {Prefer:'return=representation'};
 const origin = req => { try { if (process.env.SS_YOUTUBE_ORIGIN) return new URL(process.env.SS_YOUTUBE_ORIGIN).origin; } catch {} return baseUrl(req); };
 const callback = req => origin(req)+'/api/workspace-youtube';
@@ -127,9 +129,10 @@ export default async function handler(req,res) {
     const [link]=await db(byOwner(uid)+'&select=channel_id,channel_title,workspace_upload_channel,workspace_revenue_channel,refresh_token')||[];
     if (req.method==='GET') {
       const rows=link?await db(uploads(uid)+'&channel_id=eq.'+encodeURIComponent(link.channel_id)+'&video_id=not.is.null&order=created_at.desc&limit=5'):[];
-      return res.json({enabled:!!link&&link.workspace_upload_channel===link.channel_id,revenueEnabled:!!link&&link.workspace_revenue_channel===link.channel_id,receipts:(rows||[]).map(receipt)});
+      return res.json({enabled:!!link&&link.workspace_upload_channel===link.channel_id,revenueAvailable:revenueOn(),revenueEnabled:revenueOn()&&!!link&&link.workspace_revenue_channel===link.channel_id,receipts:(rows||[]).map(receipt)});
     }
     if (req.method!=='POST') fail('Unsupported method.',405);
+    if (['revenue','authorizeRevenue'].includes(req.body?.action) && !revenueOn()) fail('YouTube revenue isn’t available yet.',403);
     if (req.body?.action==='revenue') {
       if (!link||link.workspace_revenue_channel!==link.channel_id) fail('Connect revenue access in Carmen’s desk.',403);
       const token=await getAccess(link);
@@ -146,7 +149,7 @@ export default async function handler(req,res) {
       if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) fail('Google isn’t set up on this StudioSound site yet.',503);
       const scopes=[...SCOPES];
       if (req.body.action==='authorize'||link.workspace_upload_channel===link.channel_id) scopes.push(uploadScope);
-      if (req.body.action==='authorizeRevenue'||link.workspace_revenue_channel===link.channel_id) scopes.push(monetaryScope);
+      if (revenueOn() && (req.body.action==='authorizeRevenue'||link.workspace_revenue_channel===link.channel_id)) scopes.push(monetaryScope);
       const state=randomBytes(32).toString('base64url'),verifier=randomBytes(48).toString('base64url'),redirect=callback(req);
       cookie(res,lock(JSON.stringify({uid,channel:link.channel_id,state,verifier,scopes,redirect,expires:Date.now()+600000})),600);
       const params=new URLSearchParams({client_id:process.env.GOOGLE_CLIENT_ID,redirect_uri:redirect,response_type:'code',scope:scopes.join(' '),access_type:'offline',prompt:'consent',include_granted_scopes:'true',state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'});
