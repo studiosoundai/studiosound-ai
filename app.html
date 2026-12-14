@@ -407,7 +407,7 @@ body{overflow:auto;height:auto;}
 .tm-add{display:grid;grid-template-columns:1.4fr 1fr auto;gap:8px;}
 .gf-add{grid-template-columns:1.6fr 1fr 1fr;} .gf-add #gf-note{grid-column:1 / span 2;}
 /* Managers */
-.md-wrap{margin:0 0 22px;}.md-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:10px;}.md-sub{color:var(--muted);font-size:12px;margin-top:4px;}.md-sub b{color:var(--L-amber,#FFC83D);}.md-refresh{font-size:12px;}.md-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;}.md-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;display:grid;gap:7px;align-content:start;}.md-card.md-hot{border-color:#FFC83D66;}.md-top{display:flex;justify-content:space-between;align-items:center;gap:8px;}.md-name{font-weight:800;font-size:15px;}.md-rel{font-size:13px;font-weight:700;}.md-line{font-size:12px;line-height:1.45;color:var(--L-text2,#e8e8f5);}.md-line i{color:var(--L-ink,var(--neon));}.md-muted{color:var(--muted)!important;}.md-needs{display:flex;flex-wrap:wrap;gap:6px;}.md-needs span{font-size:11px;font-weight:800;background:#FFC83D22;color:var(--L-amber,#FFC83D);border-radius:99px;padding:3px 9px;}.md-actions{margin-top:4px;}
+.md-wrap{margin:0 0 22px;}.md-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:10px;}.md-sub{color:var(--muted);font-size:12px;margin-top:4px;}.md-sub b{color:var(--L-amber,#FFC83D);}.md-refresh{font-size:12px;}.md-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;}.md-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;display:grid;gap:7px;align-content:start;}.md-card.md-hot{border-color:#FFC83D66;}.md-top{display:flex;justify-content:space-between;align-items:center;gap:8px;}.md-name{font-weight:800;font-size:15px;}.md-rel{font-size:13px;font-weight:700;}.md-line{font-size:12px;line-height:1.45;color:var(--L-text2,#e8e8f5);}.md-line i{color:var(--L-ink,var(--neon));}.md-muted{color:var(--muted)!important;}.md-needs{display:flex;flex-wrap:wrap;gap:6px;}.md-needs span{font-size:11px;font-weight:800;background:#FFC83D22;color:var(--L-amber,#FFC83D);border-radius:99px;padding:3px 9px;}.md-actions{margin-top:4px;}.md-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:2px 0;}.md-stat{background:var(--L-surface2,#ffffff08);border:0.5px solid var(--border);border-radius:9px;padding:6px 8px;min-width:0;}.md-stat small{display:block;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}.md-stat b{font-size:14px;}.md-stat em{font-style:normal;font-size:10px;font-weight:700;margin-left:3px;}.md-stat em.up{color:#3ddc97;}.md-stat em.down{color:#ff6b6b;}.md-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;margin:0 0 12px;}.md-add .form-input{flex:1;min-width:200px;margin:0;}.md-wait{border-style:dashed;opacity:.85;}.mg-strip{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:-6px 0 14px;}.mg-strip button{background:none;border:0.5px solid var(--border);color:var(--L-text,#fff);border-radius:99px;padding:5px 11px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;}.mg-strip button.on{background:var(--neon);color:#05050a;border-color:var(--neon);}.mg-strip span{font-size:11px;color:var(--muted);margin-right:2px;}
 .mg-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#00FFD10d;border:0.5px solid #00FFD155;border-radius:10px;padding:10px 14px;margin:0 0 14px;color:var(--L-text2,#e8e8f5);font-size:12px;line-height:1.5;}
 .mg-bar b{color:var(--L-text,#fff);}
 .mg-bar button,.mg-btn{background:var(--neon);color:#05050a;border:none;border-radius:8px;padding:7px 12px;font-size:11px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;}
@@ -4351,6 +4351,14 @@ function mgApply() {
   if (mgActing) {
     h += '<div class="mg-bar"><span class="sp">👤 You\u2019re working in <b>' + tmEsc(mgActing.name) + '\u2019s</b> account (' + (mgActing.access === 'full' ? 'full control' : 'view only in My Studio') + '). Everything you make saves to their account and uses their ' + tmEsc(mgCap(mgActing.plan)) + ' plan.</span><button type="button" class="ghost" onclick="mgSwitch(\'\')">Switch to my account</button></div>';
   }
+  if (mgActing && active.length > 1) {   // a label / manager hops between artists without going back to the desk
+    h += '<div class="mg-strip"><span>Your artists:</span>' + active.filter(a => a.usable).map(a => '<button type="button" class="' + (a.owner_id === mgActing.owner_id ? 'on' : '') + '" data-id="' + tmEsc(a.owner_id) + '" onclick="mgSwitch(this.dataset.id)">' + tmEsc(mgName(a)) + '</button>').join('') +
+      '<button type="button" onclick="mgSwitch(\'\')"><i class="ti ti-layout-grid"></i> Managers\u2019 desk</button></div>';
+  }
+  if (!mgActing) ((d.me && d.me.requests) || []).forEach(r => {   // someone asked to manage MY account
+    h += '<div class="mg-bar mg-invite"><span class="sp">🤝 <b>' + tmEsc(r.from) + '</b>' + (r.from !== r.email ? ' (' + tmEsc(r.email) + ')' : '') + ' asked to manage your StudioSound account with <b>' + (r.access === 'full' ? 'full control' : 'view only') + '</b> access.' + (r.access === 'full' ? ' They could run your crew, approve and post for you.' : ' They could see your studio, releases, numbers and orders.') + '</span>' +
+      '<button type="button" data-id="' + tmEsc(r.id) + '" data-full="' + (r.access === 'full' ? '1' : '') + '" onclick="mgApprove(this.dataset.id, this)">Approve</button><button type="button" class="ghost" data-id="' + tmEsc(r.id) + '" onclick="mgAnswer(\'decline\', this.dataset.id, this)">Decline</button></div>';
+  });
   invites.forEach(a => {
     h += '<div class="mg-bar mg-invite"><span class="sp">✉️ <b>' + tmEsc(mgName(a)) + '</b>' + (a.owner_name && a.owner_email ? ' (' + tmEsc(a.owner_email) + ')' : '') + ' invited you to manage their StudioSound account.</span>' +
       '<button type="button" data-id="' + tmEsc(a.id) + '" onclick="mgAccept(this.dataset.id, this)">Accept</button><button type="button" class="ghost" data-id="' + tmEsc(a.id) + '" onclick="mgDecline(this.dataset.id, this)">Decline</button></div>';
@@ -4412,16 +4420,18 @@ function mgRenderMine() {
 }
 function mgRenderAccounts() {
   const d = mgState || { accounts: [] };
-  const rows = d.accounts.filter(a => a.status === 'active');
-  document.getElementById('mg-accounts-wrap').style.display = rows.length ? '' : 'none';
-  document.getElementById('mg-accounts').innerHTML = rows.map(a => {
+  const rows = d.accounts.filter(a => a.status === 'active'), sent = d.sent || [];
+  document.getElementById('mg-accounts-wrap').style.display = mgActing ? (rows.length ? '' : 'none') : '';
+  const waitRows = sent.map(r => '<div class="tm-row"><div><div class="tm-email">' + tmEsc(r.email) + '</div><div class="tm-meta"><span class="tm-pill wait">Waiting for them to approve</span><span class="tm-pill wait">' + (r.access === 'full' ? 'Full control' : 'View only') + '</span></div></div><div class="mg-row-actions"><button type="button" class="tm-remove" data-id="' + tmEsc(r.id) + '" onclick="mgCancelReq(this.dataset.id, this)">Cancel</button></div></div>').join('');
+  const addBox = mgActing ? '' : '<div class="section-label" style="margin:16px 0 8px;">ADD AN ARTIST YOU MANAGE</div>' + mgAddForm('mga');
+  document.getElementById('mg-accounts').innerHTML = (rows.length || sent.length ? '' : '<p style="color:var(--muted);font-size:12px;margin:0 0 6px;">Managers and labels: add each artist you work with. They approve it, then they show up on your Managers\u2019 desk.</p>') + waitRows + rows.map(a => {
     const here = mgActing && mgActing.owner_id === a.owner_id;
     return '<div class="tm-row"><div><div class="tm-email">' + tmEsc(mgName(a)) + '</div><div class="tm-meta">' +
       (a.usable ? '<span class="tm-pill ok">' + tmEsc(mgCap(a.owner_plan)) + '</span><span class="tm-pill ' + (a.access === 'full' ? 'ok' : 'wait') + '">' + (a.access === 'full' ? 'Full control' : 'View only') + '</span>' : '<span class="tm-pill wait">Their plan doesn\u2019t include managers</span>') +
       (a.owner_email ? '<span>' + tmEsc(a.owner_email) + '</span>' : '') + '</div></div><div class="mg-row-actions">' +
       (a.usable ? (here ? '<span class="tm-pill ok" style="align-self:center;">Working here now</span>' : '<button type="button" class="mg-btn" data-id="' + tmEsc(a.owner_id) + '" onclick="mgSwitch(this.dataset.id)">Work in this account</button>') : '') +
       '<button type="button" class="tm-remove" data-id="' + tmEsc(a.id) + '" onclick="mgLeave(this.dataset.id, this)">Leave</button></div></div>';
-  }).join('');
+  }).join('') + addBox;
 }
 async function mgLoad() {
   try { await mgFetch(); } catch (e) {}
@@ -4486,6 +4496,50 @@ function mgCopyLink(el) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, done); else done();
 }
 
+async function mgApprove(id, btn) {
+  if (btn.dataset.full === '1' && btn.dataset.confirm !== '1') { btn.dataset.confirm = '1'; btn.textContent = 'Tap again: they can approve and post for you'; setTimeout(() => { btn.dataset.confirm = ''; btn.textContent = 'Approve'; }, 5000); return; }
+  await mgAnswer('approve', id, btn);
+}
+async function mgAnswer(action, id, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const d = await mgFetch({ action, id });
+    mgApply(); mgRenderMine();
+    const bars = document.getElementById('mg-bars');
+    const msg = d.message || d.error && d.error !== 'upgrade' && d.error !== 'full' && d.error || d.note;
+    if (msg) bars.insertAdjacentHTML('afterbegin', '<div class="mg-bar"><span class="sp">' + tmEsc(msg) + '</span>' + (d.error === 'upgrade' ? '<button type="button" onclick="window.location.href=\'pricing.html\'">See plans</button>' : '') + '</div>');
+  } catch (e) { if (btn) btn.disabled = false; }
+}
+// "Add an artist": the manager asks, the artist approves (nothing is shared before that)
+function mgAddForm(k) {
+  return '<div class="md-add" id="' + k + '-add"><input class="form-input" id="' + k + '-email" type="email" placeholder="The artist\u2019s email (the one they use for StudioSound)" autocomplete="off" onkeydown="if(event.key===\'Enter\')mgRequest(\'' + k + '\')"/>' +
+    '<select class="form-input" id="' + k + '-access" style="max-width:150px;flex:0 0 auto;min-width:0;" title="What you\u2019re asking for"><option value="view">View only</option><option value="full">Full control</option></select>' +
+    '<button class="mg-btn" id="' + k + '-send" type="button" onclick="mgRequest(\'' + k + '\')"><i class="ti ti-user-plus"></i> Send request</button>' +
+    '<div class="mx-note" id="' + k + '-say" style="flex-basis:100%;margin:0;">They get an email and approve it in StudioSound. Nothing is shared until they do.</div></div>';
+}
+async function mgRequest(k) {
+  const inp = document.getElementById(k + '-email'), say = document.getElementById(k + '-say'), btn = document.getElementById(k + '-send');
+  const email = (inp && inp.value || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { say.textContent = 'Enter the artist\u2019s email address.'; return; }
+  btn.disabled = true;
+  try {
+    const sel = document.getElementById(k + '-access');
+    const d = await mgFetch({ action: 'request', email, access: sel && sel.value === 'full' ? 'full' : 'view' });
+    mdAddOpen = false; mgRenderAccounts(); mdRender();
+    const t = document.getElementById(k + '-say'); if (t) t.textContent = d.error || d.note || '';
+    if (!d.error) { const bars = document.getElementById('mg-bars'); bars.insertAdjacentHTML('afterbegin', '<div class="mg-bar"><span class="sp">' + tmEsc(d.note || 'Request sent.') + '</span></div>'); }
+    else if (say) { say.textContent = d.error; }
+  } catch (e) { say.textContent = 'Couldn\u2019t reach the server. Try again.'; }
+  btn.disabled = false;
+}
+async function mgCancelReq(id, btn) {
+  btn.disabled = true;
+  try { await mgFetch({ action: 'cancel', id }); } catch (e) {}
+  mgRenderAccounts(); mdRender();
+}
+let mdAddOpen = false;
+function mdToggleAdd() { mdAddOpen = !mdAddOpen; mdRender(); if (mdAddOpen) setTimeout(() => { const i = document.getElementById('md-email'); if (i) i.focus(); }, 50); }
+
 // ====== MANAGERS' DESK: every artist a manager / label manages, on one screen (api/manager-roster) ======
 let mdData = null, mdBusy = false;
 function mdDays(r) {
@@ -4500,13 +4554,14 @@ function mdOpen(ownerId) {
 function mdRender() {
   const box = document.getElementById('mg-desk');
   if (!box) return;
-  const list = (mdData && mdData.artists) || [];
-  if (mgActing || !list.length) { box.style.display = 'none'; return; }
+  const list = (mdData && mdData.artists) || [], sent = (mgState && mgState.sent) || [];
+  if (mgActing || (!list.length && !sent.length)) { box.style.display = 'none'; return; }
   box.style.display = '';
   const waiting = list.reduce((n, a) => n + a.needs.length, 0);
   let h = '<div class="md-head"><div><div class="section-label" style="margin:0;">MANAGERS’ DESK</div><div class="md-sub">' + list.length + ' artist' + (list.length === 1 ? '' : 's') +
     (waiting ? ' · <b>' + waiting + ' thing' + (waiting === 1 ? '' : 's') + ' waiting on you</b>' : ' · nothing waiting') + '</div></div>' +
-    '<button type="button" class="ghost md-refresh" onclick="mdLoad(true)">' + (mdBusy ? 'Refreshing…' : 'Refresh') + '</button></div><div class="md-grid">';
+    '<div style="display:flex;gap:8px;"><button type="button" class="mg-btn" onclick="mdToggleAdd()"><i class="ti ti-user-plus"></i> ' + (mdAddOpen ? 'Close' : 'Add an artist') + '</button>' +
+    '<button type="button" class="ghost md-refresh" onclick="mdLoad(true)">' + (mdBusy ? 'Refreshing…' : 'Refresh') + '</button></div></div>' + (mdAddOpen ? mgAddForm('md') : '') + '<div class="md-grid">';
   h += list.map(a => {
     const rel = a.release ? '<div class="md-rel">“' + tmEsc(a.release.song) + '”' + (a.release.date ? ' · ' + tmEsc(a.release.date) + ' · ' + mdDays(a.release) : '') + '</div>' : '<div class="md-rel md-muted">No release set</div>';
     const run = a.run ? '<div class="md-line"><i class="ti ti-player-play"></i> ' + tmEsc(a.run.label) + (a.run.started_by ? ' <span class="md-muted">(started by ' + tmEsc(a.run.started_by) + ')</span>' : '') + '</div>' : '';
@@ -4523,15 +4578,29 @@ function mdRender() {
     const pill = '<span class="tm-pill ' + (a.access === 'full' ? 'ok' : 'wait') + '">' + (a.access === 'full' ? 'Full control' : 'View only') + '</span>';
     const open = a.usable ? '<button type="button" class="mg-btn" data-id="' + tmEsc(a.owner_id) + '" onclick="mdOpen(this.dataset.id)">Open their studio</button>'
       : '<span class="md-muted" style="font-size:11px;">Their plan doesn’t include managers</span>';
-    return '<div class="md-card' + (a.needs.length ? ' md-hot' : '') + '"><div class="md-top"><div class="md-name">' + tmEsc(a.name) + '</div>' + pill + '</div>' + rel + needs + run + posts + soc + best + earn + goal + alert +
+    const sx = a.stats || {}, chg = v => v == null || v === 0 ? '' : '<em class="' + (v > 0 ? 'up' : 'down') + '">' + (v > 0 ? '+' : '−') + mdNum(Math.abs(v)) + '</em>';
+    const tiles = [
+      sx.youtube && sx.youtube.subscribers != null ? ['YouTube subs', mdNum(sx.youtube.subscribers), chg(sx.youtube.subscribersChange)] : null,
+      sx.youtube && sx.youtube.weekViews != null ? ['YT views (7d)', mdNum(sx.youtube.weekViews), ''] : null,
+      sx.socials ? ['Followers', mdNum(sx.socials.followers), chg(sx.socials.change)] : null,
+      sx.lastfm ? ['Last.fm', mdNum(sx.lastfm.listeners), chg(sx.lastfm.change)] : null,
+      sx.deezer ? ['Deezer fans', mdNum(sx.deezer.fans), chg(sx.deezer.change)] : null,
+      sx.charts ? ['Apple charts', sx.charts.count + ' spot' + (sx.charts.count === 1 ? '' : 's'), sx.charts.best ? '<em class="up">#' + sx.charts.best.position + ' ' + tmEsc(sx.charts.best.country) + '</em>' : ''] : null,
+    ].filter(Boolean).slice(0, 6);
+    const statBox = tiles.length ? '<div class="md-stats">' + tiles.map(t => '<div class="md-stat"><small>' + t[0] + '</small><b>' + t[1] + '</b>' + t[2] + '</div>').join('') + '</div>'
+      : '<div class="md-line md-muted"><i class="ti ti-chart-line"></i> No numbers yet. They show up once the artist connects YouTube or sets their artist name for release alerts.</div>';
+    return '<div class="md-card' + (a.needs.length ? ' md-hot' : '') + '"><div class="md-top"><div class="md-name">' + tmEsc(a.name) + '</div>' + pill + '</div>' + rel + needs + statBox + run + posts + soc + best + earn + goal + alert +
       '<div class="md-actions">' + open + '</div></div>';
   }).join('');
+  h += sent.map(r => '<div class="md-card md-wait"><div class="md-top"><div class="md-name">' + tmEsc(r.email) + '</div><span class="tm-pill wait">' + (r.access === 'full' ? 'Full control' : 'View only') + '</span></div>' +
+    '<div class="md-line md-muted"><i class="ti ti-clock"></i> Waiting for them to approve. They got an email and see it when they sign in.</div>' +
+    '<div class="md-actions"><button type="button" class="tm-remove" data-id="' + tmEsc(r.id) + '" onclick="mgCancelReq(this.dataset.id, this)">Cancel request</button></div></div>').join('');
   box.innerHTML = h + '</div>';
 }
 async function mdLoad(force) {
   if (mgActing || mdBusy) return;
   const d = mgState || { accounts: [] };
-  if (!d.accounts.some(a => a.status === 'active')) { mdData = null; mdRender(); return; }
+  if (!d.accounts.some(a => a.status === 'active')) { mdData = { artists: [], at: Date.now() }; mdRender(); return; }
   if (!force && mdData && Date.now() - mdData.at < 120000) { mdRender(); return; }
   mdBusy = true; mdRender();
   try {

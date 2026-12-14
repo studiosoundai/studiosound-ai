@@ -1,4 +1,5 @@
 import { MANAGER_LIMITS, managerPlanOf } from './_usage.js';
+import { resend } from './_crew.js';
 
 // Managers: an artist lets their manager work inside their account.
 // GET                               -> { me: { plan, limit, managers: [...] }, accounts: [...] }
@@ -10,6 +11,12 @@ import { MANAGER_LIMITS, managerPlanOf } from './_usage.js';
 // POST { action: 'access', id, access: 'view'|'full' } -> the artist sets what a manager may do (managers-desk.sql)
 //   view: see the studio, releases, numbers, orders and crew messages; full: also run the crew, approve and post
 // invite takes an optional access too (default view)
+// Managers' desk "Add an artist" (manager-requests.sql): the manager asks, the artist decides.
+// POST { action: 'request', email, access } -> a manager / label asks to manage that artist; the artist gets an email
+// POST { action: 'approve', id }            -> the artist (signed in with that email) says yes: the manager link is made
+// POST { action: 'decline', id }            -> the artist says no
+// POST { action: 'cancel', id }             -> the manager withdraws the request
+// GET adds me.requests (asks waiting on ME as the artist) and sent (my asks still waiting, as a manager)
 // Every POST answers with the same shape as GET, so the Studio can just redraw.
 // This route always acts as the person signed in (never as an artist they manage):
 // only the artist can add or remove managers on their own account.
@@ -55,6 +62,37 @@ async function setAccess(ownerId, id, access) {
   if (!r.ok) { const e = new Error('managers access ' + r.status); e.setup = true; throw e; }
   return ((await r.json()) || []).length > 0;
 }
+const REQ_COLS = 'id,manager_id,manager_email,manager_name,artist_email,access,status,created_at';
+async function rest(path, init = {}) {
+  const { url } = env();
+  const r = await fetch(`${url}/rest/v1/${path}`, { ...init, headers: { ...svc(), ...(init.headers || {}) } });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) { const e = new Error('rest ' + r.status + ' ' + JSON.stringify(data).slice(0, 120)); e.status = r.status; e.requests = /manager_requests/.test(JSON.stringify(data || '')); throw e; }
+  return data;
+}
+async function requestsFor(user) {   // [asks waiting on me as an artist, my asks waiting as a manager]; before the SQL runs: none
+  const mail = encodeURIComponent(String(user.email || '').toLowerCase());
+  try {
+    const [incoming, sent] = await Promise.all([
+      mail ? rest(`manager_requests?artist_email=eq.${mail}&status=eq.pending&select=${REQ_COLS}&order=created_at.desc&limit=20`) : [],
+      rest(`manager_requests?manager_id=eq.${user.id}&status=eq.pending&select=${REQ_COLS}&order=created_at.desc&limit=100`),
+    ]);
+    return [incoming || [], sent || []];
+  } catch (e) { return [[], []]; }
+}
+const nameOf = u => { const m = (u && u.user_metadata) || {}; return String(m.full_name || m.name || m.artist_name || '').trim().slice(0, 80) || null; };
+const escHtml = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function emailArtist(to, who, access) {
+  if (!process.env.RESEND_API_KEY) return false;
+  const site = (process.env.SITE_URL || 'https://studiosound.ai').replace(/\/$/, '');
+  const what = access === 'full' ? 'full control (see your studio, run your crew, approve and post for you)' : 'view only (see your studio, releases, numbers and orders)';
+  const text = who + ' asked to manage your StudioSound account, with ' + what + '.\n\nNothing is shared unless you approve. Sign in to StudioSound with this email to approve or decline: ' + site + '/app.html\n\nIf you don\u2019t know them, tap Decline or ignore this email.';
+  const html = '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#111"><p><b>' + escHtml(who) + '</b> asked to manage your StudioSound account, with ' + escHtml(what) + '.</p><p>Nothing is shared unless you approve.</p><p><a href="' + site + '/app.html" style="background:#00FFD1;color:#05050a;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:700">Approve or decline in StudioSound</a></p><p style="color:#666;font-size:13px">If you don\u2019t know them, tap Decline or ignore this email.</p></div>';
+  try {
+    await resend('emails', { method: 'POST', body: JSON.stringify({ from: process.env.SS_INBOX_FROM || process.env.EMAIL_FROM || 'StudioSound <updates@studiosound.ai>', to: [to], subject: who + ' wants to manage your StudioSound account', text, html }) });
+    return true;
+  } catch (e) { console.error('manager request email', e && e.message); return false; }
+}
 async function state(user) {
   const plan = await managerPlanOf(user.id, user.email);
   const [mine, accounts, mineAccess, theirAccess] = await Promise.all([
@@ -63,8 +101,11 @@ async function state(user) {
     accessMap('owner_id=eq.' + user.id),
     accessMap('manager_id=eq.' + user.id),
   ]);
+  const [incoming, sent] = await requestsFor(user);
   return {
-    me: { plan, limit: MANAGER_LIMITS[plan] || 0, managers: (Array.isArray(mine) ? mine : []).map(m => ({ ...m, access: mineAccess[m.id] || 'view' })) },
+    me: { plan, limit: MANAGER_LIMITS[plan] || 0, managers: (Array.isArray(mine) ? mine : []).map(m => ({ ...m, access: mineAccess[m.id] || 'view' })),
+      requests: incoming.map(r => ({ id: r.id, from: r.manager_name || r.manager_email, email: r.manager_email, access: r.access, at: r.created_at })) },
+    sent: sent.map(r => ({ id: r.id, email: r.artist_email, access: r.access, at: r.created_at })),
     accounts: (Array.isArray(accounts) ? accounts : []).map(a => ({
       id: a.id, owner_id: a.owner_id, owner_email: a.owner_email, owner_name: a.owner_name || null,
       owner_plan: a.owner_plan, status: a.status, access: theirAccess[a.id] || 'view',
@@ -117,6 +158,53 @@ export default async function handler(req, res) {
       catch (e) { return res.status(500).json(Object.assign(await state(user), { error: 'Manager access levels aren’t set up yet. Run managers-desk.sql in Supabase first.' })); }
       if (!ok) return res.status(404).json(Object.assign(await state(user), { error: 'Not found.' }));
       return res.status(200).json(await state(user));
+    }
+
+    if (body.action === 'request') {   // a manager / label asks to manage an artist
+      const email = String(body.email || '').trim().toLowerCase();
+      const access = body.access === 'full' ? 'full' : 'view';
+      if (!EMAIL.test(email) || email.length > 200) return res.status(400).json({ error: 'Enter the artist\u2019s email address.' });
+      if (email === String(user.email || '').toLowerCase()) return res.status(400).json({ error: 'That\u2019s your own email. Enter the artist\u2019s email.' });
+      const cur = await state(user);
+      if (cur.accounts.some(a => String(a.owner_email || '').toLowerCase() === email && a.status === 'active')) return res.status(200).json(Object.assign(cur, { note: 'You already manage this artist.' }));
+      if (cur.sent.some(r => r.email === email)) return res.status(200).json(Object.assign(cur, { note: 'Already asked. Waiting for them to approve.' }));
+      if (cur.sent.length >= 50) return res.status(429).json(Object.assign(cur, { error: 'You have 50 requests waiting. Cancel some or wait for answers first.' }));
+      try {
+        await rest('manager_requests', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ manager_id: user.id, manager_email: String(user.email || '').toLowerCase(), manager_name: nameOf(user), artist_email: email, access }) });
+      } catch (e) {
+        if (e.status === 409) return res.status(200).json(Object.assign(await state(user), { note: 'Already asked. Waiting for them to approve.' }));
+        if (e.status === 404 || e.requests) return res.status(500).json(Object.assign(cur, { error: 'Adding artists isn\u2019t set up yet. Run manager-requests.sql in Supabase first.' }));
+        throw e;
+      }
+      const emailed = await emailArtist(email, nameOf(user) ? nameOf(user) + ' (' + user.email + ')' : user.email, access);
+      return res.status(200).json(Object.assign(await state(user), { note: emailed ? 'Request sent. We emailed ' + email + ' to approve.' : 'Request sent. ' + email + ' sees it when they sign in.' }));
+    }
+
+    if (['approve', 'decline', 'cancel'].includes(body.action)) {
+      if (!UUID.test(String(body.id || ''))) return res.status(400).json({ error: 'Something went wrong. Refresh and try again.' });
+      const mine = String(user.email || '').toLowerCase();
+      const who = body.action === 'cancel' ? 'manager_id=eq.' + user.id : 'artist_email=eq.' + encodeURIComponent(mine);
+      let rows;
+      try { rows = await rest(`manager_requests?id=eq.${body.id}&${who}&status=eq.pending&select=${REQ_COLS}`); }
+      catch (e) { return res.status(500).json(Object.assign(await state(user), { error: 'Adding artists isn\u2019t set up yet. Run manager-requests.sql in Supabase first.' })); }
+      const r = rows && rows[0];
+      if (!r) return res.status(404).json(Object.assign(await state(user), { error: 'That request isn\u2019t waiting anymore.' }));
+      const close = status => rest(`manager_requests?id=eq.${r.id}&status=eq.pending`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status, decided_at: new Date().toISOString() }) });
+      if (body.action !== 'approve') { await close(body.action === 'cancel' ? 'cancelled' : 'declined'); return res.status(200).json(await state(user)); }
+      // approve: same rules as when the artist invites a manager themselves (their plan sets how many managers)
+      const cur = await state(user);
+      const already = cur.me.managers.find(m => String(m.email || '').toLowerCase() === r.manager_email);
+      if (!already) {
+        if (cur.me.limit < 1) return res.status(402).json(Object.assign(cur, { error: 'upgrade', message: 'Managers come with Pro (1 manager) and Premium (up to 3). Upgrade to approve.' }));
+        if (cur.me.managers.length >= cur.me.limit) return res.status(402).json(Object.assign(cur, { error: 'full', message: 'You have the most managers your plan allows (' + cur.me.limit + '). Remove one to approve this request.' }));
+        await rpc('manager_invite', { p_owner: user.id, p_email: r.manager_email });
+      }
+      const link = (await state(user)).me.managers.find(m => String(m.email || '').toLowerCase() === r.manager_email);
+      if (!link) throw new Error('manager link not found after invite');
+      if (link.status !== 'active') await rpc('manager_accept', { p_id: link.id, p_uid: r.manager_id, p_email: r.manager_email });
+      if (r.access === 'full') { try { await setAccess(user.id, link.id, 'full'); } catch (e) {} }
+      await close('approved');
+      return res.status(200).json(Object.assign(await state(user), { note: (r.manager_name || r.manager_email) + ' now manages your account (' + (r.access === 'full' ? 'full control' : 'view only') + '). You can change or remove this anytime.' }));
     }
 
     return res.status(400).json({ error: 'Unknown action' });

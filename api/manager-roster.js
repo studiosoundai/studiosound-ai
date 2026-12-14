@@ -5,7 +5,8 @@ import { socialSummary } from './_social-stats.js';
 import { zliingOrders } from './workspace-zliing.js';
 
 // Managers' desk: every artist a manager or label manages, on one screen.
-// GET -> { artists: [{ owner_id, name, email, plan, access, usable, release, run, posts, social, earnings, alert, orders }] }
+// GET -> { artists: [{ owner_id, name, email, plan, access, usable, release, run, posts, social, earnings, stats, alert, orders }] }
+//   stats: YouTube subscribers / week views, Last.fm listeners, Deezer fans, Apple chart spots, total social followers (with changes)
 //   earnings: the artist's latest Earnings Forecast (average month, trend, next 12 months) + Carmen's goal
 // Always as the signed-in person (never X-Act-As). Only artists with an ACTIVE manager link to them are listed,
 // and a view-only manager sees the same summary (all reads). Opening an artist's studio still goes through
@@ -43,7 +44,7 @@ async function artistCard(link, name) {
   const owner = link.owner_id, enc = encodeURIComponent(owner);
   const plan = await managerPlanOf(owner, link.owner_email);
   const usable = (MANAGER_LIMITS[plan] || 0) > 0;
-  const [room, runs, drafts, scheduled, social, alert, orders, forecast] = await Promise.all([
+  const [room, runs, drafts, scheduled, social, alert, orders, forecast, music, yts] = await Promise.all([
     safe(db('workspace_room_state?owner_id=eq.' + enc + '&select=state'), []),
     safe(db('workspace_release_runs?owner_id=eq.' + enc + '&select=id,plan,steps,status,updated_at,started_by&order=created_at.desc&limit=1'), []),
     safe(db('workspace_social_posts?owner_id=eq.' + enc + '&status=eq.draft&select=id&limit=50'), []),
@@ -52,6 +53,8 @@ async function artistCard(link, name) {
     safe(db('ss_inbox_messages?owner_id=eq.' + enc + '&role=eq.assistant&kind=in.(alert,release)&select=body,kind,created_at&order=id.desc&limit=1'), []),
     link.owner_email ? safe(zliingOrders(link.owner_email), null) : null,
     safe(db('assets?user_id=eq.' + enc + '&tool=eq.Forecast&select=name,data,created_at&order=created_at.desc&limit=1'), []),
+    safe(db('music_snapshots?user_id=eq.' + enc + '&select=taken_on,data&order=taken_on.desc&limit=2'), []),
+    safe(db('youtube_snapshots?user_id=eq.' + enc + '&select=taken_on,data&order=taken_on.desc&limit=2'), []),
   ]);
   const st = (room && room[0] && room[0].state) || {};
   const days = daysToRelease(st);
@@ -78,6 +81,26 @@ async function artistCard(link, name) {
     when: forecast && forecast[0] ? String(forecast[0].created_at || '').slice(0, 10) : null,
     goal,
   } : null;
+  // per-artist numbers: YouTube (private Studio numbers if connected, else public), streaming, socials
+  const m0 = (music && music[0] && music[0].data) || {}, m1 = (music && music[1] && music[1].data) || {};
+  const y0 = (yts && yts[0] && yts[0].data) || {}, y1 = (yts && yts[1] && yts[1].data) || {};
+  const n = v => Number.isFinite(Number(v)) ? Number(v) : null;
+  const delta = (a, b) => a != null && b != null ? a - b : null;
+  const subsNow = n(y0.channel && y0.channel.subscribers) ?? n(m0.youtube && m0.youtube.channel && m0.youtube.channel.subscribers);
+  const subsBefore = n(y1.channel && y1.channel.subscribers) ?? n(m1.youtube && m1.youtube.channel && m1.youtube.channel.subscribers);
+  const charts = Array.isArray(m0.apple_charts) ? m0.apple_charts : [];
+  const followersTotal = accounts.length ? accounts.reduce((t, a) => t + (Number(a.followers) || 0), 0) : null;
+  const followersChange = accounts.some(a => a.change != null) ? accounts.reduce((t, a) => t + (Number(a.change) || 0), 0) : null;
+  const stats = {
+    youtube: subsNow != null || (y0.week && y0.week.views != null) ? {
+      subscribers: subsNow, subscribersChange: y0.week && y0.week.subscribers_gained != null ? n(y0.week.subscribers_gained) : delta(subsNow, subsBefore),
+      weekViews: y0.week ? n(y0.week.views) : null, private: !!(y0.week || y0.channel) } : null,
+    lastfm: m0.lastfm && m0.lastfm.listeners != null ? { listeners: n(m0.lastfm.listeners), change: delta(n(m0.lastfm.listeners), n(m1.lastfm && m1.lastfm.listeners)) } : null,
+    deezer: m0.deezer && m0.deezer.fans != null ? { fans: n(m0.deezer.fans), change: delta(n(m0.deezer.fans), n(m1.deezer && m1.deezer.fans)), playlists: n(m0.deezer.playlists) } : null,
+    charts: charts.length ? { count: charts.length, best: charts.reduce((b, c) => !b || c.position < b.position ? c : b, null) } : null,
+    socials: followersTotal != null ? { followers: followersTotal, change: followersChange } : null,
+    updated: (music && music[0] && music[0].taken_on) || (yts && yts[0] && yts[0].taken_on) || null,
+  };
   const needs = [];
   if (run && run.status === 'waiting') needs.push('Approve the cover + master');
   if (drafts && drafts.length) needs.push(drafts.length + ' post draft' + (drafts.length === 1 ? '' : 's') + ' to approve');
@@ -91,7 +114,7 @@ async function artistCard(link, name) {
     run, needs,
     posts: { drafts: (drafts || []).length, scheduled: (scheduled || []).length, next: scheduled && scheduled[0] ? scheduled[0].due_at : null },
     social: { accounts, best, weak: social && social.weak ? social.weak.name : null },
-    earnings,
+    earnings, stats,
     alert: alert && alert[0] ? { body: String(alert[0].body).slice(0, 200), at: alert[0].created_at } : null,
     orders: toShip == null ? null : { toShip },
   };

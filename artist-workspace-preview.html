@@ -1000,7 +1000,7 @@ $('playBriefing').onclick=()=>{unlockVoice();lilSpeak($('opsMessage').innerText.
 
 // Jules: put the release milestones in the artist's Google Calendar (all-day, no copies on a second push)
 const calSlug=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'x';
-document.addEventListener('studio-calendar-updated',()=>{$('pushGoogle').hidden=googleMode!=='connected'||!s.ran;});
+document.addEventListener('studio-calendar-updated',()=>{$('pushGoogle').hidden=googleMode!=='connected';});   // always there once connected; without a release it says what to set up first
 $('pushGoogle').onclick=async()=>{
   const st=$('pushGoogleState'),btn=$('pushGoogle');
   if(!teamRuntime?.calendar){st.textContent='Sign in to Studio Sound to use your Google Calendar.';return;}
