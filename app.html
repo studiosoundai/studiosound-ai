@@ -6757,6 +6757,32 @@ function lvCurrentLine(t) {
 let lvSnap = null;
 
 // Pick the best format this browser can record. Order matters: H.264 MP4 plays everywhere.
+// Lil Stoppp's release run: make a lyric video hands-free. Loads the song and cover, runs Auto-Lyrics once per song,
+// then renders the full song silently (real time) and saves it to My Assets. Resolves { videoUrl, blob, ext, seconds }.
+window.lvAutoMake = async function ({ audio, cover, title, shape, onStatus }) {
+  if (lvRecorder && lvRecorder.state === 'recording') throw new Error('Another lyric video is rendering. Wait for it to finish.');
+  document.getElementById('lv-title').value = String(title || '').slice(0, 100);
+  if (window._lvAutoAudio !== audio) { await lvLoadAudio({ files: [audio] }); window._lvAutoAudio = audio; window._lvAutoLyricsFor = null; }
+  lvBgImg = null; lvLoadBg({ files: [cover] });
+  for (let i = 0; !lvBgImg; i++) { if (i > 150) throw new Error('The cover didn’t load.'); await new Promise(r => setTimeout(r, 100)); }
+  if (window._lvAutoLyricsFor !== audio) {
+    if (onStatus) onStatus('Auto-Lyrics is listening to the song…');
+    await lvAutoLyrics();
+    if (!lvTimes.length || !lvLines().length) throw new Error((document.getElementById('lv-auto-status').textContent || 'Auto-Lyrics found no words') + '');
+    window._lvAutoLyricsFor = audio;
+  }
+  document.getElementById('lv-shape').value = shape === 'wide' ? 'wide' : 'vertical'; lvSetShape();
+  document.getElementById('lv-length').value = 'full'; document.getElementById('lv-start').value = '0'; lvLengthNote();
+  if (onStatus) onStatus('Rendering the ' + (shape === 'wide' ? 'wide' : 'vertical') + ' lyric video in real time (' + Math.round(lvBuffer.duration) + 's)…');
+  return await new Promise((ok, no) => {
+    window._lvQuiet = true;
+    window._lvAutoDone = r => { window._lvAutoDone = null; window._lvQuiet = false;
+      if (r && r.blob && r.videoUrl) ok(r);
+      else no(new Error(r && r.stalled ? 'The video stopped rendering because the tab went to the background. Keep StudioSound open and in front, then continue.' : r && r.blob ? 'The video rendered but couldn’t be saved to My Assets. Try again.' : 'The video didn’t render.')); };
+    lvRun(true).catch(e => { window._lvAutoDone = null; window._lvQuiet = false; no(e); });
+  });
+};
+
 function lvPickMime() {
   if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
   const prefs = [
@@ -6816,7 +6842,7 @@ async function lvRun(record) {
   await lvLoadFont();
   try { if (lvAC.state === 'suspended') await lvAC.resume(); } catch (e) {}
   lvSrc = lvAC.createBufferSource(); lvSrc.buffer = lvBuffer;
-  lvSrc.connect(lvAC.destination);
+  if (!window._lvQuiet) lvSrc.connect(lvAC.destination);   // Lil's hands-free renders stay silent
   const lvStartSec = Math.max(0, parseFloat(document.getElementById('lv-start').value) || 0);
   const lenSel = document.getElementById('lv-length').value;
   let lvPlayDur = Math.max(1, lvBuffer.duration - lvStartSec);
@@ -6831,7 +6857,7 @@ async function lvRun(record) {
     // MP4 (H.264) first: it plays and saves everywhere, including iPhone Photos,
     // Instagram and TikTok. WebM is only the fallback for browsers that can't record MP4.
     const mime = lvPickMime();
-    const lvBitrate = lvPlayDur > 75 ? 2000000 : 3500000;
+    const lvBitrate = window._lvQuiet ? Math.min(2000000, Math.floor(40 * 8 * 1048576 / lvPlayDur)) : (lvPlayDur > 75 ? 2000000 : 3500000);   // hands-free: stay under the 45 MB cloud copy
     lvRecorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: lvBitrate } : undefined);
     const chunks = [];
     lvRecorder.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
@@ -6850,7 +6876,7 @@ async function lvRun(record) {
       const a = document.createElement('a');
       a.href = window._lvBlobUrl;
       a.download = fileName;
-      document.body.appendChild(a); a.click(); a.remove();
+      if (!window._lvQuiet) { document.body.appendChild(a); a.click(); a.remove(); }
       const lvName = document.getElementById('lv-title').value.trim() || ('Lyric Video ' + new Date().toLocaleDateString());
       const status = document.getElementById('lv-export-status');
       status.innerHTML = '✓ Downloaded! Now saving a copy to My Assets...';
@@ -6866,6 +6892,7 @@ async function lvRun(record) {
       } catch(e) { console.error('video upload', e); }
       saveAsset('Lyric Video', lvName, lvSnap, {videoUrl: videoUrl, lines: lvLines().length, font: document.getElementById('lv-font').value, color: document.getElementById('lv-color').value, shape: lvShape(), seconds: Math.round(lvPlayDur)});
       addRecent(null, lvName, 'Lyric Video', lvSnap);
+      if (window._lvAutoDone) window._lvAutoDone({ videoUrl, blob, ext, seconds: Math.round(lvPlayDur) });
       const sizeMB = (blob.size / 1048576).toFixed(1);
       window._lvExpDone = true;
       status.innerHTML = (videoUrl
@@ -6918,6 +6945,7 @@ async function lvRun(record) {
       if (st) st.textContent = 'The song didn’t play while recording (the browser paused the audio). Keep this tab open and in front, then tap Export again.';
       window._lvExpDone = true;
       if (lvRecorder) { lvRecorder.ondataavailable = null; lvRecorder.onstop = null; }
+      if (window._lvAutoDone) window._lvAutoDone({ stalled: true });
     }
     finish();
   }, (lvPlayDur + 4) * 1000);

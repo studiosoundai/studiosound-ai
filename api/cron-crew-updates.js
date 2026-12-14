@@ -1,3 +1,4 @@
+import { stopOneDay } from './workspace-command.js';
 import { db } from './_watch.js';
 import { workspaceEligible } from './workspace.js';
 import { speak, spokenWeekly, saveVoiceNote } from './_voice.js';
@@ -74,6 +75,7 @@ export default async function handler(req, res) {
         }
       } catch (e) { report.errors++; console.error('crew update', t.owner_id, e && e.message); }
     }
+    try { report.stopOne = await stopOneDay(); } catch (e) { console.error('stop one day', e && e.message); report.errors++; }   // release day: Stop One artist page
     return res.status(200).json(report);
   } catch (e) {
     console.error('cron-crew-updates', e && e.message);

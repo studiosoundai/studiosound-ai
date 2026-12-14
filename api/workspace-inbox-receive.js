@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { db } from './_watch.js';
 import { workspaceEligible } from './workspace.js';
+import { approveByEmail } from './workspace-command.js';
 import { exchange, resend, sendCrewEmail, markEmailed, crewEmailHtml, plainText } from './_crew.js';
 
 // Email replies to Lil Stoppp (from the Black Flag pilot handoff, widened to every workspace account).
@@ -52,6 +53,12 @@ export default async function handler(req, res) {
     if ((headers['auto-submitted'] && headers['auto-submitted'] !== 'no') || headers['list-id']) return res.status(204).end();
     const body = String(mail.text || '').split(/\r?\n(?:On .+wrote:|>|-----Original Message-----)/)[0].trim().slice(0, 2000);
     if (!body) return res.status(204).end();
+    const approved = await approveByEmail(t.owner_id, body);   // "yes" to the cover + master email keeps the release run going
+    if (approved) {
+      const content = { title: 'Approved', intro: 'Got it. Open My Studio and the crew picks up there: merch, lyric videos and clips for ' + approved.plan.song + '.', owner: t.owner_id, replyNote: 'Reply to this email to keep talking with Lil Stoppp.' };
+      await sendCrewEmail(t, { subject: 'Re: ' + String(mail.subject || approved.plan.song).replace(/^re:\s*/i, '').slice(0, 120), html: crewEmailHtml(content), text: plainText(content), key: 'approved-' + id });
+      return res.status(204).end();
+    }
     const reply = await exchange(t.owner_id, t.email, 'email-' + id, 'email', body);
     if (reply && !reply.emailed_at) {
       const content = { title: 'Lil Stoppp', intro: reply.body, owner: t.owner_id, replyNote: 'Reply to this email to keep talking with Lil Stoppp.' };

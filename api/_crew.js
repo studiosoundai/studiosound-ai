@@ -65,12 +65,13 @@ export async function markEmailed(owner, id) {
 }
 
 // Email layout: light, branded, readable in every mail app. sections: [{ who, lines: [] }]
-export function crewEmailHtml({ title, intro, sections = [], needs = [], voiceUrl, owner, replyNote }) {
+export function crewEmailHtml({ title, intro, sections = [], needs = [], voiceUrl, owner, replyNote, links = [] }) {
   const sec = sections.filter(s => s.lines && s.lines.length).map(s =>
     `<tr><td style="padding:14px 0 4px;"><div style="font-size:12px;font-weight:800;letter-spacing:.06em;color:#00a88a;text-transform:uppercase;">${esc(s.who)}</div>` +
     s.lines.map(l => `<div style="font-size:15px;line-height:1.55;color:#1b1d26;margin-top:4px;">${esc(l)}</div>`).join('') + '</td></tr>').join('');
   const need = needs.length ? `<tr><td style="padding:16px 0 4px;"><div style="background:#fff7e0;border-radius:10px;padding:12px 14px;"><div style="font-size:12px;font-weight:800;letter-spacing:.06em;color:#9a6400;">NEEDS YOU</div>` +
     needs.map(n => `<div style="font-size:15px;line-height:1.5;color:#1b1d26;margin-top:4px;">• ${esc(n)}</div>`).join('') + '</div></td></tr>' : '';
+  const dl = links.filter(l => l && /^https:\/\//.test(l.url || '')).map(l => `<tr><td style="padding:6px 0 0;"><a href="${esc(l.url)}" style="display:block;background:#eefcf8;border:1px solid #bdeee2;border-radius:10px;padding:11px 14px;color:#007a63;font-weight:700;font-size:15px;text-decoration:none;">⬇ ${esc(l.label)}</a></td></tr>`).join('');
   const voice = voiceUrl ? `<tr><td style="padding:14px 0 0;"><a href="${esc(voiceUrl)}" style="color:#00a88a;font-weight:700;text-decoration:none;">▶ Listen to Lil Stoppp’s update</a></td></tr>` : '';
   return `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#111;">
 <div style="max-width:560px;margin:0 auto;padding:24px 16px;">
@@ -78,7 +79,7 @@ export function crewEmailHtml({ title, intro, sections = [], needs = [], voiceUr
 <div style="background:#fff;border-radius:14px;padding:22px 24px;">
 <div style="font-size:20px;font-weight:800;line-height:1.3;">${esc(title)}</div>
 ${intro ? `<div style="font-size:15px;line-height:1.55;color:#444;margin-top:8px;">${esc(intro)}</div>` : ''}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${sec}${need}${voice}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${dl}${sec}${need}${voice}</table>
 <div style="margin-top:20px;"><a href="${STUDIO_URL}" style="display:inline-block;background:#00d9b5;color:#05050a;font-weight:800;text-decoration:none;border-radius:10px;padding:12px 20px;">Open My Studio</a></div>
 ${replyNote ? `<div style="font-size:13px;color:#666;margin-top:14px;">${esc(replyNote)}</div>` : ''}
 </div>
@@ -216,7 +217,7 @@ export async function lilAnswer(ctx, question, history = []) {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
       signal: AbortSignal.timeout(25000),
       body: JSON.stringify({ model: process.env.CREW_MODEL || 'gpt-4o-mini', temperature: 0.5, max_tokens: 350, messages: [
-        { role: 'system', content: 'You are Lil Stoppp, the studio assistant in this independent artist’s StudioSound Artist Workspace. Your crew: Jules (release plan, streaming numbers), Dev (posts, ads, YouTube, page traffic), Kai (cover art and merch design), Nova (mixing and mastering), Carmen (earnings), Blue Fox (Zliing merch orders). Talk artist-to-artist: short, warm, direct, 2-5 sentences, plain text, no markdown. Use ONLY the facts below; never invent numbers, dates or playlists. If you do not know something, say which crew member or StudioSound tool can get it. Approvals and actions happen in My Studio, so point there when needed. Dev also runs daily clip drops: in My Studio, Dev’s desk → Daily clip drops, the artist picks one video (a StudioSound lyric video or one from their device), Dev cuts it into vertical clips of 15-59 seconds and, after the artist approves, posts one a day to Instagram Reels, Facebook Reels and YouTube Shorts. Videos attached to emails aren’t used, so if they ask for clips, tell them it’s set up there (in the app chat it opens for them automatically).\n\nWHAT THE CREW KNOWS RIGHT NOW\n' + contextText(ctx) },
+        { role: 'system', content: 'You are Lil Stoppp, the studio assistant in this independent artist’s StudioSound Artist Workspace. Your crew: Jules (release plan, streaming numbers), Dev (posts, ads, YouTube, page traffic), Kai (cover art and merch design), Nova (mixing and mastering), Carmen (earnings), Blue Fox (Zliing merch orders). Talk artist-to-artist: short, warm, direct, 2-5 sentences, plain text, no markdown. Use ONLY the facts below; never invent numbers, dates or playlists. If you do not know something, say which crew member or StudioSound tool can get it. Approvals and actions happen in My Studio, so point there when needed. Dev also runs daily clip drops: in My Studio, Dev’s desk → Daily clip drops, the artist picks one video (a StudioSound lyric video or one from their device), Dev cuts it into vertical clips of 15-59 seconds and, after the artist approves, posts one a day to Instagram Reels, Facebook Reels and YouTube Shorts. Videos attached to emails aren’t used, so if they ask for clips, tell them it’s set up there (in the app chat it opens for them automatically). If they give you a whole release in one message (cover, master, merch, lyric video, clips, calendar and so on), say in one or two sentences that you laid out the plan right above the chat in My Studio for them to check and start, and that you’ll send the cover and master first.\n\nWHAT THE CREW KNOWS RIGHT NOW\n' + contextText(ctx) },
         ...history.slice(-6).map(m => ({ role: m.role === 'artist' ? 'user' : 'assistant', content: String(m.body).slice(0, 1500) })),
         { role: 'user', content: String(question).slice(0, 2000) },
       ] }),

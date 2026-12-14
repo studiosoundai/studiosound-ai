@@ -86,6 +86,7 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
   const youtube = {
     report: () => api('youtube-connect'),
     publish: body => api('workspace-youtube',body),
+    status: () => api('workspace-youtube'),
     openReport: () => { if (!signal.aborted && isOwnAccount()) host.switchTool('report',null); },
     // Lyric Video and Ad Kit videos saved to My Assets, newest first (only public storage links on this Supabase project)
     async videos(){
@@ -106,6 +107,28 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
       return out;
     }
   };
+  // Release runs ("Hey Lil Stoppp…"): files the run makes go to the artist's own public assets folder
+  const files = {
+    async put(blob, name){
+      await session();
+      if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
+      const clean=String(name).replace(/[^A-Za-z0-9_./-]/g,'').replace(/\.\.+/g,'.').replace(/^\/+/,'').slice(0,120);
+      if(!clean)throw Error('Bad file name.');
+      const {error}=await client.storage.from('assets').upload(userId+'/'+clean,blob,{upsert:true,contentType:blob.type||'application/octet-stream'});
+      if(error)throw Error('A file couldn’t be saved'+(/size|large/i.test(error.message||'')?' (too large).':'. Try again.'));
+      return client.storage.from('assets').getPublicUrl(userId+'/'+clean).data.publicUrl;
+    }
+  };
+  const master = { download:(job,format='wav24')=>api('master',{action:'download',job,format}) };
+  const command = body => body===undefined?api('workspace-command'):api('workspace-command',body);
+  // Lyric Video Creator, hands-free: Auto-Lyrics, then a silent real-time render saved to My Assets
+  async function lyricVideo(opts){
+    await session();
+    if(typeof host.lvAutoMake!=='function')throw Error('Reload Studio Sound to use the Lyric Video Creator here.');
+    const r=await host.lvAutoMake(opts);
+    if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
+    return r;
+  }
   // Daily clip drops: a clip cut in the browser -> the artist's own public assets folder (Zernio fetches it from there)
   const clips = {
     async upload(blob, name){
@@ -137,5 +160,5 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     const a=(data||[])[0];if(!a?.data?.metrics)return null;
     return {name:String(a.name||'Song Report Card'),when:String(a.created_at||'').slice(0,10),metrics:a.data.metrics};
   }
-  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),posts:body=>api('workspace-posts',body),clips,voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
+  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),posts:body=>api('workspace-posts',body),clips,files,master,command,lyricVideo,voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
 }
