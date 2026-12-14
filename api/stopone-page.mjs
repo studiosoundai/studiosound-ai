@@ -4,7 +4,7 @@
 // then publish the site — but only if nothing else is waiting to be published in Framer (a publish ships every pending
 // change in the project). If something else is pending, the row is updated and the Stop One team is told to publish.
 //
-// GET  ?inspect=1  -> public, read-only: collection names, field names/types and the artist page slugs
+// GET  ?inspect=1  -> founders/cron only, read-only: collection names, field names/types and the artist page slugs
 // GET  ?inspect=1&slug=…&song=…  -> also a read-only preview of what release day would change on that page (no writes)
 // POST { action:'preview'|'swap', slug, song, releaseType?, cover?, hero? }  -> what changes / the result
 //   Auth: Authorization: Bearer CRON_SECRET (the crew cron) or a signed-in founder (FOUNDER_EMAILS).
@@ -40,7 +40,7 @@ function plan(fields, item, b) {
   const art = fields.find(f => f.type === 'image' && f !== hero && /cover|art|album/i.test(f.name));
   const set = {}, before = {}, after = {};
   const put = (f, entry, shown) => { if (!f) return; set[f.id] = entry; const cur = item.fieldData[f.id]; before[f.name] = cur ? (typeof cur.value === 'object' && cur.value ? (cur.value.url || cur.value.id || '[set]') : cur.value) : null; after[f.name] = shown; };
-  const text = (f, v) => f && (f.type === 'formattedText' ? { type: 'formattedText', value: '<p>' + esc(v) + '</p>' } : { type: 'string', value: v });
+  const text = (f, v) => f && (f.type === 'formattedText' ? { type: 'formattedText', value: '<p dir="auto">' + esc(v) + '</p>' } : { type: 'string', value: v });
   put(song, text(song, b.song), b.song);
   put(content, text(content, b.song + ' "Out Now"'), b.song + ' "Out Now"');
   if (type && type.type === 'enum') {
@@ -66,7 +66,9 @@ const httpsUrl = v => { try { const u = new URL(v); return u.protocol === 'https
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   try {
+    const cron = process.env.CRON_SECRET && req.headers.authorization === 'Bearer ' + process.env.CRON_SECRET;
     if (req.method === 'GET' && req.query && 'inspect' in req.query) {
+      if (!cron && !(await founder(req))) return res.status(401).json({ error: 'Not allowed' });
       const q = req.query;
       if (typeof q.slug === 'string' && /^[a-z0-9-]{1,80}$/.test(q.slug) && typeof q.song === 'string' && q.song.trim() && q.song.length <= 120) {
         const preview = await withFramer(async framer => {
@@ -91,7 +93,6 @@ export default async function handler(req, res) {
       return res.json(data);
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'method' });
-    const cron = process.env.CRON_SECRET && req.headers.authorization === 'Bearer ' + process.env.CRON_SECRET;
     if (!cron && !(await founder(req))) return res.status(401).json({ error: 'Not allowed' });
     const b = req.body || {};
     if (!['preview', 'swap'].includes(b.action)) return res.status(400).json({ error: 'Unknown action.' });

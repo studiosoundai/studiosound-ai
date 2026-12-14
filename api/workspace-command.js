@@ -283,7 +283,7 @@ export async function stopOneDay(now = new Date()) {
       try {
         const r = await fetch(SITE_URL() + '/api/stopone-page', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(55000),
           headers: { Authorization: 'Bearer ' + process.env.CRON_SECRET, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'swap', slug: page.slug, song: run.plan.song, releaseType: 'Single', cover: cover.distributor || cover.square || null, hero: cover.thumb || null }) });
+          body: JSON.stringify({ action: 'swap', slug: page.slug, song: run.plan.song, releaseType: 'Single', cover: cover.square || cover.distributor || null, hero: cover.square || cover.distributor || null }) });
         const d = await r.json().catch(() => ({}));
         if (r.ok && d.published) status = 'swapped';
         else if (r.ok && d.updated) {
