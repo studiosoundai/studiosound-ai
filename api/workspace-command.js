@@ -61,7 +61,7 @@ export function normalize(raw, text, today, fallback = {}) {
   const lyric = bool(r.lyric_video, said(/lyric/));
   const clipsDays = Math.max(0, Math.min(14, Math.round(Number(r.clips_days) || (said(/clips?|snippets?/) ? (Number((t.match(/(\d{1,2})\s*days?/) || [])[1]) || 3) : 0))));
   const seconds = [15, 30, 45, 59].reduce((a, b) => Math.abs(b - (Number(r.clip_seconds) || 30)) < Math.abs(a - (Number(r.clip_seconds) || 30)) ? b : a);
-  const platforms = (Array.isArray(r.clip_platforms) && r.clip_platforms.length ? r.clip_platforms : ['instagram', 'facebook', 'youtube']).filter(p => ['instagram', 'facebook', 'youtube'].includes(p));
+  const platforms = (Array.isArray(r.clip_platforms) && r.clip_platforms.length ? r.clip_platforms : ['instagram', 'facebook', 'youtube', 'tiktok']).filter(p => ['instagram', 'facebook', 'youtube', 'tiktok'].includes(p));
   const song = String(r.song || fallback.song || '').trim().slice(0, 80);
   return {
     song: song || null,
@@ -73,7 +73,7 @@ export function normalize(raw, text, today, fallback = {}) {
     merch, merch_color: String(r.merch_color || 'Black').slice(0, 30),
     lyric_video: lyric || clipsDays > 0,
     wide_youtube: lyric ? bool(r.wide_youtube, true) : false,
-    clips_days: clipsDays, clip_seconds: seconds, clip_platforms: platforms.length ? platforms : ['instagram', 'facebook', 'youtube'],
+    clips_days: clipsDays, clip_seconds: seconds, clip_platforms: platforms.length ? platforms : ['instagram', 'facebook', 'youtube', 'tiktok'],
     clips_start: DAY.test(r.clips_start || '') ? r.clips_start : null,
     calendar: bool(r.calendar, said(/calend[ae]r/)),
     deliver_first: bool(r.deliver_first, said(/first|before/) && said(/send|deliver/)) || said(/upload (it )?to stop ?one/),
@@ -89,7 +89,7 @@ async function understand(text, today, fallback) {
     const r = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.OPENAI_API_KEY }, signal: AbortSignal.timeout(20000),
       body: JSON.stringify({ model: process.env.CREW_MODEL || 'gpt-4o-mini', temperature: 0, response_format: { type: 'json_object' }, messages: [
-        { role: 'system', content: 'You turn an independent artist\'s spoken request to their studio assistant into a release plan. Today is ' + weekday + ' ' + today + ' (America/New_York). A weekday name means the next one after today. Return ONLY JSON: {"song": string|null (the song title if said), "release_date": "YYYY-MM-DD"|null, "cover_direction": string (what the cover should look like, from what they said; empty if nothing), "master": bool, "cover": bool, "package": bool (a release package/plan/rollout), "merch": ["T-shirt"|"Hoodie"|"Tote bag"], "merch_color": string, "lyric_video": bool, "wide_youtube": bool (default true when a lyric video is asked for), "clips_days": int (days of daily clips, 0 if none), "clip_seconds": int (default 30), "clip_platforms": ["instagram"|"facebook"|"youtube"] (default all three), "clips_start": "YYYY-MM-DD"|null (null = start on release day), "calendar": bool, "deliver_first": bool (they want the cover and mastered audio sent to them first), "stop_one_page": bool (update their Stop One artist page on release day)}. Only mark something true if they asked for it.' },
+        { role: 'system', content: 'You turn an independent artist\'s spoken request to their studio assistant into a release plan. Today is ' + weekday + ' ' + today + ' (America/New_York). A weekday name means the next one after today. Return ONLY JSON: {"song": string|null (the song title if said), "release_date": "YYYY-MM-DD"|null, "cover_direction": string (what the cover should look like, from what they said; empty if nothing), "master": bool, "cover": bool, "package": bool (a release package/plan/rollout), "merch": ["T-shirt"|"Hoodie"|"Tote bag"], "merch_color": string, "lyric_video": bool, "wide_youtube": bool (default true when a lyric video is asked for), "clips_days": int (days of daily clips, 0 if none), "clip_seconds": int (default 30), "clip_platforms": ["instagram"|"facebook"|"youtube"|"tiktok"] (default all four), "clips_start": "YYYY-MM-DD"|null (null = start on release day), "calendar": bool, "deliver_first": bool (they want the cover and mastered audio sent to them first), "stop_one_page": bool (update their Stop One artist page on release day)}. Only mark something true if they asked for it.' },
         { role: 'user', content: String(text).slice(0, 3000) },
       ] }),
     });

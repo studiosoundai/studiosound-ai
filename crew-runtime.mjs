@@ -129,7 +129,7 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     if(signal.aborted||!isOwnAccount())throw Error('The artist account changed.');
     return r;
   }
-  // Daily clip drops: a clip cut in the browser -> the artist's own public assets folder (Zernio fetches it from there)
+  // Daily clip drops: a clip cut in the browser -> the artist's own public assets folder (bundle.social fetches it from there)
   const clips = {
     async upload(blob, name){
       await session();
@@ -142,7 +142,7 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal}){
     }
   };
   // Phase 2 (Studio Sound): crew tools, merch, saved desk results, room sync and Zliing orders.
-  // YouTube uploads: api/workspace-youtube (Dev's desk). Crew inbox, voice, Google Calendar and social posting (Zernio) are live.
+  // YouTube uploads: api/workspace-youtube (Dev's desk). Crew inbox, voice, Google Calendar and social posting (bundle.social) are live.
   // Carmen: a distributor CSV/Excel report or an earnings screenshot -> monthly totals (Earnings Forecast's own reader)
   async function readEarnings(file){
     await session();

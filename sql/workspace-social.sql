@@ -1,4 +1,4 @@
--- Artist Workspace: Dev's release posts and daily clip drops to Instagram, Facebook, Threads and YouTube Shorts (through Zernio).
+-- Artist Workspace: Dev's release posts and daily clip drops to Instagram, Facebook, Threads and YouTube Shorts (through bundle.social).
 -- Run once in the StudioSound Supabase project (SQL editor). Safe to run again.
 create table if not exists public.workspace_social_posts (
   id uuid primary key,
@@ -22,14 +22,14 @@ create table if not exists public.workspace_social_posts (
 alter table public.workspace_social_posts add column if not exists series_id uuid;
 alter table public.workspace_social_posts add column if not exists clip_index integer;
 alter table public.workspace_social_posts drop constraint if exists workspace_social_posts_platform_check;
-alter table public.workspace_social_posts add constraint workspace_social_posts_platform_check check (platform in ('instagram','facebook','threads','youtube'));
+alter table public.workspace_social_posts add constraint workspace_social_posts_platform_check check (platform in ('instagram','facebook','threads','youtube','tiktok'));
 create index if not exists workspace_social_posts_series on public.workspace_social_posts (owner_id, series_id, clip_index);
 create index if not exists workspace_social_posts_release on public.workspace_social_posts (owner_id, release_key, created_at desc);
 alter table public.workspace_social_posts enable row level security;
 revoke all on public.workspace_social_posts from public, anon, authenticated;
 grant select, insert, update, delete on public.workspace_social_posts to service_role;
 
--- each artist's Zernio profile per destination (fan page / own page)
+-- each artist's bundle.social team per destination (fan page / own page)
 create table if not exists public.workspace_social_profiles (
   owner_id uuid not null references auth.users(id) on delete cascade,
   destination text not null check (destination in ('artist_fan_page','artist_own_page')),

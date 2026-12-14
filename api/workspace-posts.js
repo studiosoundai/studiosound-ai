@@ -4,7 +4,7 @@ import { workspaceAccess } from './workspace.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
 // Dev's release posts (from the Black Flag pilot handoff): drafts, artist approval, scheduling to Instagram,
-// Facebook or Threads through Zernio, and delivery status. Nothing is posted until the artist approves it.
+// Facebook, Threads, YouTube Shorts or TikTok through bundle.social, and delivery status. Nothing is posted until the artist approves it.
 // POST { action:'list', release }                                   -> { posts }
 // POST { action:'channels', release, destination }                  -> { configured, channels:[{platform,id,label}] }
 // POST { action:'connect', release, destination, platform }         -> { url } sign-in link (opens in a new tab)
@@ -15,7 +15,7 @@ import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, store
 //        clips:[{ url, caption, due_at }] }  -> daily clip drops: each clip goes out once, to every chosen platform
 // POST { action:'stop', release, series }  -> cancel the clips in a series that haven't gone out yet
 // GET  ?connected=1                                                  -> "connected, close this tab" page
-// Owner only, workspace accounts only. Tables: sql/workspace-social.sql. Env: ZERNIO_API_KEY
+// Owner only, workspace accounts only. Tables: sql/workspace-social.sql. Env: BUNDLE_SOCIAL_API_KEY
 
 const table = 'workspace_social_posts', returnRows = { Prefer: 'return=representation' };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -75,7 +75,7 @@ export default async function handler(req, res) {
       if (!socialReady()) return b.action === 'channels' ? res.json({ configured: false, instagramOnly: false, channels: [] }) : res.status(409).json({ error: 'Social posting is being set up. Check back soon.' });
       if (b.action === 'channels') return res.json({ configured: true, instagramOnly: false, channels: await channels(await storedProfile(owner, b.destination)) });
       const profile = await profileFor(owner, b.destination, w.accountEmail);
-      return res.json({ url: await connectUrl(profile, PLATFORMS.includes(b.platform) ? b.platform : 'instagram', SITE + '/api/workspace-posts?connected=1') });
+      return res.json({ url: await connectUrl(profile, PLATFORMS.includes(b.platform) ? b.platform : 'instagram', SITE + '/api/workspace-posts?connected=1', typeof b.artist === 'string' ? b.artist : '') });
     }
     if (b.action === 'clips' || b.action === 'stop') {
       if (!uuid.test(b.series || '')) throw bad('Invalid clip series.');
@@ -95,7 +95,7 @@ export default async function handler(req, res) {
       if (!socialReady()) throw bad('Social posting is being set up. Check back soon.', 409);
       if (!DESTINATIONS.includes(b.destination)) throw bad('Choose where to post.');
       const platforms = [...new Set(Array.isArray(b.platforms) ? b.platforms : [])].filter(p => CLIP_PLATFORMS.includes(p));
-      if (!platforms.length) throw bad('Choose Instagram, Facebook or YouTube Shorts.');
+      if (!platforms.length) throw bad('Choose Instagram, Facebook, YouTube Shorts or TikTok.');
       const clips = Array.isArray(b.clips) ? b.clips : [];
       if (!clips.length || clips.length > 30) throw bad('Schedule between 1 and 30 clips.');
       let last = Date.now() + 5 * 60000;
@@ -112,12 +112,12 @@ export default async function handler(req, res) {
       const linked = await channels(await storedProfile(owner, b.destination));
       const targets = platforms.map(p => linked.find(c => c.platform === p) || p);
       const missing = targets.filter(t => typeof t === 'string');
-      if (missing.length) throw bad('Connect ' + missing.map(p => ({ instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube' })[p]).join(' and ') + ' first.', 409);
+      if (missing.length) throw bad('Connect ' + missing.map(p => ({ instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', tiktok: 'TikTok' })[p]).join(' and ') + ' first.', 409);
       const rows = plan.flatMap((c, i) => targets.map(t => ({ id: randomUUID(), owner_id: owner, release_key: key, series_id: b.series, clip_index: i, destination: b.destination, platform: t.platform,
         caption: c.caption, media_url: c.url, media_path: '', due_at: c.due_at, status: 'submitting', channel_id: t.id, channel_label: t.label })));
       await db(table, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: rows });
       await pool(plan, 4, async (c, i) => {
-        let results; try { results = await scheduleClip({ key: b.series + '-' + i, caption: c.caption, media_url: c.url, due_at: c.due_at, targets }); } catch (e) { results = null; }
+        let results; try { results = await scheduleClip({ key: b.series + '-' + i, caption: c.caption, media_url: c.url, due_at: c.due_at, targets, owner, destination: b.destination }); } catch (e) { results = null; }
         for (const t of targets) await db(series + '&clip_index=eq.' + i + '&platform=eq.' + t.platform, { method: 'PATCH', body: results ? results[t.platform] : { status: 'unconfirmed' } });
       });
       return res.json({ posts: ((await db(series + '&order=clip_index.asc')) || []).map(visible) });
@@ -153,6 +153,7 @@ export default async function handler(req, res) {
     if (post.platform === 'instagram' && !post.media_url && !post.media_path) throw bad('Instagram needs an image or video.');
     if (post.platform === 'threads' && Array.from(post.caption).length > 500) throw bad('Threads captions can be up to 500 characters.');
     if (post.platform === 'youtube' && (post.media_path || !post.media_url || mediaType(post.media_url) !== 'video')) throw bad('YouTube needs a video link.');
+    if (post.platform === 'tiktok' && !post.media_url && !post.media_path) throw bad('TikTok needs a video or image.');
     const linked = (await channels(await storedProfile(owner, post.destination))).find(c => c.platform === post.platform && c.id === b.channel_id);
     if (!linked) throw bad('The connected account changed. Refresh and approve again.', 409);
     const media = await mediaLink(post);

@@ -395,7 +395,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
   </section>
   <section class="deskExtra" id="devQueue" hidden>
     <h3>Release posts</h3><div class="deskFields"><label>Post to<select id="postAudience"><option value="artist_fan_page">Fan page</option><option value="artist_own_page">Artist’s own page</option></select></label>
-    <label>Platform<select id="postPlatform"><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="threads">Threads</option><option value="youtube">YouTube</option></select></label></div>
+    <label>Platform<select id="postPlatform"><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="threads">Threads</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option></select></label></div>
     <p id="socialIdentity" role="status"></p><button type="button" id="linkSocial" hidden>Connect social account</button>
     <label>Caption<textarea id="postText" rows="3" maxlength="2200"></textarea></label>
     <div class="crewLinks"><button type="button" id="postSuggest">Use release-day caption</button><button type="button" id="postUseKit" hidden>Use Dev’s campaign copy</button></div>
@@ -405,7 +405,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <div class="crewLinks"><button type="button" id="postSave">Save draft</button><button type="button" id="postNew">New post</button></div>
     <p id="postMessage" role="status"></p><h4>Posting queue</h4><div id="postRows"></div>
     <section id="clipDrops" class="clipDrops"><h3>Daily clip drops</h3>
-    <p class="help">Pick one video. Dev cuts it into vertical clips and, once you approve, posts one a day to your Reels, Facebook and Shorts.</p>
+    <p class="help">Pick one video. Dev cuts it into vertical clips and, once you approve, posts one a day to your Reels, Facebook, Shorts and TikTok.</p>
     <div class="deskFields"><label>Video<select id="clipSource"><option value="">Choose one of my StudioSound videos…</option></select></label>
     <label>Or a video from this device<input id="clipFile" type="file" accept="video/*"></label>
     <label>Clip length<select id="clipLen"><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="45">45 seconds</option><option value="59">59 seconds</option></select></label>
@@ -413,7 +413,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <label>Which parts<select id="clipParts"><option value="spread">Spread across the song</option><option value="order">In order, back to back</option></select></label>
     <label>Start at (seconds)<input id="clipStart" type="number" min="0" step="1" value="0"></label>
     <label>First post<input id="clipFirst" type="date"></label><label>Time each day<input id="clipTime" type="time" value="18:00"></label></div>
-    <div class="clipTargets"><label><input type="checkbox" id="clipIG" value="instagram" checked> Instagram Reels</label><label><input type="checkbox" id="clipFB" value="facebook" checked> Facebook Reels</label><label><input type="checkbox" id="clipYT" value="youtube" checked> YouTube Shorts</label></div>
+    <div class="clipTargets"><label><input type="checkbox" id="clipIG" value="instagram" checked> Instagram Reels</label><label><input type="checkbox" id="clipFB" value="facebook" checked> Facebook Reels</label><label><input type="checkbox" id="clipYT" value="youtube" checked> YouTube Shorts</label><label><input type="checkbox" id="clipTT" value="tiktok" checked> TikTok</label></div>
     <div id="clipConnect" class="crewLinks"></div>
     <label>Caption <span class="help">· {n} becomes the clip number</span><textarea id="clipCaption" rows="2" maxlength="2150"></textarea></label>
     <div class="crewLinks"><button type="button" id="clipMake">Make the clips</button><button type="button" id="clipCancel" hidden>Stop cutting</button><button type="button" id="clipApprove" hidden>Approve &amp; schedule</button><button type="button" id="clipStop" hidden>Stop the remaining clips</button><button type="button" id="clipRefresh" hidden>Refresh status</button></div>
@@ -1290,8 +1290,8 @@ function paintPosts(){
   $('postAttachment').textContent=attachedCover?'Kai’s cover attached':'';
   $('useKaiArt').hidden=!teamRuntime?.archive?.attach||!!attachedCover;$('removeKaiArt').hidden=!attachedCover;
   $('postMedia').disabled=!!attachedCover;$('useKaiArt').disabled=postBusy;
-  $('socialIdentity').textContent=cloud?(linked?'Connected · '+linked.label:postConfigured?'Connect your '+({instagram:'Instagram (Business or Creator)',facebook:'Facebook Page',threads:'Threads',youtube:'YouTube channel'})[selected.platform]+' to schedule a post.':'Social posting is being set up. You can save drafts now.'):'Preview drafts are saved on this device.';
-  $('linkSocial').hidden=!cloud||!postConfigured;$('linkSocial').textContent=linked?'Reconnect '+({instagram:'Instagram',facebook:'Facebook',threads:'Threads',youtube:'YouTube'})[selected.platform]:'Connect '+({instagram:'Instagram',facebook:'Facebook Page',threads:'Threads',youtube:'YouTube channel'})[selected.platform];
+  $('socialIdentity').textContent=cloud?(linked?'Connected · '+linked.label:postConfigured?'Connect your '+({instagram:'Instagram (Business or Creator)',facebook:'Facebook Page',threads:'Threads',youtube:'YouTube channel',tiktok:'TikTok'})[selected.platform]+' to schedule a post.':'Social posting is being set up. You can save drafts now.'):'Preview drafts are saved on this device.';
+  $('linkSocial').hidden=!cloud||!postConfigured;$('linkSocial').textContent=linked?'Reconnect '+({instagram:'Instagram',facebook:'Facebook',threads:'Threads',youtube:'YouTube',tiktok:'TikTok'})[selected.platform]:'Connect '+({instagram:'Instagram',facebook:'Facebook Page',threads:'Threads',youtube:'YouTube channel',tiktok:'TikTok'})[selected.platform];
   if(igOnly&&selected.platform!=='instagram'){
     $('linkSocial').hidden=true;
     $('socialIdentity').textContent='This pilot schedules Instagram only. You can still save a draft here.';
@@ -1389,9 +1389,9 @@ $('linkSocial').onclick=async()=>{
   const runtime=teamRuntime,scope=deskScope(),epoch=postGeneration;
   if(!runtime?.posts||!postConfigured)return;
   const tab=window.open('about:blank','_blank');if(!tab){$('postMessage').textContent='Allow a popup to connect your account.';return;}tab.opener=null;
-  try{const data=await runtime.posts({action:'connect',release:scope,destination:$('postAudience').value,platform:$('postPlatform').value});
+  try{const data=await runtime.posts({action:'connect',release:scope,destination:$('postAudience').value,platform:$('postPlatform').value,artist:s.artist});
     if(epoch!==postGeneration||runtime!==teamRuntime||scope!==deskScope()){tab.close();return;}
-    const url=new URL(data.url);if(url.username||url.password||!['https://www.instagram.com','https://instagram.com','https://api.instagram.com','https://www.facebook.com','https://facebook.com','https://m.facebook.com','https://www.threads.net','https://threads.net','https://www.threads.com','https://threads.com','https://accounts.google.com','https://zernio.com','https://app.zernio.com'].includes(url.origin))throw Error('Unable to open social linking.');
+    const url=new URL(data.url);if(url.username||url.password||url.protocol!=='https:'||!(url.hostname==='bundle.social'||url.hostname.endsWith('.bundle.social')))throw Error('Unable to open social linking.');
     tab.location.replace(url.href);
   }catch(e){tab.close();if(epoch===postGeneration)$('postMessage').textContent=e.message;}
 };
@@ -3162,14 +3162,14 @@ draw();
  document.getElementById('watchWide').onclick=()=>document.getElementById('wideStudio').scrollIntoView({behavior:'smooth',block:'start'});
  const el=id=>document.getElementById(id),mk=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
  const sample=()=>!teamRuntime?.posts;
- const NAMES={instagram:'Instagram Reels',facebook:'Facebook Reels',youtube:'YouTube Shorts'},SHORT={instagram:'Instagram',facebook:'Facebook',youtube:'YouTube'};
+ const NAMES={instagram:'Instagram Reels',facebook:'Facebook Reels',youtube:'YouTube Shorts',tiktok:'TikTok'},SHORT={instagram:'Instagram',facebook:'Facebook',youtube:'YouTube',tiktok:'TikTok'};
  const STATUS={submitting:'Sending',unconfirmed:'Checking',scheduled:'Scheduled',processing:'Posting',published:'Posted',failed:'Failed',cancelled:'Stopped',provider_review:'Waiting on approval'};
  // H.264 first: Reels and Shorts want H.264 (AAC audio on Mac/Windows Chrome and Safari; Linux Chrome only has Opus)
  const MIMES=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.4d0028,mp4a.40.2','video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1.640028,opus','video/mp4;codecs=avc1.42001f,opus','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
  const pad=n=>String(n).padStart(2,'0'),mmss=t=>Math.floor(t/60)+':'+pad(Math.round(t%60));
  let sources=[],made=[],seriesId=null,gen=0,busy=false,loaded=false,fileUrl='';
  const msg=t=>{el('clipMsg').textContent=t;};
- const platforms=()=>['clipIG','clipFB','clipYT'].map(el).filter(c=>c.checked).map(c=>c.value);
+ const platforms=()=>['clipIG','clipFB','clipYT','clipTT'].map(el).filter(c=>c.checked).map(c=>c.value);
  function defaults(){
   if(!el('clipFirst').value){const d=new Date(Date.now()+86400000);el('clipFirst').value=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
   if(!el('clipCaption').value)el('clipCaption').value=(s.song||'New music')+(s.date?' · out '+stamp(s.date):'')+' · clip {n}';
@@ -3300,14 +3300,14 @@ draw();
  el('clipRefresh').onclick=async()=>{const live=seriesRows();if(!live)return;busy=true;paint();
   try{for(const r of live.filter(x=>!['published','cancelled','failed'].includes(x.status)&&Date.parse(x.due_at)<Date.now()+60000).slice(0,12)){const d=await teamRuntime.posts({action:'check',release:deskScope(),id:r.id});Object.assign(r,d.post);}msg('Status updated.');}
   catch(e){msg(e.message||'Couldn’t check right now.');}finally{busy=false;paint();}};
- for(const id of ['clipIG','clipFB','clipYT','clipFirst','clipTime'])el(id).addEventListener('change',paint);
+ for(const id of ['clipIG','clipFB','clipYT','clipTT','clipFirst','clipTime'])el(id).addEventListener('change',paint);
  el('clipFile').onchange=()=>{if(el('clipFile').files[0])el('clipSource').value='';};
  el('clipSource').onchange=()=>{if(el('clipSource').value!=='')el('clipFile').value='';};
  window.openClipDrops=(prefill={})=>{
   openCrewTool('social');defaults();void loadSources();
   if(prefill.len)el('clipLen').value=String([15,30,45,59].reduce((a,b)=>Math.abs(b-prefill.len)<Math.abs(a-prefill.len)?b:a));
   if(prefill.days)el('clipDays').value=String(Math.max(1,Math.min(30,prefill.days)));
-  if(prefill.platforms?.length){el('clipIG').checked=prefill.platforms.includes('instagram');el('clipFB').checked=prefill.platforms.includes('facebook');el('clipYT').checked=prefill.platforms.includes('youtube');}
+  if(prefill.platforms?.length){el('clipIG').checked=prefill.platforms.includes('instagram');el('clipFB').checked=prefill.platforms.includes('facebook');el('clipYT').checked=prefill.platforms.includes('youtube');el('clipTT').checked=prefill.platforms.includes('tiktok');}
   if(prefill.own)el('postAudience').value='artist_own_page',el('postAudience').onchange?.();
   paint();setTimeout(()=>el('clipDrops').scrollIntoView({block:'start',behavior:'smooth'}),150);
   if(prefill.note)msg(prefill.note);
@@ -3321,7 +3321,7 @@ draw();
   if(window.isReleaseCommand?.(text))return;   // a whole release command goes to Lil's release run instead
   if(!/\b(clip|clips|cut|chop|snippet|snippets)\b/.test(text)||!/\b(day|daily|days|each|every|reels?|shorts?|post|upload)\b/.test(text))return;
   const sec=text.match(/(\d{1,2})\s*(?:s|sec|secs|second|seconds)\b/),days=text.match(/(\d{1,2})\s*days?\b/),wk=/\bweek\b/.test(text);
-  const pl=['instagram','facebook','youtube'].filter(p=>p==='instagram'?/insta|\big\b|reels?/.test(text):p==='facebook'?/facebook|\bfb\b/.test(text):/youtube|shorts?/.test(text));
+  const pl=['instagram','facebook','youtube','tiktok'].filter(p=>p==='instagram'?/insta|\big\b|reels?/.test(text):p==='facebook'?/facebook|\bfb\b/.test(text):p==='tiktok'?/tik ?tok/.test(text):/youtube|shorts?/.test(text));
   setTimeout(()=>window.openClipDrops({len:sec?Number(sec[1]):30,days:days?Number(days[1]):wk?7:7,platforms:pl.length?pl:null,own:/artist page|my page|own page/.test(text),
    note:'Lil Stoppp: Got you. Pick the video and Dev will cut '+(sec?sec[1]:'30')+'-second clips, one a day. Nothing posts until you approve.'}),700);
  },true);
@@ -3373,7 +3373,7 @@ draw();
    check('lyric_video','Lyric video (vertical, Auto-Lyrics)',p.lyric_video);check('wide_youtube','Wide lyric video → YouTube premiere on release day',p.wide_youtube);
    const days=mk('input');days.type='number';days.min=1;days.max=14;days.value=p.clips_days||3;days.className='runSmall';days.oninput=()=>p.clips_days=Math.max(1,Math.min(14,Number(days.value)||3));
    const secs=mk('select');for(const v of [15,30,45,59]){const o=mk('option',v+'s');o.value=v;secs.append(o);}secs.value=String(p.clip_seconds||30);secs.className='runSmall';secs.onchange=()=>p.clip_seconds=Number(secs.value);
-   const cx=mk('span','','runInline');cx.append(days,document.createTextNode(' days × '),secs,document.createTextNode(' from release day to Reels, Facebook and Shorts'));
+   const cx=mk('span','','runInline');cx.append(days,document.createTextNode(' days × '),secs,document.createTextNode(' from release day to Reels, Facebook, Shorts and TikTok'));
    check('clips','Daily clips:',p.clips_days>0,cx);
    check('calendar','Add it all to my calendar',p.calendar);check('stop_one_page','Update my Stop One artist page on release day',p.stop_one_page);
    card.append(list);
@@ -3519,7 +3519,7 @@ draw();
    const p=run.plan,scope=deskScope();
    const ch=await rt().posts({action:'channels',release:scope,destination:'artist_own_page'}).catch(()=>({configured:false,channels:[]}));
    const platforms=p.clip_platforms.filter(x=>(ch.channels||[]).some(c=>c.platform===x));
-   if(!ch.configured||!platforms.length)return {status:'skipped',note:ch.configured?'No social accounts connected':'Social posting isn’t set up yet',out:{need:'Connect Instagram, Facebook and YouTube in Dev’s desk (Post to: Artist’s own page), then run Daily clip drops from the vertical lyric video.'}};
+   if(!ch.configured||!platforms.length)return {status:'skipped',note:ch.configured?'No social accounts connected':'Social posting isn’t set up yet',out:{need:'Connect Instagram, Facebook, YouTube and TikTok in Dev’s desk (Post to: Artist’s own page), then run Daily clip drops from the vertical lyric video.'}};
    const missing=p.clip_platforms.filter(x=>!platforms.includes(x));
    const file=mem.vertical||await fileFrom(run.steps.lyric_vertical.out.url,'lyric-video-vertical.mp4');
    const src={url:URL.createObjectURL(file),local:true};
@@ -3536,8 +3536,8 @@ draw();
    say('Dev · scheduling the clips…');
    const r=await rt().posts({action:'clips',release:scope,series,destination:'artist_own_page',platforms,approved:true,clips});
    const bad=(r.posts||[]).filter(x=>['failed','unconfirmed'].includes(x.status)).length;
-   return {note:clips.length+' clips, 6 PM daily from '+prettyDay(first)+' to '+platforms.map(x=>({instagram:'Instagram',facebook:'Facebook',youtube:'Shorts'})[x]).join(', ')+(bad?' · '+bad+' need checking in Dev’s desk':''),
-    out:{series,urls,need:missing.length?'Connect '+missing.map(x=>({instagram:'Instagram',facebook:'Facebook',youtube:'YouTube'})[x]).join(' and ')+' in Dev’s desk to add '+(missing.length>1?'them':'it')+' to the clip drops.':''}};
+   return {note:clips.length+' clips, 6 PM daily from '+prettyDay(first)+' to '+platforms.map(x=>({instagram:'Instagram',facebook:'Facebook',youtube:'Shorts',tiktok:'TikTok'})[x]).join(', ')+(bad?' · '+bad+' need checking in Dev’s desk':''),
+    out:{series,urls,need:missing.length?'Connect '+missing.map(x=>({instagram:'Instagram',facebook:'Facebook',youtube:'YouTube',tiktok:'TikTok'})[x]).join(', ')+' in Dev’s desk to add '+(missing.length>1?'them':'it')+' to the clip drops.':''}};
   },
   async calendar(){
    const p=run.plan,key='run-'+run.id.slice(0,8)+'-',ev=[],today=todayLocal(),st=run.steps;
@@ -3546,7 +3546,7 @@ draw();
    if(st.deliver?.status==='done')add('stopone-upload','Upload “'+p.song+'” cover + master to Stop One',today,'Links are in your email from Lil Stoppp.');
    if(st.merch?.status==='done')add('merch','Approve the Zliing merch listing for '+p.song,today);
    if(st.youtube?.status==='done')add('premiere','YouTube lyric video goes live',p.release_date);
-   if(st.clips?.status==='done')(st.clips.out?.urls||[]).forEach((u,i)=>add('clip-'+(i+1),'Clip '+(i+1)+' posts at 6 PM (Reels, Facebook, Shorts)',addDays(p.clips_start&&p.clips_start>=today?p.clips_start:p.release_date,i)));
+   if(st.clips?.status==='done')(st.clips.out?.urls||[]).forEach((u,i)=>add('clip-'+(i+1),'Clip '+(i+1)+' posts at 6 PM',addDays(p.clips_start&&p.clips_start>=today?p.clips_start:p.release_date,i)));
    if(st.stop_one?.status!=='skipped')add('stopone-page','Stop One artist page switches to '+p.song,p.release_date);
    for(const [i,t] of (st.package?.out?.timeline||[]).entries())if(Number.isFinite(t.days))add('plan-'+i,t.task,addDays(p.release_date,t.days),t.detail);
    try{const r=await rt().calendar({action:'push',events:ev});return {note:ev.length+' dates in Google Calendar'+(r.added!=null?' ('+r.added+' new)':''),out:{count:ev.length}};}
