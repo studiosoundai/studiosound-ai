@@ -50,9 +50,11 @@ function plan(fields, item, b) {
   }
   if (hero && (b.hero || b.cover)) put(hero, { type: 'image', value: b.hero || b.cover }, b.hero || b.cover);
   if (art && b.cover) put(art, { type: 'image', value: b.cover }, b.cover);
-  // the old song's moving cover must never play over the new release: new loop if we have one, otherwise cleared
-  if (motion && (b.motion || item.fieldData[motion.id] && item.fieldData[motion.id].value)) put(motion, { type: 'file', value: b.motion || null }, b.motion || '(cleared; the still cover shows)');
-  return { set, before, after };
+  // Moving cover: swap in the new loop when there is one. Never cleared (no blank box) — without a new loop the current one stays and is flagged.
+  if (motion && b.motion) put(motion, { type: 'file', value: b.motion }, b.motion);
+  const motionKept = !!(motion && !b.motion && item.fieldData[motion.id] && item.fieldData[motion.id].value);
+  if (motionKept) { before[motion.name] = '[set]'; after[motion.name] = '(unchanged: still the last song’s motion cover)'; }
+  return { set, before, after, motionKept };
 }
 async function founder(req) {
   const token = (req.headers.authorization || '').replace('Bearer ', '');
@@ -79,7 +81,7 @@ export default async function handler(req, res) {
           const item = collection && (await collection.getItems()).find(i => i.slug === q.slug);
           if (!item) return { slug: q.slug, found: false };
           const p = plan(fields, item, { song: q.song.trim(), releaseType: 'Single', cover: 'https://example.com/cover.jpg', hero: 'https://example.com/hero.jpg', motion: q.motion === '0' ? null : 'https://example.com/cover-motion.mp4' });
-          return { slug: q.slug, found: true, collection: collection.name, before: p.before, after: p.after };
+          return { slug: q.slug, found: true, collection: collection.name, before: p.before, after: p.after, motionKept: p.motionKept };
         });
         return res.json(preview);
       }
@@ -108,14 +110,14 @@ export default async function handler(req, res) {
       const item = (await collection.getItems()).find(i => i.slug === b.slug);
       if (!item) throw Object.assign(new Error('No Stop One artist page with the slug “' + b.slug + '”.'), { status: 404 });
       const p = plan(fields, item, body);
-      if (b.action === 'preview') return { slug: b.slug, collection: collection.name, before: p.before, after: p.after };
+      if (b.action === 'preview') return { slug: b.slug, collection: collection.name, before: p.before, after: p.after, motionKept: p.motionKept };
       const pending = await framer.getChangedPaths().catch(() => null);   // anything else waiting to be published?
       const otherWork = pending == null ? true : Array.isArray(pending) ? pending.length > 0 : Object.values(pending).some(v => Array.isArray(v) ? v.length > 0 : !!v);   // unknown -> don't publish
       await item.setAttributes({ fieldData: p.set });
-      if (otherWork) return { slug: b.slug, updated: true, published: false, reason: 'other_changes_pending', after: p.after };
+      if (otherWork) return { slug: b.slug, updated: true, published: false, reason: 'other_changes_pending', motionKept: p.motionKept, after: p.after };
       const pub = await framer.publish();
       const hosts = await framer.deploy(pub.deployment.id);
-      return { slug: b.slug, updated: true, published: true, hostnames: (hosts || []).map(h => h.hostname || h).slice(0, 5), after: p.after };
+      return { slug: b.slug, updated: true, published: true, motionKept: p.motionKept, hostnames: (hosts || []).map(h => h.hostname || h).slice(0, 5), after: p.after };
     });
     return res.json(out);
   } catch (e) {

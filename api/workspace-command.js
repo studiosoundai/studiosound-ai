@@ -277,7 +277,7 @@ export async function stopOneDay(now = new Date()) {
   let swapped = 0, updated = 0, reminded = 0;
   for (const run of runs) {
     const cover = run.steps && run.steps.cover && run.steps.cover.out || {};
-    let status = 'reminded', page = null;
+    let status = 'reminded', page = null, motionKept = false;
     try { [page] = await db('stop_one_pages?owner_id=eq.' + encodeURIComponent(run.owner_id) + '&select=slug'); } catch (e) { page = null; }
     if (page && page.slug && process.env.FRAMER_API_KEY && process.env.CRON_SECRET) {
       try {
@@ -285,17 +285,20 @@ export async function stopOneDay(now = new Date()) {
           headers: { Authorization: 'Bearer ' + process.env.CRON_SECRET, 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'swap', slug: page.slug, song: run.plan.song, releaseType: 'Single', cover: cover.square || cover.distributor || null, hero: cover.square || cover.distributor || null, motion: cover.motion || null }) });
         const d = await r.json().catch(() => ({}));
+        motionKept = !!(r.ok && d.motionKept);
         if (r.ok && d.published) status = 'swapped';
         else if (r.ok && d.updated) {
           status = 'updated';
           await tellStopOneTeam('Publish the Stop One site: ' + run.plan.song + ' is out today',
-            'Lil Stoppp updated the Stop One artist page "' + page.slug + '" for "' + run.plan.song + '", but didn’t publish because other changes are waiting in Framer.\n\nOpen the Framer project, check the pending changes, and publish.');
+            'Lil Stoppp updated the Stop One artist page "' + page.slug + '" for "' + run.plan.song + '", but didn’t publish because other changes are waiting in Framer.\n\nOpen the Framer project, check the pending changes, and publish.' + (motionKept ? '\n\nThe Hero Motion Cover still shows the last song (no new motion cover was made). Swap it when you can.' : ''));
         } else console.error('stop one swap', r.status, JSON.stringify(d).slice(0, 200));
       } catch (e) { console.error('stop one swap', e && e.message); }
     }
     const body = status === 'swapped' ? run.plan.song + ' is out today. Your Stop One artist page now shows it.'
       : status === 'updated' ? run.plan.song + ' is out today. Your Stop One artist page is updated and goes live as soon as the Stop One team publishes the site today.'
       : run.plan.song + ' is out today. Switch your Stop One artist page to it: https://portal.stoponelinks.com/';
+    if (motionKept && status === 'swapped') await tellStopOneTeam('Motion cover to swap: ' + page.slug,
+      'Lil Stoppp switched the Stop One artist page "' + page.slug + '" to "' + run.plan.song + '" and published it. The Hero Motion Cover still shows the last song because no new motion cover was made. Upload a new one in Framer when you can.');
     const msg = await lil(run.owner_id, 'run-' + run.id + '-stopone', body, 'alert');
     await emailLil(run.owner_id, 'run-' + run.id + '-stopone', msg, { subject: run.plan.song + ' is out today', title: run.plan.song + ' is out today', intro: body,
       links: status === 'reminded' ? [{ label: 'Open the Stop One portal', url: 'https://portal.stoponelinks.com/' }] : [] });
