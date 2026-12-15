@@ -1,4 +1,5 @@
 // api/create-portal.js
+import { portalConfig } from './_billing.js';
 // Opens the Stripe Customer Portal for a paying user — where they can
 // switch plans, update their card, or cancel. Prevents double-subscriptions.
 
@@ -37,6 +38,8 @@ export default async function handler(req, res) {
     const params = new URLSearchParams();
     params.append('customer', customerId);
     params.append('return_url', 'https://studiosound.ai/app.html');
+    try { params.append('configuration', await portalConfig()); }   // plan switches offer this period's prices
+    catch (e) { console.error('portal config', e.message); }          // falls back to the dashboard's default portal
 
     const stripeRes = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
       method: 'POST',

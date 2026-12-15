@@ -142,3 +142,39 @@ export async function syncLabel(managerId) {
   }
   return { seats, covered, waiting };
 }
+
+// ---------- Billing portal: plan switches offer the prices of the current period ----------
+// One portal configuration per period ("promo" until PROMO_ENDS, then "regular"), created through the API the first
+// time it's needed and found again by metadata, so the switch menu changes over on Jan 1 by itself.
+const portalCache = {};
+export async function portalConfig(now = Date.now()) {
+  const period = promoOn(now) ? 'promo' : 'regular';
+  if (portalCache[period]) return portalCache[period];
+  const list = await stripe('billing_portal/configurations?active=true&limit=100');
+  const found = (list.data || []).find(c => c.metadata && c.metadata.ss_period === period);
+  if (found) return (portalCache[period] = found.id);
+  const suffix = period === 'promo' ? '_promo' : '';
+  const form = new URLSearchParams();
+  let i = 0;
+  for (const plan of ['pro', 'premium']) {
+    const ids = [await priceId(`ss_${plan}_monthly${suffix}`), await priceId(`ss_${plan}_yearly${suffix}`)];
+    const product = (await stripe(`prices/${ids[0]}`)).product;
+    form.append(`features[subscription_update][products][${i}][product]`, product);
+    ids.forEach((id, j) => form.append(`features[subscription_update][products][${i}][prices][${j}]`, id));
+    i++;
+  }
+  form.append('features[subscription_update][enabled]', 'true');
+  form.append('features[subscription_update][default_allowed_updates][0]', 'price');
+  form.append('features[subscription_update][proration_behavior]', 'create_prorations');
+  form.append('features[subscription_cancel][enabled]', 'true');
+  form.append('features[subscription_cancel][mode]', 'at_period_end');
+  form.append('features[payment_method_update][enabled]', 'true');
+  form.append('features[invoice_history][enabled]', 'true');
+  form.append('business_profile[headline]', 'StudioSound.ai: manage your plan');
+  form.append('business_profile[privacy_policy_url]', 'https://studiosound.ai/privacy.html');
+  form.append('business_profile[terms_of_service_url]', 'https://studiosound.ai/terms.html');
+  form.append('default_return_url', 'https://studiosound.ai/app.html');
+  form.append('metadata[ss_period]', period);
+  const cfg = await stripe('billing_portal/configurations', { method: 'POST', form, idem: `ss-portal-${period}-v1` });
+  return (portalCache[period] = cfg.id);
+}
