@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
-import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
+import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
 // Dev's release posts (from the Black Flag pilot handoff): drafts, artist approval, scheduling to Instagram,
 // Facebook, Threads, YouTube Shorts or TikTok through bundle.social, and delivery status. Nothing is posted until the artist approves it.
@@ -101,6 +101,10 @@ export default async function handler(req, res) {
       let st = await connectState(profile, b.platform);
       if (st.connected && !st.picked && st.channels.length === 1 && ['facebook', 'instagram', 'youtube'].includes(b.platform)) {   // only one Page or channel: pick it for them
         try { await setChannel(profile, b.platform, st.channels[0].id); st = await connectState(profile, b.platform); st.picked = st.picked || st.channels[0].id; } catch (e) {}
+      }
+      // just connected: ask bundle.social for this account's numbers now instead of waiting for its daily refresh (6 a day max; best effort)
+      if (st.connected && (st.picked || !st.channels.length)) {
+        try { await bs('analytics/social-account/force', { method: 'POST', body: { teamId: profile, platformType: TYPE[b.platform] } }); } catch (e) {}
       }
       return res.json(st);
     }

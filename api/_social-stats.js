@@ -16,7 +16,10 @@ async function accountNumbers(teamId, platform) {
   const d = await bs('analytics/social-account?teamId=' + encodeURIComponent(teamId) + '&platformType=' + TYPE[platform]);
   const items = (d.items || []).filter(i => i && !i.deletedAt).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   const last = items[items.length - 1];
-  if (!last) return null;
+  if (!last) {   // nothing collected yet (newly connected): ask for a first reading; bundle.social caps this at 6 a day per account
+    try { await bs('analytics/social-account/force', { method: 'POST', body: { teamId, platformType: TYPE[platform] } }); } catch (e) {}
+    return null;
+  }
   const weekAgo = Date.parse(last.createdAt) - 7 * 86400000;
   const before = [...items].reverse().find(i => Date.parse(i.createdAt) <= weekAgo + 12 * 3600000) || null;
   return {
