@@ -8,7 +8,7 @@ import { crewContext, crewDigest, releaseMove, findAlerts, saveMessage, sendCrew
 // Daily crew run (Vercel cron, 9am New York). For every Artist Workspace account that has opened its inbox:
 //   - release week (7 days up to the drop): Lil's move for today
 //   - alerts: only when something moved (new Deezer playlists, Apple Music chart entries, Zliing orders, YouTube spike)
-//   - Mondays: the weekly crew update (Jules, Dev, Blue Fox, Carmen + what needs the artist)
+//   - Mondays: the weekly crew update (Jules, Dev, Blixy, Carmen + what needs the artist)
 // Everything lands in the in-app inbox; it's also emailed when the artist turned crew emails on.
 // Manual run: GET with Authorization: Bearer CRON_SECRET, ?weekly=1 to send the weekly update on any day.
 // Env: CRON_SECRET, plus what _crew.js uses.
@@ -48,7 +48,7 @@ export default async function handler(req, res) {
         report.checked++;
         try { await refreshSocial(t.owner_id); } catch (e) { console.error('social numbers', e && e.message); }   // bundle.social analytics (Pro plan)
         const prefs = prefsOf(t), ctx = await crewContext(t.owner_id, email), st = ctx.state || {};
-        const names = { lil: st.agent || 'Lil Stoppp', release: 'Jules', social: 'Dev', fox: 'Blue Fox', finance: 'Carmen' };
+        const names = { lil: st.agent || 'Lil Stoppp', release: 'Jules', social: 'Dev', fox: 'Blixy', finance: 'Carmen' };
         // release week
         const move = releaseMove(st);
         if (move && prefs.release) {

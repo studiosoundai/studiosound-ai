@@ -1,6 +1,6 @@
 import { workspaceAccess } from './workspace.js';
 
-// Blue Fox's desk: the artist's recent Zliing orders, matched by their StudioSound email.
+// Blixy's desk: the artist's recent Zliing orders, matched by their StudioSound email.
 // Zliing only answers StudioSound's server (shared handoff secret), and only for a confirmed,
 // approved Zliing seller with the same email. Read-only.
 const ZLIING = (process.env.ZLIING_FUNCTIONS_URL || 'https://jtuqdqncjriolcymedet.supabase.co/functions/v1').replace(/\/$/, '');

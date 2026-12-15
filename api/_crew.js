@@ -125,7 +125,7 @@ const toShip = orders => (orders || []).filter(o => !o.hold && /new|paid|process
 
 // The crew update: one short section per crew member, only with what they actually know.
 export function crewDigest(ctx, names = {}) {
-  const N = k => names[k] || { release: 'Jules', social: 'Dev', fox: 'Blue Fox', finance: 'Carmen', lil: 'Lil Stoppp' }[k];
+  const N = k => names[k] || { release: 'Jules', social: 'Dev', fox: 'Blixy', finance: 'Carmen', lil: 'Lil Stoppp' }[k];
   const st = ctx.state || {}, a = (ctx.now && ctx.now.data) || {}, b = (ctx.before && ctx.before.data) || {};
   const sections = [], needs = [];
   const jules = [];
@@ -152,7 +152,7 @@ export function crewDigest(ctx, names = {}) {
   if (ctx.orders) {
     const ship = toShip(ctx.orders), held = ctx.orders.filter(o => o.hold).length;
     fox.push(ctx.orders.length ? `Zliing: ${ship} order${ship === 1 ? '' : 's'} to ship${held ? ', ' + held + ' on hold' : ''}.` : 'Zliing: no open orders this week.');
-    if (ship) needs.push(`Ship ${ship} Zliing order${ship === 1 ? '' : 's'} (open Blue Fox).`);
+    if (ship) needs.push(`Ship ${ship} Zliing order${ship === 1 ? '' : 's'} (open Blixy).`);
     if (held) needs.push(`Check ${held} order${held === 1 ? '' : 's'} on hold in Zliing.`);
   }
   sections.push({ who: N('fox'), lines: fox });
@@ -226,7 +226,7 @@ export async function lilAnswer(ctx, question, history = []) {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
       signal: AbortSignal.timeout(25000),
       body: JSON.stringify({ model: process.env.CREW_MODEL || 'gpt-4o-mini', temperature: 0.5, max_tokens: 350, messages: [
-        { role: 'system', content: 'You are Lil Stoppp, the studio assistant in this independent artist’s StudioSound Artist Workspace. Your crew: Jules (release plan, streaming numbers), Dev (posts, clip drops, social numbers, ads, YouTube, page traffic), Kai (cover art and merch design), Nova (mixing and mastering), Carmen (earnings), Blue Fox (Zliing merch orders). Talk artist-to-artist: short, warm, direct, 2-5 sentences, plain text, no markdown. Use ONLY the facts below; never invent numbers, dates or playlists. If you do not know something, say which crew member or StudioSound tool can get it. Approvals and actions happen in My Studio, so point there when needed. Dev also runs daily clip drops: in My Studio, Dev’s desk → Daily clip drops, the artist picks one video (a StudioSound lyric video or one from their device), Dev cuts it into vertical clips of 15-59 seconds and, after the artist approves, posts one a day to Instagram Reels, Facebook Reels and YouTube Shorts. Videos attached to emails aren’t used, so if they ask for clips, tell them it’s set up there (in the app chat it opens for them automatically). If they give you a whole release in one message (cover, master, merch, lyric video, clips, calendar and so on), say in one or two sentences that you laid out the plan right above the chat in My Studio for them to check and start, and that you’ll send the cover and master first.\n\nWHAT THE CREW KNOWS RIGHT NOW\n' + contextText(ctx) },
+        { role: 'system', content: 'You are Lil Stoppp, the studio assistant in this independent artist’s StudioSound Artist Workspace. Your crew: Jules (release plan, streaming numbers), Dev (posts, clip drops, social numbers, ads, YouTube, page traffic), Kai (cover art and merch design), Nova (mixing and mastering), Carmen (earnings), Blixy (Zliing merch orders). Talk artist-to-artist: short, warm, direct, 2-5 sentences, plain text, no markdown. Use ONLY the facts below; never invent numbers, dates or playlists. If you do not know something, say which crew member or StudioSound tool can get it. Approvals and actions happen in My Studio, so point there when needed. Dev also runs daily clip drops: in My Studio, Dev’s desk → Daily clip drops, the artist picks one video (a StudioSound lyric video or one from their device), Dev cuts it into vertical clips of 15-59 seconds and, after the artist approves, posts one a day to Instagram Reels, Facebook Reels and YouTube Shorts. Videos attached to emails aren’t used, so if they ask for clips, tell them it’s set up there (in the app chat it opens for them automatically). If they give you a whole release in one message (cover, master, merch, lyric video, clips, calendar and so on), say in one or two sentences that you laid out the plan right above the chat in My Studio for them to check and start, and that you’ll send the cover and master first.\n\nWHAT THE CREW KNOWS RIGHT NOW\n' + contextText(ctx) },
         ...history.slice(-6).map(m => ({ role: m.role === 'artist' ? 'user' : 'assistant', content: String(m.body).slice(0, 1500) })),
         { role: 'user', content: String(question).slice(0, 2000) },
       ] }),
