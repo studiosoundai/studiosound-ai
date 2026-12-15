@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
-<title>Connected | StudioSound</title>
+<title>StudioSound</title>
 <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/app-icon.png.png">
 <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/app-icon.png.png">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -49,6 +49,7 @@ const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&a
 function show(kind, title, text) {
   $('icon').className = 'ic ' + kind; $('icon').textContent = kind === 'ok' ? '✓' : kind === 'bad' ? '!' : '…';
   $('title').textContent = title; $('text').textContent = text || '';
+  document.title = title + ' | StudioSound';
   const done = kind !== 'wait'; $('back').style.display = done ? '' : 'none'; $('sub').style.display = done ? '' : 'none';
 }
 // what the platform sent back (error=... / <platform>-not-enough-permissions etc.)
