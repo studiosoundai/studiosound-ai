@@ -75,6 +75,13 @@ body.ws-on .main{min-width:0;}
 .lb-seats{display:flex;align-items:center;gap:8px;}
 .lb-seats button{width:30px;height:30px;font-size:16px;padding:0;}
 .lb-seats button:disabled{opacity:0.35;cursor:default;}
+.tool-back{display:none;align-items:center;gap:8px;margin:0 0 14px;padding:10px 14px;border-radius:12px;border:0.5px solid var(--border);background:var(--card,#0d0d16);color:var(--L-text,#fff);font:700 13px 'Sora',sans-serif;cursor:pointer;width:100%;}
+.tool-back i{font-size:16px;color:var(--L-ink,var(--neon));}
+@media(max-width:768px){
+  body.tool-focus .welcome,body.tool-focus #mg-desk,body.tool-focus .ws-home,body.tool-focus .content > .section-label,body.tool-focus .tools-grid{display:none!important;}
+  body.tool-focus .tool-back{display:flex;}
+}
+.wpill[role="button"]{cursor:pointer;}
 .ws-day{flex-shrink:0;width:58px;border-radius:12px;overflow:hidden;border:0.5px solid #00FFD155;background:var(--L-raise,#0a0a12);text-align:center;line-height:1;}
 .ws-day em{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:0.08em;padding:5px 0 4px;color:#05050a;background:var(--neon);}
 .ws-day strong{display:block;font-size:22px;font-weight:800;padding:6px 0 2px;color:var(--L-text,#fff);}
@@ -635,15 +642,15 @@ body{overflow:auto;height:auto;}
         <div class="welcome-title" id="welcome-title">Welcome to <span>StudioSound.ai</span> 👋</div>
         <div class="welcome-sub">Pick a tool and start creating. We'll guide you every step of the way.</div>
         <div class="welcome-pills">
-          <div class="wpill"><i class="ti ti-chart-line"></i> Earnings Forecast</div>
-          <div class="wpill mx-gate" style="display:none;"><i class="ti ti-adjustments-horizontal"></i> Mastering</div>
-          <div class="wpill"><i class="ti ti-video"></i> Lyric Videos</div>
-          <div class="wpill"><i class="ti ti-disc"></i> Cover Art</div>
-          <div class="wpill"><i class="ti ti-rocket"></i> Release Planner</div>
-          <div class="wpill"><i class="ti ti-shirt"></i> Merch Mockups</div>
-          <div class="wpill"><i class="ti ti-pencil"></i> Lyric Writer</div>
-          <div class="wpill"><i class="ti ti-speakerphone"></i> Ad Generator</div>
-          <div class="wpill"><i class="ti ti-wand"></i> + 6 Free Utilities</div>
+          <div role="button" tabindex="0" onclick="switchTool('forecast',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-chart-line"></i> Earnings Forecast</div>
+          <div role="button" tabindex="0" onclick="switchTool('master',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill mx-gate" style="display:none;"><i class="ti ti-adjustments-horizontal"></i> Mastering</div>
+          <div role="button" tabindex="0" onclick="switchTool('lyric',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-video"></i> Lyric Videos</div>
+          <div role="button" tabindex="0" onclick="switchTool('art',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-disc"></i> Cover Art</div>
+          <div role="button" tabindex="0" onclick="switchTool('plan',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-rocket"></i> Release Planner</div>
+          <div role="button" tabindex="0" onclick="switchTool('merch',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-shirt"></i> Merch Mockups</div>
+          <div role="button" tabindex="0" onclick="switchTool('writer',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-pencil"></i> Lyric Writer</div>
+          <div role="button" tabindex="0" onclick="switchTool('ads',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-speakerphone"></i> Ad Generator</div>
+          <div role="button" tabindex="0" onclick="toggleSidebar()" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-wand"></i> + 6 Free Utilities</div>
 
         </div>
         <div class="sa-hero sa-gate" style="display:none;">
@@ -722,6 +729,9 @@ body{overflow:auto;height:auto;}
         <div class="tool-desc">Instagram, TikTok and YouTube ads, ready to run</div>
       </div>
     </div>
+
+    <!-- Phones: shown above an open tool while the home screen steps aside -->
+    <button type="button" class="tool-back" id="tool-back" onclick="ssHome()"><i class="ti ti-arrow-left"></i><span>All tools</span></button>
 
     <!-- COVER ART TOOL -->
     <div id="tool-art">
@@ -1962,6 +1972,7 @@ sbAuth.auth.getSession().then(async ({ data }) => {
 
   // load saved generations into Recent row
   initRecent();
+  window.__ssReady = true;   // from here on, opening a tool brings it on screen
   applyDeepLink();
 
   // Came back from checkout? Poll for the plan flip (webhook can lag a few seconds)
@@ -2555,7 +2566,31 @@ function switchTool(tool, sidebarBtn) {
     document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
     sidebarBtn.classList.add('active');
   }
+  if (tool !== 'workspace' && window.__ssReady) ssFocusTool(tool);
 }
+
+// Opening a tool brings it on screen. Phones: the home screen (welcome, desk, tool grid) steps aside and an
+// "All tools" bar sits above the tool. Wider screens: scroll down to the tool.
+const ssPhone = () => window.matchMedia('(max-width: 768px)').matches;
+function ssFocusTool(tool) {
+  const el = document.getElementById('tool-' + tool);
+  if (!el) return;
+  if (ssPhone()) {
+    document.body.classList.add('tool-focus');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  } else {
+    document.body.classList.remove('tool-focus');
+    const top = el.getBoundingClientRect().top + window.scrollY - ((document.querySelector('.topbar') || {}).offsetHeight || 0) - 12;
+    if (Math.abs(top - window.scrollY) > 40) window.scrollTo({ top, behavior: 'smooth' });
+  }
+}
+function ssHome() {
+  document.body.classList.remove('tool-focus');
+  const grid = document.querySelector('.tools-grid');
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  if (grid && ssPhone()) setTimeout(() => { const t = document.querySelector('.welcome'); if (t) t.scrollIntoView({ behavior: 'auto', block: 'start' }); }, 0);
+}
+window.addEventListener('resize', () => { if (!ssPhone()) document.body.classList.remove('tool-focus'); });
 
 function setToolActive(el) {
   document.querySelectorAll('.tool-card').forEach(c => c.classList.remove('active'));
