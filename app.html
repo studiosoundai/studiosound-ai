@@ -82,6 +82,40 @@ body.ws-on .main{min-width:0;}
   body.tool-focus .tool-back{display:flex;}
 }
 .wpill[role="button"]{cursor:pointer;}
+.wsi-tag{display:inline-block;vertical-align:middle;margin-left:6px;font-style:normal;font-size:9.5px;font-weight:800;letter-spacing:0.08em;color:#05050a;background:var(--gold,#FFC83D);padding:2px 7px;border-radius:999px;}
+.wsi-modal{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(3,3,8,0.78);backdrop-filter:blur(6px);}
+.wsi-modal.show{display:flex;}
+body.wsi-on{overflow:hidden;}
+.wsi-card{position:relative;width:min(760px,100%);max-height:calc(100vh - 36px);overflow:auto;border-radius:20px;border:0.5px solid #00FFD166;background:#05050a;box-shadow:0 30px 80px rgba(0,0,0,0.6);}
+.wsi-x{position:absolute;top:10px;right:10px;z-index:5;width:34px;height:34px;border-radius:50%;border:0.5px solid rgba(255,255,255,0.2);background:rgba(5,5,10,0.7);color:#fff;font-size:17px;cursor:pointer;display:grid;place-items:center;}
+.wsi-stage .ws-stage{border-radius:20px 20px 0 0;overflow:hidden;}
+.wsi-copy{padding:4px 26px 24px;color:#e8e8f5;margin-top:-8px;position:relative;}
+.wsi-kicker{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:0.1em;color:var(--gold,#FFC83D);}
+.wsi-copy h2{font-size:clamp(24px,4vw,32px);font-weight:800;letter-spacing:-0.03em;color:#fff;margin:6px 0 8px;}
+.wsi-copy p{color:#a9a9c0;font-size:14px;line-height:1.6;}
+.wsi-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:16px;}
+.wsi-grid label{display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:#a9a9c0;}
+.wsi-grid label small{font-weight:500;color:#6a6a82;}
+.wsi-grid .wsi-wide{grid-column:1/-1;}
+.wsi-go{margin-top:14px;width:100%;}
+.wsi-code{margin-top:14px;font-size:13px;color:#a9a9c0;}
+.wsi-code summary{cursor:pointer;font-weight:700;color:var(--neon);}
+.wsi-row{display:flex;gap:8px;margin-top:10px;}
+.wsi-row .gen-btn{margin:0;width:auto;padding:0 20px;white-space:nowrap;}
+.wsi-done{display:flex;gap:12px;align-items:flex-start;margin-top:16px;padding:14px 16px;border-radius:14px;border:0.5px solid #00FFD155;background:#00FFD10d;}
+.wsi-done i{font-size:22px;color:var(--neon);}
+.wsi-done b{display:block;color:#fff;font-size:15px;}
+.wsi-done span{display:block;color:#a9a9c0;font-size:13px;line-height:1.55;margin-top:3px;}
+@media(max-width:600px){.wsi-modal{padding:0;align-items:flex-end;}.wsi-card{border-radius:20px 20px 0 0;max-height:92vh;}.wsi-grid{grid-template-columns:1fr;}.wsi-copy{padding:2px 18px 22px;}}
+.wi-counts{display:flex;flex-wrap:wrap;gap:8px 16px;margin:4px 0 12px;font-size:12px;color:var(--muted);}
+.wi-counts b{color:var(--L-text,#fff);font-size:14px;}
+.wi-f{font-size:11px;font-weight:800;color:var(--L-ink,var(--neon));margin-left:6px;}
+.wi-note{font-size:12px;color:var(--muted);margin-top:4px;font-style:italic;}
+.wi-acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;}
+.wi-acts select{width:auto;padding:6px 8px;font-size:11px;}
+.wi-row{align-items:flex-start;}
+.tm-meta a{color:var(--L-ink,var(--neon));}
+@media(max-width:600px){.wi-row{flex-direction:column;gap:8px;}.wi-acts{justify-content:flex-start;}}
 .ws-day{flex-shrink:0;width:58px;border-radius:12px;overflow:hidden;border:0.5px solid #00FFD155;background:var(--L-raise,#0a0a12);text-align:center;line-height:1;}
 .ws-day em{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:0.08em;padding:5px 0 4px;color:#05050a;background:var(--neon);}
 .ws-day strong{display:block;font-size:22px;font-weight:800;padding:6px 0 2px;color:var(--L-text,#fff);}
@@ -671,9 +705,9 @@ body{overflow:auto;height:auto;}
     <div id="mg-desk" class="md-wrap" style="display:none;"></div>
 
     <!-- ARTIST WORKSPACE entry on the home screen (shown when the account has the Workspace) -->
-    <button type="button" class="ws-home ws-gate" style="display:none;" onclick="switchTool('workspace', document.querySelector('.ws-side'))">
+    <button type="button" class="ws-home" id="ws-home" style="display:none;" onclick="wsHomeClick()">
       <span class="ws-home-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01"/></svg></span>
-      <span class="ws-home-text"><b>Artist Workspace</b><small id="ws-home-sub">Your crew is running your release, posts and stats. Step into your studio.</small></span>
+      <span class="ws-home-text"><b>Artist Workspace <em class="wsi-tag" id="ws-home-tag" style="display:none;">INVITE ONLY</em></b><small id="ws-home-sub">Your crew is running your release, posts and stats. Step into your studio.</small></span>
       <span class="ws-day" id="ws-day" aria-label="Today"><em id="ws-day-wk">TUE</em><strong id="ws-day-num">15</strong><em id="ws-day-mo">DEC</em></span>
     </button>
 
@@ -1891,6 +1925,22 @@ body{overflow:auto;height:auto;}
         <div id="gf-list"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
         <div class="mx-note" style="margin-top:12px;">Giving a plan to the same email again resets the plan and the clock. If someone pays for a plan, their paid plan always wins.</div>
       </div>
+      <div class="gen-panel" style="max-width:720px;margin-bottom:16px;" id="wi-panel">
+        <div class="gen-title">Artist Workspace invites</div>
+        <div class="gen-sub">The Workspace is invite-only until Google approves the app (keep it under about 90 artists with YouTube connected). Artists ask from the popup in their Studio; biggest followings show first. Approving adds them to the pilot, gifts Premium if you pick months, and emails them.</div>
+        <div class="wi-counts" id="wi-counts"></div>
+        <div id="wi-list"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
+        <div class="section-label" style="margin:18px 0 10px;">INVITE CODES</div>
+        <div class="tm-add gf-add">
+          <input class="form-input" id="wi-code" maxlength="24" placeholder="Code (blank = random), e.g. BLACKFLAG" autocomplete="off"/>
+          <input class="form-input" id="wi-uses" type="number" min="1" max="500" value="1" title="How many artists can use it" style="max-width:90px;"/>
+          <select class="form-input" id="wi-months" title="Premium months included"><option value="0">No Premium</option><option value="1" selected>1 month Premium</option><option value="3">3 months Premium</option><option value="6">6 months Premium</option></select>
+          <input class="form-input" id="wi-note" placeholder="Note, e.g. for @creator" maxlength="80"/>
+          <button class="gen-btn" style="margin:0;white-space:nowrap;" onclick="wiCode()">Create code</button>
+        </div>
+        <div class="error-msg" id="wi-error"></div>
+        <div id="wi-codes"></div>
+      </div>
     </div>
 
     <!-- RECENT GENERATIONS -->
@@ -2341,6 +2391,115 @@ function wsLeave() {
   switchTool(t, document.querySelector('.sidebar-item[onclick*="switchTool(\'' + t + '\'"]'));
 }
 
+function wsHomeClick() {
+  const card = document.getElementById('ws-home');
+  if (card && card.dataset.mode === 'invite') { if (wsAccess && wsAccess.invited) { window.location.href = 'pricing.html'; return; } wsiOpen(); return; }
+  switchTool('workspace', document.querySelector('.ws-side'));
+}
+
+// ====== ARTIST WORKSPACE INVITES (invite-only until Google approves the app; api/workspace-invite) ======
+let wsiState = null, wsiBusy = false;
+async function wsiLoad() {
+  try { const r = await fetch('/api/workspace-invite', { headers: await authHeaders(), cache: 'no-store' }); if (r.ok) wsiState = await r.json(); } catch (e) {}
+  return wsiState;
+}
+async function wsiMaybePop() {
+  if (wsAccess && wsAccess.invited) return;            // already invited (plan lapsed): the home card handles it
+  const st = await wsiLoad();
+  try { const c = document.getElementById('ws-home-sub'); if (c && wsAccess) wsHomeCard(wsAccess); } catch (e) {}
+  if (!st || st.status === 'declined' || st.status === 'approved') return;
+  if (new URLSearchParams(location.search).get('upgraded') || location.hash) return;   // don't cover a checkout return or a deep link
+  let key = 'ssWsiSeen';
+  try {
+    if (st.status === 'pending') { const last = +localStorage.getItem('ssWsiPending') || 0; if (Date.now() - last < 3 * 86400000) return; localStorage.setItem('ssWsiPending', String(Date.now())); }
+    else { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); }
+  } catch (e) {}
+  setTimeout(wsiOpen, 900);
+}
+function wsiEsc(t) { return tmEsc(t); }
+function wsiBody() {
+  const st = wsiState || { status: 'none' };
+  const codeBox = '<details class="wsi-code"' + (st.status === 'pending' ? ' open' : '') + '><summary>Have an invite code?</summary><div class="wsi-row"><input class="form-input" id="wsi-code" maxlength="24" placeholder="Enter your code" autocomplete="off" onkeydown="if(event.key===\'Enter\')wsiRedeem()"/><button type="button" class="gen-btn" onclick="wsiRedeem()">Unlock</button></div></details>';
+  if (st.status === 'pending') {
+    const r = st.request || {};
+    return '<div class="wsi-done"><i class="ti ti-circle-check"></i><div><b>You\u2019re on the list' + (r.artist_name ? ', ' + wsiEsc(r.artist_name) : '') + '.</b><span>We\u2019re letting artists in by hand while we open up. We\u2019ll email ' + wsiEsc(r.email || '') + ' the moment your studio is ready.</span></div></div>' + codeBox;
+  }
+  const name = (wsArtistName && wsArtistName()) || '';
+  return '<form class="wsi-form" onsubmit="event.preventDefault();wsiSubmit();">' +
+    '<div class="wsi-grid"><label>Artist name<input class="form-input" id="wsi-name" maxlength="80" value="' + wsiEsc(name) + '" placeholder="Your artist name" required/></label>' +
+    '<label>Main platform<select class="form-input" id="wsi-platform"><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="spotify">Spotify</option><option value="x">X</option><option value="other">Other</option></select></label>' +
+    '<label>Handle<input class="form-input" id="wsi-handle" maxlength="80" placeholder="@yourname" required/></label>' +
+    '<label>Followers<input class="form-input" id="wsi-followers" inputmode="numeric" maxlength="12" placeholder="e.g. 25000"/></label>' +
+    '<label class="wsi-wide">Link to your music<input class="form-input" id="wsi-link" maxlength="300" placeholder="Spotify, YouTube or Apple Music link"/></label>' +
+    '<label class="wsi-wide">What would your crew handle first? <small>(optional)</small><input class="form-input" id="wsi-note" maxlength="400" placeholder="e.g. my next single drops in March"/></label></div>' +
+    '<div class="error-msg" id="wsi-error"></div>' +
+    '<button type="submit" class="gen-btn wsi-go" id="wsi-go">Request an invite</button></form>' + codeBox;
+}
+async function wsiOpen() {
+  if (!wsiState) await wsiLoad();
+  let m = document.getElementById('wsi-modal');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'wsi-modal'; m.className = 'wsi-modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'wsi-title');
+    m.innerHTML = '<div class="wsi-card"><button type="button" class="wsi-x" aria-label="Close" onclick="wsiClose()"><i class="ti ti-x"></i></button><div class="wsi-stage" id="wsi-stage"></div>' +
+      '<div class="wsi-copy"><div class="wsi-kicker"><span class="ws-live"><i></i></span> INVITE ONLY</div><h2 id="wsi-title">Artist Workspace</h2>' +
+      '<p>Your own crew of agents: they plan your release, make your covers and clips, post to your socials and watch your numbers, and they check with you before anything goes out. We\u2019re opening it to a small group of artists first.</p>' +
+      '<div id="wsi-body"></div></div></div>';
+    m.addEventListener('click', e => { if (e.target === m) wsiClose(); });
+    document.body.appendChild(m);
+  }
+  document.getElementById('wsi-body').innerHTML = wsiBody();
+  const stage = document.querySelector('.ws-stage'), slot = document.getElementById('wsi-stage');
+  if (stage && slot && stage.parentElement !== slot) { wsiHome = stage.parentElement; slot.appendChild(stage); }
+  m.classList.add('show'); document.body.classList.add('wsi-on');
+  const nm = wsArtistName() || 'Your studio';
+  wsWallStart({ screens: [['INVITE ONLY', 'Artist Workspace', 'Your own crew of agents', '#3ff0dc'], ['STUDIO SOUND WELCOMES', nm, '700 Studios · Request your spot', '#ff9a4a'], ['YOUR CREW', 'Release · Clips · Stats', 'They work, you approve', '#ff5fb7']],
+    tape: ['INVITE ONLY', 'ARTIST WORKSPACE', 'YOUR CREW IS ON THE FLOOR', 'RELEASE DESK', 'CLIP DROPS', 'LIVE STATS', 'REQUEST YOUR SPOT'].join('   \u25c6   ') + '   \u25c6   ' });
+  setTimeout(() => { const f = document.getElementById('wsi-handle') || document.getElementById('wsi-code'); if (f && window.innerWidth > 768) f.focus(); }, 300);
+}
+let wsiHome = null;
+function wsiClose() {
+  const m = document.getElementById('wsi-modal');
+  if (m) m.classList.remove('show');
+  document.body.classList.remove('wsi-on');
+  wsWallStop();
+  const stage = document.querySelector('#wsi-stage .ws-stage');
+  if (stage && wsiHome) wsiHome.insertBefore(stage, wsiHome.firstChild);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('wsi-on')) wsiClose(); });
+async function wsiSubmit() {
+  if (wsiBusy) return;
+  const v = id => (document.getElementById(id) || {}).value || '';
+  const err = document.getElementById('wsi-error'); err.style.display = 'none';
+  const btn = document.getElementById('wsi-go'); wsiBusy = true; btn.disabled = true; btn.textContent = 'Sending\u2026';
+  try {
+    const r = await fetch('/api/workspace-invite', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ action: 'request', artist_name: v('wsi-name'), platform: v('wsi-platform'), handle: v('wsi-handle'), followers: v('wsi-followers'), link: v('wsi-link'), note: v('wsi-note') }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Something went wrong. Try again.');
+    wsiState = d; document.getElementById('wsi-body').innerHTML = wsiBody();
+    try { localStorage.setItem('ssWsiPending', String(Date.now())); } catch (e) {}
+    if (wsAccess) wsHomeCard(wsAccess);
+  } catch (e) { err.textContent = e.message; err.style.display = 'block'; btn.disabled = false; btn.textContent = 'Request an invite'; }
+  wsiBusy = false;
+}
+async function wsiRedeem() {
+  if (wsiBusy) return;
+  const input = document.getElementById('wsi-code'), code = (input && input.value || '').trim();
+  if (!code) { if (input) input.focus(); return; }
+  wsiBusy = true;
+  try {
+    const r = await fetch('/api/workspace-invite', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ action: 'redeem', code, artist_name: wsArtistName() }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'That code didn\u2019t work.');
+    document.getElementById('wsi-body').innerHTML = '<div class="wsi-done"><i class="ti ti-circle-check"></i><div><b>You\u2019re in.</b><span>' + (d.gift_months ? 'Premium is on us for ' + d.gift_months + ' month' + (d.gift_months === 1 ? '' : 's') + '. ' : '') + 'Opening your studio\u2026</span></div></div>';
+    setTimeout(async () => { wsiClose(); try { if (d.gift_months) currentPlan = 'premium'; } catch (e) {} wsAccess = null; await wsCheck(); if (wsAccess && wsAccess.enabled) switchTool('workspace', document.querySelector('.ws-side')); else location.reload(); }, 1400);
+  } catch (e) {
+    let x = document.getElementById('wsi-code-err');
+    if (!x) { x = document.createElement('div'); x.id = 'wsi-code-err'; x.className = 'error-msg'; input.closest('.wsi-code').appendChild(x); }
+    x.textContent = e.message; x.style.display = 'block';
+  }
+  wsiBusy = false;
+}
+
 function wsHomeCard(a) {
   const now = new Date(), tz = { timeZone: 'America/New_York' };
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -2348,6 +2507,12 @@ function wsHomeCard(a) {
   set('ws-day-num', now.toLocaleDateString('en-US', Object.assign({ day: 'numeric' }, tz)));
   set('ws-day-mo', now.toLocaleDateString('en-US', Object.assign({ month: 'short' }, tz)).toUpperCase());
   const sub = document.getElementById('ws-home-sub'), r = a && a.release;
+  if (sub && a && !a.enabled) {
+    sub.innerHTML = a.invited ? 'You\u2019re invited. Your Premium gift has ended, so <b>upgrade to Premium</b> to keep your crew working.'
+      : wsiState && wsiState.status === 'pending' ? 'Your request is in. We\u2019re letting artists in by hand; we\u2019ll email you.'
+      : 'Your own crew of agents for your releases. <b>Request an invite</b> or enter a code.';
+    return;
+  }
   if (!sub || !r || !r.song) return;
   const d = r.days, song = '\u201c' + tmEsc(r.song) + '\u201d';
   const when = d == null ? 'release date not set yet' : d > 1 ? '<b>' + d + ' days</b> until it drops' : d === 1 ? 'drops <b>tomorrow</b>' : d === 0 ? '<b>out today</b>' : 'out ' + (-d) + ' day' + (d === -1 ? '' : 's') + ', first week in progress';
@@ -2361,7 +2526,12 @@ function wsCheck() {
       wsAccess = r.ok && d.enabled ? d : { enabled: false, reason: d.reason || 'unavailable' };
     } catch (e) { wsAccess = { enabled: false, reason: 'unavailable' }; }
     document.querySelectorAll('.ws-gate').forEach(el => { el.style.display = wsAccess.enabled ? '' : 'none'; });
-    if (wsAccess.enabled) wsHomeCard(wsAccess);
+    const card = document.getElementById('ws-home');
+    const canAsk = !wsAccess.enabled && !mgActing && !wsAccess.acting_as && (wsAccess.reason === 'pilot' || wsAccess.reason === 'plan');
+    if (card) { card.style.display = wsAccess.enabled || canAsk ? '' : 'none'; card.dataset.mode = wsAccess.enabled ? 'open' : 'invite'; }
+    const tag = document.getElementById('ws-home-tag'); if (tag) tag.style.display = wsAccess.enabled ? 'none' : '';
+    wsHomeCard(wsAccess);
+    if (canAsk) wsiMaybePop();
     return wsAccess;
   })();
   return wsChecking;
@@ -2407,19 +2577,19 @@ function wsSceneFit() {
   fit();
   if (!wsSceneObs && 'ResizeObserver' in window) { wsSceneObs = new ResizeObserver(fit); wsSceneObs.observe(stage); }
 }
-function wsWallStart() {
+function wsWallStart(custom) {
   wsSceneFit();
   const eq = document.getElementById('ws-wall-eq');
   if (eq && !eq.childElementCount) {
     for (let i = 0; i < 18; i++) { const b = document.createElement('i'); b.style.animationDelay = (-(i * 0.173) % 1.4).toFixed(2) + 's'; b.style.animationDuration = (0.9 + (i * 7 % 9) / 10).toFixed(2) + 's'; eq.appendChild(b); }
   }
   const name = wsArtistName() || 'Your Studio';
-  const screens = [
+  const screens = custom && custom.screens ? custom.screens : [
     ['STUDIO SOUND WELCOMES', name, '700 Studios · Your crew is on the floor', '#3ff0dc'],
     ['YOUR CREW', '7 on the floor', 'Release, merch, mixes, socials and money', '#ff9a4a'],
     ['TODAY IN THE STUDIO', 'Live stats inside', 'Open My Studio to see your numbers move', '#ff5fb7']
   ];
-  const tape = ['WELCOME ' + name.toUpperCase(), 'YOUR CREW IS ON THE FLOOR', 'RELEASE DESK', 'STOP ONE ARTIST PAGE', 'ZLIING MERCH', 'OPEN MY STUDIO FOR LIVE STATS'].join('   ◆   ') + '   ◆   ';
+  const tape = custom && custom.tape ? custom.tape : ['WELCOME ' + name.toUpperCase(), 'YOUR CREW IS ON THE FLOOR', 'RELEASE DESK', 'STOP ONE ARTIST PAGE', 'ZLIING MERCH', 'OPEN MY STUDIO FOR LIVE STATS'].join('   ◆   ') + '   ◆   ';
   const tapeEl = document.getElementById('ws-wall-tape'); if (tapeEl) tapeEl.textContent = tape + tape;
   let k = 0;
   const wall = document.getElementById('ws-wall');
@@ -2529,7 +2699,7 @@ function switchTool(tool, sidebarBtn) {
   if(tool === 'workspace') { if (prevTool && prevTool !== 'workspace') wsPrevTool = prevTool; wsSetMode(true); wsOpen(); } else {  wsSetMode(false); wsClose(); }
   if(tool === 'assets') showAssetsPanel();
   if(tool === 'settings') fillSettings();
-  if(tool === 'team') { tmLoad(); gfLoad(); }
+  if(tool === 'team') { tmLoad(); gfLoad(); wiLoad(); }
   if(tool === 'split' && !document.querySelector('#sp-rows .form-row')) { addSplitRow(); addSplitRow(); }
   if(tool === 'forecast' && !document.querySelector('#fc-rows .fc-row')) {
     let restored = false;
@@ -4833,6 +5003,49 @@ function gfRender(gifts) {
       '<button type="button" class="tm-remove" data-email="' + tmEsc(g.email) + '" onclick="gfRemove(this.dataset.email, this)">Remove</button></div>';
   }).join('');
 }
+// ====== WORKSPACE INVITES (owner, Staff page) ======
+function wiNum(n) { return n == null ? '\u2014' : n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : Number(n).toLocaleString(); }
+function wiSay(t) { const e = document.getElementById('wi-error'); e.textContent = t || ''; e.style.display = t ? 'block' : 'none'; }
+function wiRender(d) {
+  const c = d.counts || {};
+  document.getElementById('wi-counts').innerHTML = '<span><b>' + (c.pending || 0) + '</b> waiting</span><span><b>' + (c.approved || 0) + '</b> invited</span><span><b>' + (d.pilotList || 0) + '</b> on the pilot list</span><span><b>' + (c.declined || 0) + '</b> declined</span>';
+  const rows = d.requests || [];
+  const sel = '<select class="form-input wi-m"><option value="0">No Premium</option><option value="1" selected>+1 mo Premium</option><option value="3">+3 mo Premium</option><option value="6">+6 mo Premium</option></select>';
+  document.getElementById('wi-list').innerHTML = rows.length ? rows.map(r => {
+    const link = r.link ? '<a href="' + tmEsc(r.link) + '" target="_blank" rel="noopener">music</a>' : '';
+    const handle = r.handle ? tmEsc(r.platform || '') + ' ' + tmEsc(r.handle) : '';
+    const status = r.status === 'pending' ? '' : '<span class="tm-pill ' + (r.status === 'approved' ? 'ok' : 'wait') + '">' + (r.status === 'approved' ? 'Invited' + (r.code_used ? ' (code ' + tmEsc(r.code_used) + ')' : '') : 'Declined') + '</span>';
+    const acts = r.status === 'pending' ? '<div class="wi-acts">' + sel + '<button type="button" class="mg-btn" data-id="' + tmEsc(r.id) + '" onclick="wiDecide(this,\'approve\')">Approve</button><button type="button" class="tm-remove" data-id="' + tmEsc(r.id) + '" onclick="wiDecide(this,\'decline\')">Decline</button></div>' : '';
+    return '<div class="tm-row wi-row"><div><div class="tm-email">' + tmEsc(r.artist_name || r.email) + ' <span class="wi-f">' + wiNum(r.followers) + ' followers</span></div>' +
+      '<div class="tm-meta"><span>' + handle + '</span>' + (r.genre ? '<span>' + tmEsc(r.genre) + '</span>' : '') + (link ? '<span>' + link + '</span>' : '') + '<span>' + tmEsc(r.email) + '</span>' + status + '</div>' +
+      (r.note ? '<div class="wi-note">\u201c' + tmEsc(r.note) + '\u201d</div>' : '') + '</div>' + acts + '</div>';
+  }).join('') : '<p style="color:var(--muted);font-size:12px;">No requests yet. They show up here as artists ask from the popup.</p>';
+  const codes = d.codes || [];
+  document.getElementById('wi-codes').innerHTML = codes.map(k => '<div class="tm-row"><div><div class="tm-email" style="font-family:monospace;letter-spacing:0.05em;">' + tmEsc(k.code) + '</div><div class="tm-meta"><span>' + k.uses + ' of ' + k.max_uses + ' used</span><span>' + (k.gift_months ? k.gift_months + ' mo Premium' : 'No Premium') + '</span>' + (k.note ? '<span>' + tmEsc(k.note) + '</span>' : '') + (k.active ? '' : '<span class="tm-pill wait">Turned off</span>') + '</div></div>' +
+    (k.active ? '<button type="button" class="tm-remove" data-code="' + tmEsc(k.code) + '" onclick="wiCodeOff(this.dataset.code)">Turn off</button>' : '') + '</div>').join('');
+}
+async function wiCall(body) {
+  const r = await fetch('/api/workspace-invite' + (body ? '' : '?admin=1'), body ? { method: 'POST', headers: await authHeaders(), body: JSON.stringify(body) } : { headers: await authHeaders(), cache: 'no-store' });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+  return d;
+}
+async function wiLoad() {
+  try { const d = await wiCall(); if (!d.owner) { document.getElementById('wi-panel').style.display = 'none'; return; } wiRender(d); }
+  catch (e) { wiSay(e.message); }
+}
+async function wiDecide(btn, action) {
+  const row = btn.closest('.wi-row'), m = row && row.querySelector('.wi-m');
+  btn.disabled = true; wiSay('');
+  try { wiRender(await wiCall({ action, id: btn.dataset.id, months: m ? Number(m.value) : 0 })); } catch (e) { wiSay(e.message); btn.disabled = false; }
+}
+async function wiCode() {
+  wiSay('');
+  try { wiRender(await wiCall({ action: 'code', code: document.getElementById('wi-code').value, uses: document.getElementById('wi-uses').value, months: Number(document.getElementById('wi-months').value), note: document.getElementById('wi-note').value })); document.getElementById('wi-code').value = ''; document.getElementById('wi-note').value = ''; }
+  catch (e) { wiSay(e.message); }
+}
+async function wiCodeOff(code) { try { wiRender(await wiCall({ action: 'code_off', code })); } catch (e) { wiSay(e.message); } }
+
 async function gfLoad() {
   try {
     const d = await (await fetch('/api/gifts', { headers: await authHeaders() })).json();

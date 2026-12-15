@@ -1,4 +1,5 @@
 import { resolveAccount, hasEarlyAccess } from './_usage.js';
+import { inPilot } from './workspace.js';
 import { db } from './_watch.js';
 import { googleReady, authUrl, readState, exchangeCode, lock, unlock, revoke, myChannel, pullAndSave, baseUrl } from './_youtube.js';
 
@@ -12,10 +13,9 @@ import { googleReady, authUrl, readState, exchangeCode, lock, unlock, revoke, my
 // Rollout: its own switch, because Google caps unverified apps at 100 users. Founders, Staff and the Artist Workspace
 // pilot accounts (WORKSPACE_PILOT_USERS) until YOUTUBE_PUBLIC=true, set once Google approves the app and the API audit.
 
-const pilot = e => !!e && String(process.env.WORKSPACE_PILOT_USERS || '').toLowerCase().split(',').map(x => x.trim()).includes(String(e).toLowerCase());
 async function enabledFor(acct) {
   if (String(process.env.YOUTUBE_PUBLIC || '').toLowerCase() === 'true') return true;
-  if (pilot(acct.accountEmail) || pilot(acct.user.email)) return true;
+  if (await inPilot(acct.accountId, acct.accountEmail)) return true;   // Workspace pilot and invited artists
   return (await hasEarlyAccess(acct.accountEmail)) || (await hasEarlyAccess(acct.user.email));
 }
 async function state(uid) {

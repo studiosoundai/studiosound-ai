@@ -19,7 +19,7 @@ import { resolveAccount, planOf, isFounder } from './_usage.js';
 
 const list = (v) => String(v || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 
-export function inPilot(accountId, accountEmail) {
+function inPilotList(accountId, accountEmail) {
   if (String(process.env.WORKSPACE_PUBLIC || '').toLowerCase() === 'true') return true;
   const allowed = new Set([
     ...list(process.env.WORKSPACE_PILOT_USERS),
@@ -28,6 +28,19 @@ export function inPilot(accountId, accountEmail) {
   ]);
   return allowed.has(String(accountId || '').toLowerCase()) ||
          (!!accountEmail && allowed.has(String(accountEmail).toLowerCase()));
+}
+// Invited artists (approved on the Staff page or with an invite code) are in the pilot too
+export async function invited(accountId) {
+  if (!accountId) return false;
+  try {
+    const r = await fetch(`${process.env.SUPABASE_URL}/rest/v1/workspace_invites?user_id=eq.${encodeURIComponent(accountId)}&status=eq.approved&select=id`,
+      { headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` } });
+    const rows = r.ok ? await r.json() : [];
+    return Array.isArray(rows) && rows.length > 0;
+  } catch (e) { return false; }
+}
+export async function inPilot(accountId, accountEmail) {
+  return inPilotList(accountId, accountEmail) || await invited(accountId);
 }
 
 function worldUrl() {
@@ -43,7 +56,7 @@ function worldUrl() {
 export async function workspaceEligible(accountId, email) {
   if (isFounder(email)) return true;
   if ((await planOf(accountId)) !== 'premium') return false;
-  return inPilot(accountId, email);
+  return await inPilot(accountId, email);
 }
 
 export async function workspaceAccess(req) {
@@ -51,8 +64,9 @@ export async function workspaceAccess(req) {
   if (!a.ok) return { ok: false, status: a.status === 401 ? 401 : 403, reason: a.status === 401 ? 'signin' : 'account' };
   const founder = !a.actingAs && isFounder(a.user.email);
   const plan = a.actingAs ? a.accountPlan : (founder ? 'premium' : await planOf(a.accountId));
-  if (plan !== 'premium') return { ok: false, status: 403, reason: 'plan', plan };
-  if (!founder && !inPilot(a.accountId, a.accountEmail)) return { ok: false, status: 403, reason: 'pilot', plan };
+  const pilot = founder || await inPilot(a.accountId, a.accountEmail);
+  if (plan !== 'premium') return { ok: false, status: 403, reason: 'plan', plan, invited: pilot };
+  if (!pilot) return { ok: false, status: 403, reason: 'pilot', plan };
   return { ok: true, plan, accountId: a.accountId, accountEmail: a.accountEmail || (a.user && a.user.email) || '', actingAs: a.actingAs,
     access: a.actingAs ? a.managerAccess || 'view' : 'owner', actorEmail: (a.user && a.user.email) || '' };
 }
@@ -61,7 +75,7 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   const w = await workspaceAccess(req);
-  if (!w.ok) return res.status(w.status).json({ enabled: false, reason: w.reason });
+  if (!w.ok) return res.status(w.status).json({ enabled: false, reason: w.reason, invited: !!w.invited, acting_as: false });
   const out = { enabled: true, plan: w.plan, acting_as: !!w.actingAs, owner: !w.actingAs, account_id: w.accountId, access: w.access };
   const world = worldUrl();
   if (world) out.worldUrl = world;
