@@ -62,6 +62,15 @@ body.ws-on .content > :not(#tool-workspace){display:none!important;}
 body.ws-on #topbar-upgrade{display:none;}
 body.ws-on .main{min-width:0;}
 #tool-workspace{max-width:1400px;margin:0 auto;}
+.ws-home{display:flex;align-items:center;gap:16px;width:100%;text-align:left;margin:0 0 22px;padding:18px 20px;border-radius:16px;border:0.5px solid #00FFD155;background:linear-gradient(110deg,#00FFD114,var(--card,#0d0d16) 60%);color:var(--L-text,#fff);font-family:'Sora',sans-serif;cursor:pointer;}
+.ws-home:hover{border-color:#00FFD1aa;}
+.ws-home:focus-visible{outline:2px solid var(--neon);outline-offset:2px;}
+.ws-home-icon{flex-shrink:0;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:#00FFD11c;color:var(--L-ink,var(--neon));font-size:24px;}
+.ws-home-text{flex:1;min-width:0;}
+.ws-home-text b{display:block;font-size:16px;font-weight:800;}
+.ws-home-text small{display:block;color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:3px;}
+.ws-home-go{flex-shrink:0;font-size:12px;font-weight:800;color:#05050a;background:var(--neon);border-radius:999px;padding:8px 14px;white-space:nowrap;}
+@media(max-width:560px){.ws-home{padding:16px;gap:12px;}.ws-home-go{display:none;}}
 .ws-note{border:0.5px solid var(--border);background:var(--card);border-radius:16px;padding:26px;color:var(--muted);font-size:13px;line-height:1.7;max-width:640px;}
 .ws-note h2{color:var(--L-text,#fff);font-size:18px;font-weight:800;margin-bottom:6px;}
 .ws-note .topbar-btn{display:inline-flex;margin-top:14px;text-decoration:none;}
@@ -643,6 +652,13 @@ body{overflow:auto;height:auto;}
 
     <!-- MANAGERS' DESK (managers and labels: every artist they manage) -->
     <div id="mg-desk" class="md-wrap" style="display:none;"></div>
+
+    <!-- ARTIST WORKSPACE entry on the home screen (shown when the account has the Workspace) -->
+    <button type="button" class="ws-home ws-gate" style="display:none;" onclick="switchTool('workspace', document.querySelector('.ws-side'))">
+      <span class="ws-home-icon"><i class="ti ti-building-skyscraper"></i></span>
+      <span class="ws-home-text"><b>Artist Workspace</b><small>Your crew is running your release, posts and stats. Step into your studio.</small></span>
+      <span class="ws-home-go">Open studio</span>
+    </button>
 
     <!-- TOOLS GRID -->
     <div class="section-label">YOUR TOOLS</div>
