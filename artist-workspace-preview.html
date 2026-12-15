@@ -82,6 +82,8 @@ body.ssImmersive #wideStudio #wideViewport{flex:1 1 auto;min-height:0;aspect-rat
 body.ssImmersive #wideViewport::-webkit-scrollbar{display:none}
 body.ssImmersive #wideStudio #wideCanvas{height:100%!important;width:max(100%,177.68cqh)!important;max-width:none!important;object-fit:cover}
 body.ssImmersive .aTicker{margin:6px 10px 8px}
+.floorHint{position:fixed;left:50%;bottom:calc(52px + env(safe-area-inset-bottom));transform:translateX(-50%);pointer-events:none;z-index:70;background:rgba(5,5,10,.8);color:#fff;font:600 13px 'Inter','Segoe UI',sans-serif;padding:9px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.2);white-space:nowrap;transition:opacity .8s}
+.floorHint.out{opacity:0}
 @media(max-width:900px){
   body.ssImmersive #wideDeck{grid-template-columns:minmax(0,1fr);padding:0;gap:0}
   body.ssImmersive #aRail,body.ssImmersive #aCards,body.ssImmersive #crewRail{display:none}
@@ -2974,7 +2976,10 @@ let renderStudioShort=null, renderStudioFrame=null;
     if(on){window.scrollTo(0,0);requestAnimationFrame(immersiveCenter);} else { byId('wideStudio').nextElementSibling?.scrollIntoView({behavior:'smooth',block:'start'}); }
     byId('wideMore').textContent=on?'Desks & stats ↓':'Back to the floor ↑';
   }
-  if(embedded){document.body.classList.add('ssEmbedded');setImmersive(true);}
+  if(embedded){document.body.classList.add('ssEmbedded');setImmersive(true);
+    try{ if(!sessionStorage.getItem('ssFloorHint')){ sessionStorage.setItem('ssFloorHint','1');
+      const h=document.createElement('div');h.className='floorHint';h.textContent=matchMedia('(max-width:900px)').matches?'Swipe to look around · Tap anyone on your crew':'Click anyone on your crew to open their desk';
+      document.body.appendChild(h);setTimeout(()=>h.classList.add('out'),4200);setTimeout(()=>h.remove(),5200);} }catch(e){} }
   byId('wideLeave').onclick=()=>{try{window.parent.wsExitStudio();}catch(e){}};
   byId('wideMore').onclick=()=>setImmersive(!document.body.classList.contains('ssImmersive'));
   window.addEventListener('resize',()=>requestAnimationFrame(immersiveCenter));
