@@ -70,8 +70,6 @@ nav{display:flex;flex-wrap:wrap;gap:4px;margin:18px 0;border-bottom:1px solid va
 .wideExpanded #wideTools{max-height:34vh;overflow:auto}
 body.wideNoScroll{overflow:hidden}
 .immOnly{display:none}
-body.ssEmbedded .immOnly{display:inline-flex}
-body.ssEmbedded #wideExpand{display:none}
 body.ssImmersive{overflow:hidden}
 body.ssImmersive #wideStudio{position:fixed;inset:0;z-index:60;margin:0;border:0;border-radius:0;display:flex;flex-direction:column;height:100vh;height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
 body.ssImmersive .wideBar{padding-top:max(10px,env(safe-area-inset-top))}
@@ -88,7 +86,7 @@ body.ssImmersive .aTicker{margin:6px 10px 8px}
   body.ssImmersive #wideDeck{grid-template-columns:minmax(0,1fr);padding:0;gap:0}
   body.ssImmersive #aRail,body.ssImmersive #aCards,body.ssImmersive #crewRail{display:none}
   body.ssImmersive #wideViewport{border-radius:0}
-  body.ssImmersive #wideEdit,body.ssImmersive #wideExport,body.ssImmersive #widePause,body.ssImmersive #wideRelease{display:none}
+  body.ssImmersive #wideEdit,body.ssImmersive #wideExport,body.ssImmersive #widePause,body.ssImmersive #wideRelease,body.ssImmersive #wideMeet{display:none}
   body.ssImmersive .wideBar p{display:none}
   body.ssImmersive .wideBar h1{font-size:20px}
   body.ssImmersive .aTicker{margin:0}
@@ -228,8 +226,6 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
   <div class="wideBar">
     <div><p>STUDIO FLOOR</p><h1 id="wideTitle">700 Studios</h1></div>
     <div class="wideActions">
-      <button id="wideLeave" type="button" class="immOnly">← Leave studio</button>
-      <button id="wideMore" type="button" class="immOnly">Desks &amp; stats ↓</button>
       <button id="wideMeet" type="button">Meet your team</button>
       <button id="wideEdit" type="button" class="widePrimary" aria-pressed="false" aria-controls="wideTools" disabled>Place team</button>
       <button id="wideRelease" type="button" aria-expanded="false" aria-controls="releaseDisplayForm">Artist release</button>
@@ -2968,26 +2964,27 @@ let renderStudioShort=null, renderStudioFrame=null;
     } else { save(); }
     refresh();
   };
-  // Inside StudioSound the floor fills the whole screen (phone and desktop); phones swipe left and right to look around.
-  const embedded=(()=>{try{return window.parent!==window&&typeof window.parent.wsExitStudio==='function';}catch(e){return false;}})();
+  // Inside StudioSound, Full screen makes the floor cover the whole screen (phone and desktop); phones swipe to look around.
+  const embedded=(()=>{try{return window.parent!==window&&typeof window.parent.wsFullscreen==='function';}catch(e){return false;}})();
   function immersiveCenter(){const v=byId('wideViewport');if(v&&document.body.classList.contains('ssImmersive'))v.scrollLeft=Math.max(0,(v.scrollWidth-v.clientWidth)*0.42);}
   function setImmersive(on){
     document.body.classList.toggle('ssImmersive',on);
-    if(on){window.scrollTo(0,0);requestAnimationFrame(immersiveCenter);} else { byId('wideStudio').nextElementSibling?.scrollIntoView({behavior:'smooth',block:'start'}); }
-    byId('wideMore').textContent=on?'Desks & stats ↓':'Back to the floor ↑';
+    byId('wideExpand').textContent=on?'Exit full screen':'Full screen';byId('wideExpand').setAttribute('aria-pressed',String(on));
+    if(on){requestAnimationFrame(immersiveCenter);
+      try{ if(!sessionStorage.getItem('ssFloorHint')){ sessionStorage.setItem('ssFloorHint','1');
+        const h=document.createElement('div');h.className='floorHint';h.textContent=matchMedia('(max-width:900px)').matches?'Swipe to look around · Tap anyone on your crew':'Click anyone on your crew to open their desk';
+        document.body.appendChild(h);setTimeout(()=>h.classList.add('out'),4200);setTimeout(()=>h.remove(),5200);} }catch(e){}
+    }
   }
-  if(embedded){document.body.classList.add('ssEmbedded');setImmersive(true);
-    try{ if(!sessionStorage.getItem('ssFloorHint')){ sessionStorage.setItem('ssFloorHint','1');
-      const h=document.createElement('div');h.className='floorHint';h.textContent=matchMedia('(max-width:900px)').matches?'Swipe to look around · Tap anyone on your crew':'Click anyone on your crew to open their desk';
-      document.body.appendChild(h);setTimeout(()=>h.classList.add('out'),4200);setTimeout(()=>h.remove(),5200);} }catch(e){} }
-  byId('wideLeave').onclick=()=>{try{window.parent.wsExitStudio();}catch(e){}};
-  byId('wideMore').onclick=()=>setImmersive(!document.body.classList.contains('ssImmersive'));
+  window.ssSetFullscreen=on=>setImmersive(!!on);
+  if(embedded)document.body.classList.add('ssEmbedded');
   window.addEventListener('resize',()=>requestAnimationFrame(immersiveCenter));
   function setExpanded(value) {
     expanded=value;panel.classList.toggle('wideExpanded',value);document.body.classList.toggle('wideNoScroll',value);
     byId('wideExpand').textContent=value?'Exit full screen':'Full screen';byId('wideExpand').setAttribute('aria-pressed',String(value));
   }
   byId('wideExpand').onclick=async() => {
+    if (embedded) { const on=!document.body.classList.contains('ssImmersive'); setImmersive(on); try{window.parent.wsFullscreen(on);}catch(e){} return; }
     if (expanded) { setExpanded(false); if(document.fullscreenElement===panel)try{await document.exitFullscreen();}catch{} }
     else { setExpanded(true); if(panel.requestFullscreen)try{await panel.requestFullscreen();}catch{} }
   };

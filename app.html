@@ -2613,12 +2613,25 @@ function wsWallStart(custom) {
     setTimeout(() => { k++; show(); box.classList.remove('out'); }, 450);
   }, 5000);
 }
-// Called by the room's "Leave studio" button
+// The room's Full screen button: the studio frame covers the whole screen (and goes browser full screen where allowed)
+window.wsFullscreen = async function (on) {
+  const f = document.querySelector('.ws-frame');
+  document.body.classList.toggle('ws-immersive', !!on);
+  try {
+    if (on && f && f.requestFullscreen && !document.fullscreenElement) await f.requestFullscreen();
+    if (!on && document.fullscreenElement) await document.exitFullscreen();
+  } catch (e) {}
+};
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement || !document.body.classList.contains('ws-immersive')) return;
+  document.body.classList.remove('ws-immersive');   // left full screen with Esc: tell the room too
+  try { const w = document.querySelector('.ws-frame').contentWindow; if (w.ssSetFullscreen) w.ssSetFullscreen(false); } catch (e) {}
+});
 window.wsExitStudio = function () { wsShowLanding(); };
 function wsWallStop() { clearInterval(wsWallTimer); wsWallTimer = null; }
 function wsShowLanding() { wsClose(); wsPanels('ws-landing'); wsScroll(); wsWallStart(); }
 function wsClose() {
-  document.body.classList.remove('ws-immersive');
+  if (document.body.classList.contains('ws-immersive')) window.wsFullscreen(false);
   wsWallStop();
   try { wsUnmount && wsUnmount(); } catch (e) {}
   wsUnmount = null;
@@ -2645,7 +2658,7 @@ async function wsEnterStudio() {
   f.title = 'Studio Sound Artist Workspace';
   f.name = 'ss-artist-workspace-' + accountId;   // the room scopes its saved state to this name
   f.src = '/artist-workspace-preview.html#my-studio';
-  document.body.classList.add('ws-immersive');   // the studio takes the whole screen; "Leave studio" inside the room comes back
+  f.setAttribute('allow', 'fullscreen'); f.setAttribute('allowfullscreen', '');
   f.addEventListener('load', () => {
     if (wsFrame !== f) return;
     try {
