@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Connected | StudioSound</title>
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/app-icon.png.png">
+<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/app-icon.png.png">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#0b2a27 0%,#05050a 60%);color:#e8e8f5;font-family:'Sora',system-ui,sans-serif}
+.card{width:min(440px,100%);border:0.5px solid #00FFD155;border-radius:20px;background:#0b0b13;padding:30px 26px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.logo{width:72px;height:72px;border-radius:16px;object-fit:cover;margin:0 auto 18px;display:block}
+.ic{width:54px;height:54px;border-radius:50%;margin:0 auto 14px;display:grid;place-items:center;font-size:26px;font-weight:800}
+.ok{background:#00FFD11f;color:#00FFD1}.bad{background:#ff5f7a1f;color:#ff7a90}.wait{background:#ffffff12;color:#a9a9c0}
+h1{font-size:22px;font-weight:800;letter-spacing:-.02em;color:#fff}
+p{color:#a9a9c0;font-size:14px;line-height:1.6;margin-top:8px}
+.list{margin-top:18px;display:grid;gap:8px;text-align:left}
+.pick{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:12px;border:0.5px solid #2a2a3e;background:#11111c;color:#fff;font:600 14px 'Sora',sans-serif;cursor:pointer}
+.pick:hover{border-color:#00FFD1}
+.pick img,.pick span.av{width:36px;height:36px;border-radius:50%;object-fit:cover;background:#22223a;flex-shrink:0}
+.pick small{display:block;color:#7c7c96;font-weight:500;font-size:12px}
+.btn{display:inline-block;margin-top:22px;padding:12px 24px;border-radius:999px;background:#00FFD1;color:#05050a;font:800 14px 'Sora',sans-serif;text-decoration:none;border:0;cursor:pointer}
+.sub{display:block;margin-top:12px;color:#7c7c96;font-size:12px}
+</style>
+</head>
+<body>
+<main class="card" id="card" aria-live="polite">
+  <img class="logo" src="studiosound-logo.png" alt="StudioSound">
+  <div class="ic wait" id="icon">…</div>
+  <h1 id="title">Finishing up…</h1>
+  <p id="text">One moment while we check your account.</p>
+  <div class="list" id="list"></div>
+  <a class="btn" id="back" href="app.html#workspace" style="display:none;">Back to StudioSound</a>
+  <span class="sub" id="sub" style="display:none;">You can also close this tab.</span>
+</main>
+<script>
+const NAME = { instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', youtube: 'YouTube', tiktok: 'TikTok' };
+const q = new URLSearchParams(location.search);
+const platform = NAME[q.get('platform')] ? q.get('platform') : '';
+const dest = q.get('dest') === 'artist_own_page' ? 'artist_own_page' : 'artist_fan_page';
+const actAs = /^[0-9a-f-]{36}$/i.test(q.get('as') || '') ? q.get('as') : '';
+const P = NAME[platform] || 'your account';
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function show(kind, title, text) {
+  $('icon').className = 'ic ' + kind; $('icon').textContent = kind === 'ok' ? '✓' : kind === 'bad' ? '!' : '…';
+  $('title').textContent = title; $('text').textContent = text || '';
+  const done = kind !== 'wait'; $('back').style.display = done ? '' : 'none'; $('sub').style.display = done ? '' : 'none';
+}
+// what the platform sent back (error=... / <platform>-not-enough-permissions etc.)
+const all = [...q.entries()].map(([k, v]) => k + '=' + v).join('&');
+function errorText() {
+  const e = (q.get('error') || '') + ' ' + all;
+  if (/not-professional-account/.test(e)) return 'Instagram needs a professional account. In the Instagram app go to Settings, then Account type and tools, then Switch to professional account. Then connect again.';
+  if (/not-enough-permissions|permission-declined/.test(e)) return 'Some permissions were turned off. Connect again and allow everything it asks for, so your crew can post and read your numbers.';
+  if (/two-factor-required/.test(e)) return 'Facebook needs two-factor sign-in turned on for your account before a Page can be connected. Turn it on in Facebook settings and connect again.';
+  if (/facebook-not-enough-pages|facebook-no-pages-found|business-access-required/.test(e)) return 'We couldn’t find a Facebook Page you manage. Make sure you’re an admin of the Page, and tick it when Facebook asks which Pages to share.';
+  if (/instagram-not-enough-accounts/.test(e)) return 'We couldn’t find an Instagram account to connect. Make sure it’s a professional account and that you tick it when asked.';
+  if (/reconnect-different-account/.test(e)) return 'That’s a different Instagram account from the one already connected here. Disconnect the old one first, or log in with the same account.';
+  if (/youtube-not-enough-channels/.test(e)) return 'This Google account doesn’t have a YouTube channel. Log in with the Google account that owns your channel.';
+  return 'Something went wrong connecting ' + P + '. Go back to StudioSound and try again.';
+}
+const failed = q.has('error') || /not-enough|not-professional|reconnect-different|no-pages|two-factor/.test(all);
+
+const sb = supabase.createClient('https://ewkuvwokbyioqxnrzqbu.supabase.co', 'sb_publishable_nwQuhWEaNLUUVYrMk9hufQ_8EnJ8e84');
+async function call(body) {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) throw Object.assign(new Error('signin'), { signin: true });
+  const h = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session.access_token };
+  if (actAs) h['X-Act-As'] = actAs;
+  const r = await fetch('/api/workspace-posts', { method: 'POST', headers: h, body: JSON.stringify(Object.assign({ release: 'connect', destination: dest, platform }, body)) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+  return d;
+}
+function render(st) {
+  $('list').innerHTML = '';
+  if (!st.connected) { show('bad', P + ' isn’t connected yet', 'The login didn’t finish. Go back to StudioSound and tap Connect again.'); return; }
+  const needsPick = ['facebook', 'instagram', 'youtube'].includes(platform) && !st.picked && st.channels.length > 1;
+  if (needsPick) {
+    show('wait', 'Which ' + (platform === 'youtube' ? 'channel' : platform === 'facebook' ? 'Page' : 'account') + '?', 'Pick where your crew should post on ' + P + '.');
+    $('icon').textContent = '?';
+    $('list').innerHTML = st.channels.map(c => '<button type="button" class="pick" data-id="' + esc(c.id) + '">' +
+      (c.avatar ? '<img src="' + esc(c.avatar) + '" alt="">' : '<span class="av"></span>') + '<span>' + esc(c.label) + (c.handle ? '<small>' + esc(c.handle) + '</small>' : '') + '</span></button>').join('');
+    $('list').querySelectorAll('.pick').forEach(b => b.onclick = async () => {
+      $('list').querySelectorAll('.pick').forEach(x => x.disabled = true); show('wait', 'Saving…', '');
+      try { render(Object.assign(await call({ action: 'set_channel', channel: b.dataset.id }), { picked: b.dataset.id })); }
+      catch (e) { show('bad', 'That didn’t save', e.message); }
+    });
+    return;
+  }
+  const who = st.label || (st.channels.find(c => c.id === st.picked) || {}).label || '';
+  show('ok', P + ' connected', (who ? who + ' is connected. ' : '') + 'Your crew can post here now. Head back to StudioSound to schedule your first post.');
+}
+(async () => {
+  if (!platform) { show('bad', 'Link expired', 'Go back to StudioSound and tap Connect again.'); return; }
+  if (failed) { show('bad', 'Couldn’t connect ' + P, errorText()); return; }
+  try { render(await call({ action: 'connect_state' })); }
+  catch (e) {
+    if (e.signin) { show('ok', P + ' connected', 'Head back to StudioSound to finish.'); $('back').href = 'signin.html'; $('back').textContent = 'Sign in to StudioSound'; return; }
+    show('ok', P + ' connected', 'Head back to StudioSound. If it doesn’t show as connected, tap Connect again.');
+  }
+})();
+</script>
+</body>
+</html>

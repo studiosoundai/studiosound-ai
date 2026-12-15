@@ -1399,7 +1399,7 @@ $('linkSocial').onclick=async()=>{
   const tab=window.open('about:blank','_blank');if(!tab){$('postMessage').textContent='Allow a popup to connect your account.';return;}tab.opener=null;
   try{const data=await runtime.posts({action:'connect',release:scope,destination:$('postAudience').value,platform:$('postPlatform').value,artist:s.artist});
     if(epoch!==postGeneration||runtime!==teamRuntime||scope!==deskScope()){tab.close();return;}
-    const url=new URL(data.url);if(url.username||url.password||url.protocol!=='https:'||!(url.hostname==='bundle.social'||url.hostname.endsWith('.bundle.social')))throw Error('Unable to open social linking.');
+    const url=new URL(data.url);if(url.username||url.password||url.protocol!=='https:'||!['instagram.com','facebook.com','tiktok.com','accounts.google.com','threads.net','threads.com','bundle.social'].some(d=>url.hostname===d||url.hostname.endsWith('.'+d)))throw Error('Unable to open social linking.');
     tab.location.replace(url.href);
   }catch(e){tab.close();if(epoch===postGeneration)$('postMessage').textContent=e.message;}
 };

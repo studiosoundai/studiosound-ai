@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
-import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
+import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
 // Dev's release posts (from the Black Flag pilot handoff): drafts, artist approval, scheduling to Instagram,
 // Facebook, Threads, YouTube Shorts or TikTok through bundle.social, and delivery status. Nothing is posted until the artist approves it.
@@ -86,7 +86,23 @@ export default async function handler(req, res) {
       if (!socialReady()) return b.action === 'channels' ? res.json({ configured: false, instagramOnly: false, channels: [] }) : res.status(409).json({ error: 'Social posting is being set up. Check back soon.' });
       if (b.action === 'channels') return res.json({ configured: true, instagramOnly: false, channels: await channels(await storedProfile(owner, b.destination)) });
       const profile = await profileFor(owner, b.destination, w.accountEmail);
-      return res.json({ url: await connectUrl(profile, PLATFORMS.includes(b.platform) ? b.platform : 'instagram', SITE + '/api/workspace-posts?connected=1', typeof b.artist === 'string' ? b.artist : '') });
+      const platform = PLATFORMS.includes(b.platform) ? b.platform : 'instagram';
+      // straight to the platform's own login, back to studiosound.ai (bundle.social's hosted page only as a fallback)
+      const back = SITE + '/social-connected.html?dest=' + b.destination + '&platform=' + platform + (w.actingAs ? '&as=' + encodeURIComponent(owner) : '');
+      try { return res.json({ url: await connectDirect(profile, platform, back) }); }
+      catch (e) { console.error('direct connect', platform, e.message); }
+      return res.json({ url: await connectUrl(profile, platform, SITE + '/api/workspace-posts?connected=1', typeof b.artist === 'string' ? b.artist : '') });
+    }
+    if (b.action === 'connect_state' || b.action === 'set_channel') {   // social-connected.html, after the platform login
+      if (!DESTINATIONS.includes(b.destination) || !PLATFORMS.includes(b.platform)) throw bad('Choose where to post.');
+      const profile = await storedProfile(owner, b.destination);
+      if (!profile) return res.json({ connected: false, channels: [] });
+      if (b.action === 'set_channel') await setChannel(profile, b.platform, b.channel);
+      let st = await connectState(profile, b.platform);
+      if (st.connected && !st.picked && st.channels.length === 1 && ['facebook', 'instagram', 'youtube'].includes(b.platform)) {   // only one Page or channel: pick it for them
+        try { await setChannel(profile, b.platform, st.channels[0].id); st = await connectState(profile, b.platform); st.picked = st.picked || st.channels[0].id; } catch (e) {}
+      }
+      return res.json(st);
     }
     if (b.action === 'clips' || b.action === 'stop') {
       if (!uuid.test(b.series || '')) throw bad('Invalid clip series.');

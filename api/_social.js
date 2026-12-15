@@ -80,6 +80,39 @@ export async function connectUrl(teamId, platform, redirect, artistName) {
   return u.href;
 }
 
+// Direct connect (no bundle.social page): the artist goes straight to Instagram / TikTok / Facebook / Google / Threads
+// login and comes back to studiosound.ai/social-connected.html, which finishes the Page or channel pick in our own UI.
+const OAUTH_HOSTS = ['instagram.com', 'facebook.com', 'tiktok.com', 'accounts.google.com', 'threads.net', 'threads.com', 'bundle.social'];
+export const oauthHostOk = h => OAUTH_HOSTS.some(d => h === d || h.endsWith('.' + d));
+export async function connectDirect(teamId, platform, redirect) {
+  if (!PLATFORMS.includes(platform)) throw fail('Choose Instagram, Facebook, Threads, YouTube or TikTok.', 400);
+  const body = { type: TYPE[platform], teamId, redirectUrl: redirect, ...(platform === 'instagram' ? { instagramConnectionMethod: 'INSTAGRAM' } : {}) };
+  const d = await bs('social-account/connect', { method: 'POST', body });
+  let u; try { u = new URL(d.url); } catch (e) { throw fail('Couldn’t open the sign-in page.'); }
+  if (u.protocol !== 'https:' || u.username || u.password || !oauthHostOk(u.hostname)) throw fail('Couldn’t open the sign-in page.');
+  return u.href;
+}
+// After the login: does this account still need its Facebook Page / YouTube channel picked?
+export async function connectState(teamId, platform) {
+  if (!safeId(teamId) || !PLATFORMS.includes(platform)) return { connected: false, channels: [] };
+  let d; try { d = await bs('social-account/by-type?type=' + TYPE[platform] + '&teamId=' + encodeURIComponent(teamId)); } catch (e) { if (e.notFound) return { connected: false, channels: [] }; throw e; }
+  const acct = d && (d.socialAccount || d) || {};
+  if (!acct.id) return { connected: false, channels: [] };
+  const list = (Array.isArray(acct.channels) ? acct.channels : []).map(c => ({
+    id: String(c.id || c.channelId || ''), label: String(c.name || c.displayName || c.username || c.title || 'Account').slice(0, 80),
+    handle: c.username ? '@' + String(c.username).replace(/^@/, '') : '', avatar: typeof c.avatarUrl === 'string' ? c.avatarUrl : (typeof c.avatar === 'string' ? c.avatar : ''),
+  })).filter(c => c.id);
+  const picked = acct.channelId || (acct.channel && acct.channel.id) || null;
+  const label = acct.username ? '@' + String(acct.username).replace(/^@/, '') : (acct.displayName || '');
+  return { connected: true, label, picked: picked ? String(picked) : null, channels: list };
+}
+export async function setChannel(teamId, platform, channelId) {
+  if (!['facebook', 'instagram', 'youtube'].includes(platform)) throw fail('That account doesn’t need a page picked.', 400);
+  if (typeof channelId !== 'string' || !channelId || channelId.length > 120) throw fail('Pick a page.', 400);
+  await bs('social-account/set-channel', { method: 'POST', body: { type: TYPE[platform], teamId, channelId } });
+  return true;
+}
+
 export const mediaType = url => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(url) ? 'video' : 'image';
 export const ytTitle = caption => (String(caption).split(/\r?\n/).find(l => l.trim()) || 'New music').trim().slice(0, 90);
 
