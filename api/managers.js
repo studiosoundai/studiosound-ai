@@ -1,5 +1,10 @@
 import { MANAGER_LIMITS, managerPlanOf } from './_usage.js';
 import { resend } from './_crew.js';
+import { syncLabel, profile } from './_billing.js';
+
+// Label plan: whenever a manager's roster changes, re-assign their paid seats (artists on a seat get Premium)
+async function labelSync(managerId) { if (!managerId) return; try { await syncLabel(managerId); } catch (e) { console.error('labelSync', e.message); } }
+async function hasLabel(managerId) { try { const p = await profile(managerId, 'label_subscription'); return !!(p && p.label_subscription); } catch (e) { return false; } }
 
 // Managers: an artist lets their manager work inside their account.
 // GET                               -> { me: { plan, limit, managers: [...] }, accounts: [...] }
@@ -146,8 +151,11 @@ export default async function handler(req, res) {
     if (body.action === 'remove' || body.action === 'accept') {
       if (!UUID.test(String(body.id || ''))) return res.status(400).json({ error: 'Something went wrong. Refresh and try again.' });
       const fn = body.action === 'accept' ? 'manager_accept' : 'manager_remove';
+      let before = null;
+      try { const rows = await rest(`managers?id=eq.${body.id}&select=manager_id`); before = rows && rows[0] ? rows[0].manager_id : null; } catch (e) {}
       const ok = await rpc(fn, { p_id: body.id, p_uid: user.id, p_email: user.email || '' });
       if (!ok) return res.status(404).json(Object.assign(await state(user), { error: body.action === 'accept' ? 'That invite isn’t for this account. Sign in with the email it was sent to.' : 'Not found.' }));
+      await labelSync(body.action === 'accept' ? user.id : before);
       return res.status(200).json(await state(user));
     }
 
@@ -194,9 +202,10 @@ export default async function handler(req, res) {
       // approve: same rules as when the artist invites a manager themselves (their plan sets how many managers)
       const cur = await state(user);
       const already = cur.me.managers.find(m => String(m.email || '').toLowerCase() === r.manager_email);
+      const label = await hasLabel(r.manager_id);   // a label paying per artist covers this artist's Premium
       if (!already) {
-        if (cur.me.limit < 1) return res.status(402).json(Object.assign(cur, { error: 'upgrade', message: 'Managers come with Pro (1 manager) and Premium (up to 3). Upgrade to approve.' }));
-        if (cur.me.managers.length >= cur.me.limit) return res.status(402).json(Object.assign(cur, { error: 'full', message: 'You have the most managers your plan allows (' + cur.me.limit + '). Remove one to approve this request.' }));
+        if (cur.me.limit < 1 && !label) return res.status(402).json(Object.assign(cur, { error: 'upgrade', message: 'Managers come with Pro (1 manager) and Premium (up to 3). Upgrade to approve.' }));
+        if (cur.me.managers.length >= Math.max(cur.me.limit, label ? 1 : 0)) return res.status(402).json(Object.assign(cur, { error: 'full', message: 'You have the most managers your plan allows (' + cur.me.limit + '). Remove one to approve this request.' }));
         await rpc('manager_invite', { p_owner: user.id, p_email: r.manager_email });
       }
       const link = (await state(user)).me.managers.find(m => String(m.email || '').toLowerCase() === r.manager_email);
@@ -204,6 +213,7 @@ export default async function handler(req, res) {
       if (link.status !== 'active') await rpc('manager_accept', { p_id: link.id, p_uid: r.manager_id, p_email: r.manager_email });
       if (r.access === 'full') { try { await setAccess(user.id, link.id, 'full'); } catch (e) {} }
       await close('approved');
+      await labelSync(r.manager_id);
       return res.status(200).json(Object.assign(await state(user), { note: (r.manager_name || r.manager_email) + ' now manages your account (' + (r.access === 'full' ? 'full control' : 'view only') + '). You can change or remove this anytime.' }));
     }
 

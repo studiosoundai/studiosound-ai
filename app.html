@@ -69,6 +69,12 @@ body.ws-on .main{min-width:0;}
 .ws-home-text{flex:1;min-width:0;}
 .ws-home-text b{display:block;font-size:16px;font-weight:800;}
 .ws-home-text small{display:block;color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:3px;}
+.lb-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:10px 0 4px;padding:10px 14px;border-radius:12px;border:0.5px solid #00FFD140;background:#00FFD10b;font-size:12.5px;color:var(--muted);line-height:1.5;}
+.lb-bar b{color:var(--L-text,#fff);}
+.lb-bar a.mg-btn{text-decoration:none;}
+.lb-seats{display:flex;align-items:center;gap:8px;}
+.lb-seats button{width:30px;height:30px;font-size:16px;padding:0;}
+.lb-seats button:disabled{opacity:0.35;cursor:default;}
 .ws-day{flex-shrink:0;width:58px;border-radius:12px;overflow:hidden;border:0.5px solid #00FFD155;background:var(--L-raise,#0a0a12);text-align:center;line-height:1;}
 .ws-day em{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:0.08em;padding:5px 0 4px;color:#05050a;background:var(--neon);}
 .ws-day strong{display:block;font-size:22px;font-weight:800;padding:6px 0 2px;color:var(--L-text,#fff);}
@@ -1980,9 +1986,21 @@ sbAuth.auth.getSession().then(async ({ data }) => {
     setTimeout(() => { closeSidebar(); }, 3200);
   }
 
+  // Back from buying covers or starting the Label plan
+  const back = new URLSearchParams(window.location.search);
+  if (back.get('topup') === '1') {
+    document.querySelector('.welcome-sub').innerHTML = '<strong style="color:var(--L-ink,var(--neon));">20 covers added.</strong> They\u2019re used after your monthly covers run out, and they never expire.';
+    window.history.replaceState({}, '', 'app.html');
+  }
+  if (back.get('label') === '1') {
+    document.querySelector('.welcome-sub').innerHTML = '<strong style="color:var(--L-ink,var(--neon));">Your Label plan is live.</strong> Artists on your roster get Premium. Add artists from the Managers\u2019 desk below.';
+    window.history.replaceState({}, '', 'app.html');
+    setTimeout(() => { try { lbLoad(); } catch (e) {} }, 1500);
+  }
+
   // Celebrate a successful upgrade
   if (new URLSearchParams(window.location.search).get('upgraded') === '1') {
-    document.querySelector('.welcome-sub').innerHTML = '🎉 <strong style="color:var(--L-ink,var(--neon));">Upgrade successful!</strong> Your new limits are live — go create.';
+    document.querySelector('.welcome-sub').innerHTML = '<strong style="color:var(--L-ink,var(--neon));">Upgrade successful.</strong> Your new limits are live. Go create.';
     window.history.replaceState({}, '', 'app.html');
   }
 });
@@ -2252,10 +2270,27 @@ function limitMessage(toolLabel) {
   return 'You\u2019ve used all your ' + toolLabel + ' for this month. Upgrade your plan to keep creating \u2192 ';
 }
 
+// Top-up pack: 20 more covers for $4.99 (one-time, Stripe Checkout). A manager buys for the artist they're working in.
+async function buyTopup(btn) {
+  const t = btn.textContent; btn.disabled = true; btn.textContent = 'Opening secure checkout\u2026';
+  try {
+    const r = await fetch('/api/create-checkout', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, await authHeaders()), body: JSON.stringify({ kind: 'topup', pack: 'covers20' }) });
+    const d = await r.json().catch(() => ({}));
+    if (d.url) { window.location.href = d.url; return; }
+    alert(d.error || 'Could not start checkout. Try again.');
+  } catch (e) { alert('Could not start checkout. Try again.'); }
+  btn.disabled = false; btn.textContent = t;
+}
+
 function showLimit(errId, toolLabel) {
   const err = document.getElementById(errId);
+  if (mgActing && errId === 'art-error') { err.innerHTML = tmEsc(mgActing.name) + '\u2019s account has used all its cover generations for this month. You can add 20 covers to their account for $4.99.' +
+    '<div style="margin-top:10px;"><button type="button" class="gen-btn" style="margin:0;width:auto;padding:9px 18px;" onclick="buyTopup(this)">Add 20 covers for $4.99</button></div>'; err.style.display = 'block'; return; }
   if (mgActing) { err.textContent = mgActing.name + '\u2019s account has used all its ' + toolLabel + ' for this month. Ask them to upgrade their plan, or switch to your own account.'; err.style.display = 'block'; return; }
   err.innerHTML = limitMessage(toolLabel) + '<a href="pricing.html" style="color:var(--L-ink,var(--neon));font-weight:700;">View plans</a>';
+  if (errId === 'art-error') err.innerHTML = 'You\u2019ve used all your cover generations for this month. Add 20 more for $4.99 (they never expire), or upgrade for higher limits.' +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;"><button type="button" class="gen-btn" style="margin:0;width:auto;padding:9px 18px;" onclick="buyTopup(this)">Add 20 covers for $4.99</button>' +
+    '<a href="pricing.html" style="color:var(--L-ink,var(--neon));font-weight:700;align-self:center;">View plans</a></div>';
   err.style.display = 'block';
 }
 
@@ -4598,7 +4633,7 @@ function mdRender() {
   let h = '<div class="md-head"><div><div class="section-label" style="margin:0;">MANAGERS’ DESK</div><div class="md-sub">' + list.length + ' artist' + (list.length === 1 ? '' : 's') +
     (waiting ? ' · <b>' + waiting + ' thing' + (waiting === 1 ? '' : 's') + ' waiting on you</b>' : ' · nothing waiting') + '</div></div>' +
     '<div style="display:flex;gap:8px;"><button type="button" class="mg-btn" onclick="mdToggleAdd()"><i class="ti ti-user-plus"></i> ' + (mdAddOpen ? 'Close' : 'Add an artist') + '</button>' +
-    '<button type="button" class="ghost md-refresh" onclick="mdLoad(true)">' + (mdBusy ? 'Refreshing…' : 'Refresh') + '</button></div></div>' + (mdAddOpen ? mgAddForm('md') : '') + '<div class="md-grid">';
+    '<button type="button" class="ghost md-refresh" onclick="mdLoad(true)">' + (mdBusy ? 'Refreshing…' : 'Refresh') + '</button></div></div>' + lbBar() + (mdAddOpen ? mgAddForm('md') : '') + '<div class="md-grid">';
   h += list.map(a => {
     const rel = a.release ? '<div class="md-rel">“' + tmEsc(a.release.song) + '”' + (a.release.date ? ' · ' + tmEsc(a.release.date) + ' · ' + mdDays(a.release) : '') + '</div>' : '<div class="md-rel md-muted">No release set</div>';
     const run = a.run ? '<div class="md-line"><i class="ti ti-player-play"></i> ' + tmEsc(a.run.label) + (a.run.started_by ? ' <span class="md-muted">(started by ' + tmEsc(a.run.started_by) + ')</span>' : '') + '</div>' : '';
@@ -4613,6 +4648,8 @@ function mdRender() {
     const alert = a.alert ? '<div class="md-line md-muted"><i class="ti ti-bell"></i> ' + tmEsc(a.alert.body) + '</div>' : '';
     const needs = a.needs.length ? '<div class="md-needs">' + a.needs.map(n => '<span>' + tmEsc(n) + '</span>').join('') + '</div>' : '';
     const pill = '<span class="tm-pill ' + (a.access === 'full' ? 'ok' : 'wait') + '">' + (a.access === 'full' ? 'Full control' : 'View only') + '</span>';
+    const seat = lbState && lbState.active ? ((lbState.covered || []).includes(a.owner_id) ? '<div class="md-line"><i class="ti ti-crown"></i> Premium on your Label plan</div>'
+      : (lbState.waiting || []).includes(a.owner_id) ? '<div class="md-line" style="color:var(--L-amber,#FFC83D);"><i class="ti ti-alert-circle"></i> No free seat. Add a seat to give them Premium.</div>' : '') : '';
     const open = a.usable ? '<button type="button" class="mg-btn" data-id="' + tmEsc(a.owner_id) + '" onclick="mdOpen(this.dataset.id)">Open their studio</button>'
       : '<span class="md-muted" style="font-size:11px;">Their plan doesn’t include managers</span>';
     const sx = a.stats || {}, chg = v => v == null || v === 0 ? '' : '<em class="' + (v > 0 ? 'up' : 'down') + '">' + (v > 0 ? '+' : '−') + mdNum(Math.abs(v)) + '</em>';
@@ -4626,13 +4663,48 @@ function mdRender() {
     ].filter(Boolean).slice(0, 6);
     const statBox = tiles.length ? '<div class="md-stats">' + tiles.map(t => '<div class="md-stat"><small>' + t[0] + '</small><b>' + t[1] + '</b>' + t[2] + '</div>').join('') + '</div>'
       : '<div class="md-line md-muted"><i class="ti ti-chart-line"></i> No numbers yet. They show up once the artist connects YouTube or sets their artist name for release alerts.</div>';
-    return '<div class="md-card' + (a.needs.length ? ' md-hot' : '') + '"><div class="md-top"><div class="md-name">' + tmEsc(a.name) + '</div>' + pill + '</div>' + rel + needs + statBox + run + posts + soc + best + earn + goal + alert +
+    return '<div class="md-card' + (a.needs.length ? ' md-hot' : '') + '"><div class="md-top"><div class="md-name">' + tmEsc(a.name) + '</div>' + pill + '</div>' + rel + seat + needs + statBox + run + posts + soc + best + earn + goal + alert +
       '<div class="md-actions">' + open + '</div></div>';
   }).join('');
   h += sent.map(r => '<div class="md-card md-wait"><div class="md-top"><div class="md-name">' + tmEsc(r.email) + '</div><span class="tm-pill wait">' + (r.access === 'full' ? 'Full control' : 'View only') + '</span></div>' +
     '<div class="md-line md-muted"><i class="ti ti-clock"></i> Waiting for them to approve. They got an email and see it when they sign in.</div>' +
     '<div class="md-actions"><button type="button" class="tm-remove" data-id="' + tmEsc(r.id) + '" onclick="mgCancelReq(this.dataset.id, this)">Cancel request</button></div></div>').join('');
   box.innerHTML = h + '</div>';
+}
+
+// ====== LABEL PLAN (managers and labels pay per artist; artists on a seat get Premium) ======
+let lbState = null, lbBusy = false;
+async function lbLoad() {
+  if (mgActing) return;
+  try {
+    const { data } = await sbAuth.auth.getSession();
+    const r = await fetch('/api/billing', { headers: { Authorization: 'Bearer ' + (data.session ? data.session.access_token : '') } });
+    const d = await r.json().catch(() => null);
+    if (r.ok && d) { lbState = d.label || null; mdRender(); }
+  } catch (e) {}
+}
+function lbBar() {
+  const l = lbState;
+  if (!l) return '';
+  if (!l.active) return '<div class="lb-bar"><span><b>Label plan:</b> give every artist you manage Premium for $' + (l.perSeat || 19.99) + ' an artist a month (minimum ' + (l.minSeats || 3) + ').</span><a class="mg-btn" href="pricing.html#label">See the Label plan</a></div>';
+  const used = (l.covered || []).length, wait = (l.waiting || []).length;
+  return '<div class="lb-bar"><span><b>Label plan:</b> ' + l.seats + ' seat' + (l.seats === 1 ? '' : 's') + ', ' + used + ' in use' + (wait ? ' · <b>' + wait + ' artist' + (wait === 1 ? '' : 's') + ' waiting for a seat</b>' : '') +
+    ' · $' + (l.seats * (l.perSeat || 19.99)).toFixed(2) + ' a month</span><span class="lb-seats">' +
+    '<button type="button" class="mg-btn ghost" aria-label="Remove a seat" ' + (lbBusy || l.seats <= (l.minSeats || 3) ? 'disabled' : '') + ' onclick="lbSeats(-1)">\u2212</button>' +
+    '<b>' + l.seats + '</b><button type="button" class="mg-btn ghost" aria-label="Add a seat" ' + (lbBusy ? 'disabled' : '') + ' onclick="lbSeats(1)">+</button></span></div>';
+}
+async function lbSeats(step) {
+  if (!lbState || !lbState.active || lbBusy) return;
+  const next = lbState.seats + step;
+  if (step > 0 && !confirm('Add a seat for $' + (lbState.perSeat || 19.99) + ' a month? Stripe charges the difference for the rest of this billing period.')) return;
+  lbBusy = true; mdRender();
+  try {
+    const { data } = await sbAuth.auth.getSession();
+    const r = await fetch('/api/billing', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (data.session ? data.session.access_token : '') }, body: JSON.stringify({ action: 'seats', seats: next }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.label) lbState = d.label; else alert(d.error || 'Could not change seats. Try again.');
+  } catch (e) { alert('Could not change seats. Try again.'); }
+  lbBusy = false; mdRender(); mdLoad(true);
 }
 async function mdLoad(force) {
   if (mgActing || mdBusy) return;
@@ -4647,6 +4719,7 @@ async function mdLoad(force) {
     if (r.ok) mdData = { artists: j.artists || [], at: Date.now() };
   } catch (e) {}
   mdBusy = false; mdRender();
+  if (!lbState || force) lbLoad();
 }
 
 // ====== STAFF (owner only; internally "team"): add people by email; they get Premium + early access ======

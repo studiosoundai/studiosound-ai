@@ -1,4 +1,5 @@
 import { googleReady, pullAndSave } from './_youtube.js';
+import { syncLabel, db as billDb } from './_billing.js';
 import { db, spotifyReady, latestReleases, takeSnapshot, saveSnapshot, sendEmail, releaseEmail, followupEmail } from './_watch.js';
 
 // Daily Release Watch run (Vercel Cron, see vercel.json). For each watched artist, oldest-checked first:
@@ -121,6 +122,14 @@ export default async function handler(req, res) {
   // gifted plans (Staff page): end the ones that ran out, keep the live ones applied
   try { const g = await db('rpc/gift_daily', { method: 'POST', body: {} }); if (g && g.ended) out.gifts_ended = g.ended; }
   catch (e) { if (!/gift_daily|404/.test(e.message || '')) console.error('gift_daily', e.message); }
+  // Label plans: re-check every label's seats once a day (covers artists again after a gift or own plan ends)
+  try {
+    const labels = await billDb('profiles?label_subscription=not.is.null&select=id') || [];
+    const stale = await billDb('profiles?covered_by=not.is.null&select=covered_by') || [];
+    const ids = [...new Set([...labels.map(l => l.id), ...stale.map(s => s.covered_by)])];
+    for (const id of ids) await syncLabel(id);
+    if (ids.length) out.labels_synced = ids.length;
+  } catch (e) { if (!/label_subscription|covered_by/.test(e.message || '')) console.error('label sync', e.message); }
   // YouTube API data rules: only numbers may be kept past 30 days. Older snapshots keep their YouTube numbers
   // (views, subscribers, counts) and lose YouTube text (video titles, channel names, comments, thumbnails).
   try { out.youtube_trimmed = await trimOldYouTube(); } catch (e) { console.error('youtube retention', e && e.message); }

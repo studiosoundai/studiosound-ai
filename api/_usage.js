@@ -8,8 +8,8 @@
 // generation counts shown on the pricing page.
 const LIMITS = {
   free:    { cover_art: 6,   release_plan: 1,    merch: 2,   lyrics: 3,   transcribe: 2,   forecast: 1,  chat: 20,   ads: 2,   master_preview: 10,  mastering: 1,   ar_check: 1,  report_card: 1  },
-  pro:     { cover_art: 200, release_plan: 1000, merch: 50,  lyrics: 200, transcribe: 30,  forecast: 3,  chat: 400,  ads: 30,  master_preview: 100, mastering: 5,   ar_check: 10, report_card: 8  },
-  premium: { cover_art: 600, release_plan: 1000, merch: 100, lyrics: 500, transcribe: 100, forecast: 10, chat: 1200, ads: 100, master_preview: 300, mastering: 100, ar_check: 30, report_card: 30 },
+  pro:     { cover_art: 100, release_plan: 1000, merch: 50,  lyrics: 200, transcribe: 30,  forecast: 3,  chat: 400,  ads: 30,  master_preview: 100, mastering: 5,   ar_check: 10, report_card: 8  },
+  premium: { cover_art: 300, release_plan: 1000, merch: 100, lyrics: 500, transcribe: 100, forecast: 10, chat: 1200, ads: 100, master_preview: 300, mastering: 100, ar_check: 30, report_card: 30 },
 };
 
 // ---------- who's who ----------
@@ -136,8 +136,18 @@ export async function checkAndCount(req, tool, opts = {}) {
   const count = (Array.isArray(rows) && rows[0] && rows[0].count) || 0;
 
   // 4. At the limit? Stop BEFORE spending money on the AI call.
+  // Over the monthly limit: use a top-up credit if the account bought a pack (oldest pack first)
+  let credit = false;
   if (count >= limit) {
-    return { ok: false, status: 402, error: 'limit_reached', plan, limit, actingAs: acct.actingAs };
+    try {
+      const cr = await fetch(`${url}/rest/v1/rpc/use_credit`, {
+        method: 'POST',
+        headers: { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_user: uid, p_tool: tool })
+      });
+      credit = cr.ok && (await cr.json()) === true;
+    } catch (e) { credit = false; }
+    if (!credit) return { ok: false, status: 402, error: 'limit_reached', plan, limit, actingAs: acct.actingAs, topup: tool === 'cover_art' ? 'covers20' : null };
   }
 
   // 5. Count this generation (atomic increment via Postgres function)
@@ -151,7 +161,7 @@ export async function checkAndCount(req, tool, opts = {}) {
     body: JSON.stringify({ p_user: uid, p_month: month, p_tool: tool })
   });
 
-  return { ok: true, ...who, plan };
+  return { ok: true, ...who, plan, credit };
 }
 
 // Log every generation (inputs + outputs) — builds the StudioSound dataset

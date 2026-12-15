@@ -9,10 +9,13 @@ import { googleReady, authUrl, readState, exchangeCode, lock, unlock, revoke, my
 // POST { action:'refresh' }      (signed in)  -> pulls the numbers again now
 // POST { action:'disconnect' }   (signed in)  -> removes the connection and tells Google to forget it
 // A manager working in an artist's account connects for that artist (the artist's Google account signs in).
-// Rollout: same as the Song Report Card (founders and Staff until REPORT_PUBLIC=true).
+// Rollout: its own switch, because Google caps unverified apps at 100 users. Founders, Staff and the Artist Workspace
+// pilot accounts (WORKSPACE_PILOT_USERS) until YOUTUBE_PUBLIC=true, set once Google approves the app and the API audit.
 
+const pilot = e => !!e && String(process.env.WORKSPACE_PILOT_USERS || '').toLowerCase().split(',').map(x => x.trim()).includes(String(e).toLowerCase());
 async function enabledFor(acct) {
-  if (String(process.env.REPORT_PUBLIC || '').toLowerCase() === 'true') return true;
+  if (String(process.env.YOUTUBE_PUBLIC || '').toLowerCase() === 'true') return true;
+  if (pilot(acct.accountEmail) || pilot(acct.user.email)) return true;
   return (await hasEarlyAccess(acct.accountEmail)) || (await hasEarlyAccess(acct.user.email));
 }
 async function state(uid) {

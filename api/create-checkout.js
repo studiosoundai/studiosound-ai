@@ -1,73 +1,93 @@
 // api/create-checkout.js
 // Creates a Stripe Checkout session for the logged-in user.
+// POST { plan: 'pro'|'premium', billing: 'monthly'|'yearly' }      -> subscription (promo price until PROMO_ENDS, then regular)
+// POST { kind: 'topup', pack: 'covers20' }                          -> one-time top-up pack for the account you're working in
+// POST { kind: 'label', seats }                                     -> Label plan: $19.99 per artist a month, artists get Premium
+// Prices live in api/_billing.js.
 
-const PRICES = {
-  pro:     { monthly: 'price_1TqaG2Ab4vTz0BaxwrQhTwJp', yearly: 'price_1TqaHFAb4vTz0BaxbRPmgCuR' },
-  premium: { monthly: 'price_1TqaIJAb4vTz0BaxMH9omyCY', yearly: 'price_1TqaJ8Ab4vTz0BaxkWh3suyj' },
-};
+import { planKey, priceId, PACKS, LABEL_MIN_SEATS, LABEL_MAX_SEATS, profile } from './_billing.js';
+import { resolveAccount } from './_usage.js';
+
+const SITE = 'https://studiosound.ai';
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
-
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const stripeKey = process.env.STRIPE_SECRET_KEY;
-
-  if (!supabaseUrl || !service || !stripeKey) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.STRIPE_SECRET_KEY) {
     return res.status(500).json({ error: 'Server configuration error' });
   }
 
   try {
-    // Verify the logged-in user
-    const token = (req.headers.authorization || '').replace('Bearer ', '');
-    if (!token) return res.status(401).json({ error: 'Please sign in first.' });
+    const acct = await resolveAccount(req);
+    if (!acct.ok) return res.status(acct.status).json({ error: acct.message || acct.error });
+    const user = acct.user;
+    const body = req.body || {};
+    const kind = body.kind || 'plan';
 
-    const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      headers: { apikey: service, Authorization: `Bearer ${token}` }
-    });
-    if (!userRes.ok) return res.status(401).json({ error: 'Session expired — please sign in again.' });
-    const user = await userRes.json();
+    // Plans and label billing are only for your own account
+    if (kind !== 'topup' && acct.actingAs) return res.status(403).json({ error: 'Switch back to your own account to change plans.' });
 
-    // Which price?
-    const { plan, billing } = req.body || {};
-    const priceId = PRICES[plan] && PRICES[plan][billing];
-    if (!priceId) return res.status(400).json({ error: 'Invalid plan selection.' });
-
-    // Create the Checkout session
     const params = new URLSearchParams();
-    params.append('mode', 'subscription');
-    params.append('line_items[0][price]', priceId);
-    params.append('line_items[0][quantity]', '1');
-    params.append('success_url', 'https://studiosound.ai/app.html?upgraded=1');
-    params.append('cancel_url', 'https://studiosound.ai/pricing.html');
+    const meta = (k, v) => { params.append(`metadata[${k}]`, v); };
+    const own = await profile(user.id, 'stripe_customer,stripe_subscription,label_subscription');
+    if (own && own.stripe_customer) params.append('customer', own.stripe_customer);
+    else params.append('customer_email', user.email);
     params.append('client_reference_id', user.id);
-    params.append('customer_email', user.email);
-    params.append('metadata[user_id]', user.id);
-    params.append('metadata[plan]', plan);
-    params.append('subscription_data[metadata][user_id]', user.id);
-    params.append('subscription_data[metadata][plan]', plan);
-    params.append('allow_promotion_codes', 'true');
+    meta('user_id', user.id);
+    meta('kind', kind);
 
-    const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+    if (kind === 'topup') {
+      const pack = PACKS[body.pack];
+      if (!pack) return res.status(400).json({ error: 'Pick a top-up pack.' });
+      params.append('mode', 'payment');
+      params.append('line_items[0][price]', await priceId(pack.key));
+      params.append('line_items[0][quantity]', '1');
+      meta('pack', body.pack);
+      meta('account_id', acct.accountId);           // a manager can top up the artist they're working for
+      params.append('success_url', `${SITE}/app.html?topup=1`);
+      params.append('cancel_url', `${SITE}/app.html`);
+      if (!(own && own.stripe_customer)) params.append('customer_creation', 'always');
+    } else if (kind === 'label') {
+      if (own && own.label_subscription) return res.status(409).json({ error: 'You already have the Label plan. Change your seats on the Managers’ desk.' });
+      const seats = Math.min(LABEL_MAX_SEATS, Math.max(LABEL_MIN_SEATS, parseInt(body.seats, 10) || LABEL_MIN_SEATS));
+      params.append('mode', 'subscription');
+      params.append('line_items[0][price]', await priceId('ss_label_seat'));
+      params.append('line_items[0][quantity]', String(seats));
+      params.append('subscription_data[metadata][user_id]', user.id);
+      params.append('subscription_data[metadata][kind]', 'label');
+      params.append('success_url', `${SITE}/app.html?label=1`);
+      params.append('cancel_url', `${SITE}/pricing.html#label`);
+    } else {
+      const { plan, billing } = body;
+      const key = planKey(plan, billing);
+      if (!key) return res.status(400).json({ error: 'Invalid plan selection.' });
+      if (own && own.stripe_subscription) return res.status(409).json({ error: 'You already have a plan. Switch plans from Settings → Manage plan.', portal: true });
+      params.append('mode', 'subscription');
+      params.append('line_items[0][price]', await priceId(key));
+      params.append('line_items[0][quantity]', '1');
+      meta('plan', plan);
+      params.append('subscription_data[metadata][user_id]', user.id);
+      params.append('subscription_data[metadata][plan]', plan);
+      params.append('subscription_data[metadata][kind]', 'plan');
+      params.append('subscription_data[metadata][price_key]', key);
+      params.append('success_url', `${SITE}/app.html?upgraded=1`);
+      params.append('cancel_url', `${SITE}/pricing.html`);
+      params.append('allow_promotion_codes', 'true');
+    }
+
+    const r = await fetch('https://api.stripe.com/v1/checkout/sessions', {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${stripeKey}`,
-        'Content-Type': 'application/x-www-form-urlencoded'
-      },
+      headers: { Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params
     });
-
-    const session = await stripeRes.json();
+    const session = await r.json();
     if (session.error) {
       console.error('Stripe error:', session.error);
       return res.status(400).json({ error: session.error.message });
     }
-
     return res.status(200).json({ url: session.url });
   } catch (error) {
     console.error('Checkout error:', error);
     return res.status(500).json({ error: 'Failed to start checkout', details: error.message });
   }
 }
+
