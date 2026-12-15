@@ -120,6 +120,7 @@ body.wsi-on #sa-btn,body.wsi-on .sa-fab{display:none!important;}
 .ws-immersive .ws-frame{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;min-height:0;z-index:300;border:0;border-radius:0;}
 body.ws-immersive{overflow:hidden;}
 body.ws-immersive #sa-btn{display:none!important;}
+.ws-feature-badge{background:#00FFD11a!important;color:var(--L-ink,var(--neon))!important;}
 .ws-day{flex-shrink:0;width:58px;border-radius:12px;overflow:hidden;border:0.5px solid #00FFD155;background:var(--L-raise,#0a0a12);text-align:center;line-height:1;}
 .ws-day em{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:0.08em;padding:5px 0 4px;color:#05050a;background:var(--neon);}
 .ws-day strong{display:block;font-size:22px;font-weight:800;padding:6px 0 2px;color:var(--L-text,#fff);}
@@ -624,8 +625,8 @@ body{overflow:auto;height:auto;}
   <div class="sidebar-section">
     <div class="sidebar-label">MARKETING</div>
     <button class="sidebar-item" onclick="switchTool('ads',this)"><i class="ti ti-speakerphone"></i> Ad Generator <span class="badge">NEW</span></button>
-    <button class="sidebar-item"><i class="ti ti-scissors"></i> Video Clipping <span class="soon">SOON</span></button>
-    <button class="sidebar-item"><i class="ti ti-calendar"></i> Auto Posting <span class="soon">SOON</span></button>
+    <button class="sidebar-item" onclick="wsGoDesk('social','clipDrops')"><i class="ti ti-scissors"></i> Video Clipping <span class="badge ws-feature-badge">WORKSPACE</span></button>
+    <button class="sidebar-item" onclick="wsGoDesk('social','devQueue')"><i class="ti ti-calendar"></i> Auto Posting <span class="badge ws-feature-badge">WORKSPACE</span></button>
   </div>
   <div class="sidebar-section sa-gate" style="display:none;">
     <div class="sidebar-label">HELP</div>
@@ -2394,6 +2395,29 @@ function wsLeave() {
   if (window.__ssTool !== 'workspace') return;
   const t = wsPrevTool || 'art';
   switchTool(t, document.querySelector('.sidebar-item[onclick*="switchTool(\'' + t + '\'"]'));
+}
+
+// Sidebar shortcuts into the Workspace (Video Clipping -> Dev's daily clip drops, Auto Posting -> Dev's posting queue).
+// Artists without the Workspace get the invite popup (or the upgrade page if their invite's Premium ran out).
+async function wsGoDesk(desk, anchor) {
+  closeSidebar();
+  const a = wsAccess || await wsCheck();
+  if (!a || !a.enabled) { if (a && a.invited) { window.location.href = 'pricing.html'; return; } wsiOpen(); return; }
+  switchTool('workspace', document.querySelector('.ws-side'));
+  await wsEnterStudio();
+  const f = wsFrame; if (!f) return;
+  const go = () => {
+    try {
+      const w = f.contentWindow;
+      if (typeof w.openCrewTool !== 'function') return false;
+      w.openCrewTool(desk);
+      setTimeout(() => { try { const el = w.document.getElementById(anchor); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }, 700);
+      return true;
+    } catch (e) { return false; }
+  };
+  let tries = 0;
+  const wait = () => { if (wsFrame !== f || tries++ > 40) return; if (!(f.contentDocument && f.contentDocument.readyState === 'complete' && tries > 6 && go())) setTimeout(wait, 250); };
+  wait();
 }
 
 function wsHomeClick() {
