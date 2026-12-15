@@ -51,8 +51,12 @@ export async function resend(path, options = {}) {
   if (!r.ok) throw new Error('email ' + r.status + ' ' + JSON.stringify(d).slice(0, 160));
   return d;
 }
+// Emails stay professional: no emoji in what artists receive (the crew's chat in the room keeps its own style).
+const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+export const noEmoji = v => typeof v === 'string' ? v.replace(EMOJI, '').replace(/[ \t]{2,}/g, ' ').replace(/ +([,.!?:;])/g, '$1').replace(/^ +| +$/gm, '') : v;
 export async function sendCrewEmail(t, { subject, html, text, key }) {
   if (!sendReady() || !t || !t.email) return false;
+  subject = noEmoji(subject); html = noEmoji(html); text = noEmoji(text);
   await resend('emails', { method: 'POST', headers: { 'Idempotency-Key': 'ss-crew-' + key },
     body: JSON.stringify({
       from: FROM(), to: [t.email], subject, html, text,

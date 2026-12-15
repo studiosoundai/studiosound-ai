@@ -239,7 +239,7 @@ const step = (n, text, href, label) => `<tr><td style="vertical-align:top;paddin
 
 export function releaseEmail(uid, artist, rel) {
   const s = SITE();
-  const subject = `🎉 "${rel.name}" is out! Here's your first week`;
+  const subject = `"${rel.name}" is out: your first week`;
   const html = shell(`
 ${rel.image ? `<img src="${esc(rel.image)}" alt="" width="120" height="120" style="border-radius:10px;display:block;margin-bottom:14px;">` : ''}
 <div style="font-size:20px;font-weight:800;margin-bottom:6px;">Congrats on "${esc(rel.name)}"!</div>

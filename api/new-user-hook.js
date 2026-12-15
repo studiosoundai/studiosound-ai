@@ -35,7 +35,7 @@ export default async function handler(req, res) {
     await send({
       from: 'StudioSound.ai <hello@studiosound.ai>',
       to: ['hello@studiosound.ai'],
-      subject: '🎉 New signup: ' + (record.full_name || record.email),
+      subject: 'New signup: ' + (record.full_name || record.email),
       html: `<p><strong>New StudioSound.ai user</strong></p>
              <p>Name: ${record.full_name || '—'}<br/>Email: ${record.email}<br/>Time: ${new Date().toUTCString()}</p>`
     });
