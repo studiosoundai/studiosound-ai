@@ -117,6 +117,9 @@ body.wsi-on #sa-btn,body.wsi-on .sa-fab{display:none!important;}
 .wi-row{align-items:flex-start;}
 .tm-meta a{color:var(--L-ink,var(--neon));}
 @media(max-width:600px){.wi-row{flex-direction:column;gap:8px;}.wi-acts{justify-content:flex-start;}}
+.ws-immersive .ws-frame{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;min-height:0;z-index:300;border:0;border-radius:0;}
+body.ws-immersive{overflow:hidden;}
+body.ws-immersive #sa-btn{display:none!important;}
 .ws-day{flex-shrink:0;width:58px;border-radius:12px;overflow:hidden;border:0.5px solid #00FFD155;background:var(--L-raise,#0a0a12);text-align:center;line-height:1;}
 .ws-day em{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:0.08em;padding:5px 0 4px;color:#05050a;background:var(--neon);}
 .ws-day strong{display:block;font-size:22px;font-weight:800;padding:6px 0 2px;color:var(--L-text,#fff);}
@@ -2610,9 +2613,12 @@ function wsWallStart(custom) {
     setTimeout(() => { k++; show(); box.classList.remove('out'); }, 450);
   }, 5000);
 }
+// Called by the room's "Leave studio" button
+window.wsExitStudio = function () { wsShowLanding(); };
 function wsWallStop() { clearInterval(wsWallTimer); wsWallTimer = null; }
 function wsShowLanding() { wsClose(); wsPanels('ws-landing'); wsScroll(); wsWallStart(); }
 function wsClose() {
+  document.body.classList.remove('ws-immersive');
   wsWallStop();
   try { wsUnmount && wsUnmount(); } catch (e) {}
   wsUnmount = null;
@@ -2639,6 +2645,7 @@ async function wsEnterStudio() {
   f.title = 'Studio Sound Artist Workspace';
   f.name = 'ss-artist-workspace-' + accountId;   // the room scopes its saved state to this name
   f.src = '/artist-workspace-preview.html#my-studio';
+  document.body.classList.add('ws-immersive');   // the studio takes the whole screen; "Leave studio" inside the room comes back
   f.addEventListener('load', () => {
     if (wsFrame !== f) return;
     try {
