@@ -69,8 +69,12 @@ body.ws-on .main{min-width:0;}
 .ws-home-text{flex:1;min-width:0;}
 .ws-home-text b{display:block;font-size:16px;font-weight:800;}
 .ws-home-text small{display:block;color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:3px;}
-.ws-home-go{flex-shrink:0;font-size:12px;font-weight:800;color:#05050a;background:var(--neon);border-radius:999px;padding:8px 14px;white-space:nowrap;}
-@media(max-width:560px){.ws-home{padding:16px;gap:12px;}.ws-home-go{display:none;}}
+.ws-day{flex-shrink:0;width:58px;border-radius:12px;overflow:hidden;border:0.5px solid #00FFD155;background:var(--L-raise,#0a0a12);text-align:center;line-height:1;}
+.ws-day em{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:0.08em;padding:5px 0 4px;color:#05050a;background:var(--neon);}
+.ws-day strong{display:block;font-size:22px;font-weight:800;padding:6px 0 2px;color:var(--L-text,#fff);}
+.ws-day em:last-child{color:var(--muted);background:transparent;padding:2px 0 7px;}
+.ws-home-text small b{display:inline;font-size:inherit;color:var(--L-ink,var(--neon));}
+@media(max-width:560px){.ws-home{padding:16px;gap:12px;}.ws-home-icon{width:42px;height:42px;}}
 .ws-note{border:0.5px solid var(--border);background:var(--card);border-radius:16px;padding:26px;color:var(--muted);font-size:13px;line-height:1.7;max-width:640px;}
 .ws-note h2{color:var(--L-text,#fff);font-size:18px;font-weight:800;margin-bottom:6px;}
 .ws-note .topbar-btn{display:inline-flex;margin-top:14px;text-decoration:none;}
@@ -655,9 +659,9 @@ body{overflow:auto;height:auto;}
 
     <!-- ARTIST WORKSPACE entry on the home screen (shown when the account has the Workspace) -->
     <button type="button" class="ws-home ws-gate" style="display:none;" onclick="switchTool('workspace', document.querySelector('.ws-side'))">
-      <span class="ws-home-icon"><i class="ti ti-building-skyscraper"></i></span>
-      <span class="ws-home-text"><b>Artist Workspace</b><small>Your crew is running your release, posts and stats. Step into your studio.</small></span>
-      <span class="ws-home-go">Open studio</span>
+      <span class="ws-home-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01"/></svg></span>
+      <span class="ws-home-text"><b>Artist Workspace</b><small id="ws-home-sub">Your crew is running your release, posts and stats. Step into your studio.</small></span>
+      <span class="ws-day" id="ws-day" aria-label="Today"><em id="ws-day-wk">TUE</em><strong id="ws-day-num">15</strong><em id="ws-day-mo">DEC</em></span>
     </button>
 
     <!-- TOOLS GRID -->
@@ -2291,6 +2295,18 @@ function wsLeave() {
   switchTool(t, document.querySelector('.sidebar-item[onclick*="switchTool(\'' + t + '\'"]'));
 }
 
+function wsHomeCard(a) {
+  const now = new Date(), tz = { timeZone: 'America/New_York' };
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('ws-day-wk', now.toLocaleDateString('en-US', Object.assign({ weekday: 'short' }, tz)).toUpperCase());
+  set('ws-day-num', now.toLocaleDateString('en-US', Object.assign({ day: 'numeric' }, tz)));
+  set('ws-day-mo', now.toLocaleDateString('en-US', Object.assign({ month: 'short' }, tz)).toUpperCase());
+  const sub = document.getElementById('ws-home-sub'), r = a && a.release;
+  if (!sub || !r || !r.song) return;
+  const d = r.days, song = '\u201c' + tmEsc(r.song) + '\u201d';
+  const when = d == null ? 'release date not set yet' : d > 1 ? '<b>' + d + ' days</b> until it drops' : d === 1 ? 'drops <b>tomorrow</b>' : d === 0 ? '<b>out today</b>' : 'out ' + (-d) + ' day' + (d === -1 ? '' : 's') + ', first week in progress';
+  sub.innerHTML = song + ': ' + when + '. Your crew is on it.';
+}
 function wsCheck() {
   wsChecking = (async () => {
     try {
@@ -2299,6 +2315,7 @@ function wsCheck() {
       wsAccess = r.ok && d.enabled ? d : { enabled: false, reason: d.reason || 'unavailable' };
     } catch (e) { wsAccess = { enabled: false, reason: 'unavailable' }; }
     document.querySelectorAll('.ws-gate').forEach(el => { el.style.display = wsAccess.enabled ? '' : 'none'; });
+    if (wsAccess.enabled) wsHomeCard(wsAccess);
     return wsAccess;
   })();
   return wsChecking;

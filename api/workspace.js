@@ -65,6 +65,18 @@ export default async function handler(req, res) {
   const out = { enabled: true, plan: w.plan, acting_as: !!w.actingAs, owner: !w.actingAs, account_id: w.accountId, access: w.access };
   const world = worldUrl();
   if (world) out.worldUrl = world;
+  // For the home-screen card: the song the crew is working on and how many days until it's out (New York time)
+  try {
+    const r = await fetch(`${process.env.SUPABASE_URL}/rest/v1/workspace_room_state?owner_id=eq.${encodeURIComponent(w.accountId)}&select=state`,
+      { headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` } });
+    const rows = r.ok ? await r.json() : [];
+    const st = (rows && rows[0] && rows[0].state) || {};
+    if (st.song) {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      const days = /^\d{4}-\d{2}-\d{2}$/.test(st.date || '') ? Math.round((Date.parse(st.date + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86400000) : null;
+      out.release = { song: String(st.song).slice(0, 120), date: st.date || null, days };
+    }
+  } catch (e) {}
   return res.status(200).json(out);
 }
 
