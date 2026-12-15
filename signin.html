@@ -206,6 +206,23 @@ if (linkError) {
     : linkError.replace(/\+/g, ' '), 'error');
 }
 
+// Confirm-email links point here (studiosound.ai/signin.html?token_hash=...&type=email) instead of to supabase.co:
+// mail apps trust a link on the sender's own domain, and a link scanner that only fetches the page can't use up the
+// one-time code, because it is only spent when this script runs in the artist's browser.
+const confirmHash = linkInfo.get('token_hash'), confirmType = linkInfo.get('type');
+if (confirmHash && /^(email|signup|invite|email_change)$/.test(confirmType || '')) {
+  showMsg('Confirming your email…', 'success');
+  sb.auth.verifyOtp({ token_hash: confirmHash, type: confirmType === 'signup' ? 'email' : confirmType }).then(({ data, error }) => {
+    history.replaceState(null, '', location.pathname);
+    if (!error && data && data.session) { window.location.href = 'app.html'; return; }
+    sb.auth.getSession().then(({ data: d }) => {
+      if (d.session) { window.location.href = 'app.html'; return; }
+      showMsg(error && /expired|invalid/i.test(error.message)
+        ? 'That confirmation link has expired or was already used. If your email is confirmed, just sign in below.'
+        : 'Your email is confirmed. Sign in below to open your studio.', error ? 'error' : 'success');
+    });
+  });
+} else
 // If already logged in (and not resetting a password), skip this page
 sb.auth.getSession().then(({ data }) => {
   if (data.session && !recoveryMode) {
