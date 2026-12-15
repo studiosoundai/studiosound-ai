@@ -95,7 +95,7 @@ export async function connectDirect(teamId, platform, redirect) {
 // After the login: does this account still need its Facebook Page / YouTube channel picked?
 export async function connectState(teamId, platform) {
   if (!safeId(teamId) || !PLATFORMS.includes(platform)) return { connected: false, channels: [] };
-  let d; try { d = await bs('social-account/by-type?type=' + TYPE[platform] + '&teamId=' + encodeURIComponent(teamId)); } catch (e) { if (e.notFound) return { connected: false, channels: [] }; throw e; }
+  let d; try { d = await bs('social-account/by-type?type=' + TYPE[platform] + '&teamId=' + encodeURIComponent(teamId)); } catch (e) { if (e.notFound || e.rejected) return { connected: false, channels: [] }; throw e; }   // 400 'Team does not have a … account'
   const acct = d && (d.socialAccount || d) || {};
   if (!acct.id) return { connected: false, channels: [] };
   const list = (Array.isArray(acct.channels) ? acct.channels : []).map(c => ({
