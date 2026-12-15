@@ -151,6 +151,13 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal,actAs=
       const type=String(blob.type||'').split(';')[0],ext=type==='video/webm'?'webm':'mp4';
       const file=blob.type===type?blob:new Blob([blob],{type:type||'video/mp4'});
       return (await store('assets',file,{name:String(name).replace(/[^A-Za-z0-9_-]/g,'').slice(0,80)+'.'+ext})).publicUrl;
+    },
+    // a photo or video picked on the artist's phone or computer, for a release post -> public link bundle.social can fetch
+    async media(file){
+      const type=String(file&&file.type||'').toLowerCase(),ext={'image/jpeg':'jpg','image/png':'png','video/mp4':'mp4','video/quicktime':'mov'}[type];
+      if(!ext)throw Error('Use a JPG or PNG photo, or an MP4 or MOV video.');
+      if(file.size>250*1024*1024)throw Error('That file is over 250 MB. Use a shorter or smaller video.');
+      return (await store('assets',file,{name:'post-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6)+'.'+ext})).publicUrl;
     }
   };
   // Phase 2 (Studio Sound): crew tools, merch, saved desk results, room sync and Zliing orders.
