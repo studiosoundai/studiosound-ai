@@ -179,5 +179,5 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal,actAs=
     const a=(data||[])[0];if(!a?.data?.metrics)return null;
     return {name:String(a.name||'Song Report Card'),when:String(a.created_at||'').slice(0,10),metrics:a.data.metrics};
   }
-  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),posts:body=>api('workspace-posts',body),clips,files,master,command,lyricVideo,voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
+  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),posts:body=>api('workspace-posts',body),ads:body=>api('ads',body),clips,files,master,command,lyricVideo,voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
 }

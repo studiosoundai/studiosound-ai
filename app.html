@@ -2069,6 +2069,10 @@ sbAuth.auth.getSession().then(async ({ data }) => {
     document.querySelector('.welcome-sub').innerHTML = '<strong style="color:var(--L-ink,var(--neon));">20 covers added.</strong> They\u2019re used after your monthly covers run out, and they never expire.';
     window.history.replaceState({}, '', 'app.html');
   }
+  if (back.get('ads') === '1') {
+    document.querySelector('.welcome-sub').innerHTML = '<strong style="color:var(--L-ink,var(--neon));">Your ad is paid for.</strong> Dev launches it on Instagram and the results show under the post on his desk. Any budget Meta doesn\u2019t spend comes back to you.';
+    window.history.replaceState({}, '', 'app.html');
+  }
   if (back.get('label') === '1') {
     document.querySelector('.welcome-sub').innerHTML = '<strong style="color:var(--L-ink,var(--neon));">Your Label plan is live.</strong> Artists on your roster get Premium. Add artists from the Managers\u2019 desk below.';
     window.history.replaceState({}, '', 'app.html');

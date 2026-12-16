@@ -6,6 +6,7 @@ import { speak, spokenWeekly, saveVoiceNote } from './_voice.js';
 import { buildBrief, sendBrief } from './_brief.js';
 import { draftReplies, inboxCounts } from './_social-inbox.js';
 import { runAutopilot } from './_autopilot.js';
+import { adsTick } from './_ads.js';
 import { todaysEvents } from './workspace-calendar.js';
 import { spotify, spotifyReady } from './_watch.js';
 import { crewContext, crewDigest, releaseMove, findAlerts, saveMessage, sendCrewEmail, markEmailed, crewEmailHtml, plainText, prefsOf, byOwner } from './_crew.js';
@@ -45,6 +46,7 @@ export default async function handler(req, res) {
   const started = Date.now(), day = todayNY(), weekly = isMondayNY() || (req.query && req.query.weekly === '1');
   const report = { checked: 0, release: 0, alerts: 0, weekly: 0, emailed: 0, skipped: 0, errors: 0 };
   try {
+    try { report.ads = await adsTick(); } catch (e) { console.error('ads tick', e && e.message); }   // launch paid ads, read results, refund unspent budget
     const threads = (await db('ss_inbox_threads?select=owner_id,email,reply_key,prefs,alert_state&limit=500')) || [];
     for (const t of threads) {
       if (Date.now() - started > 50000) { report.unfinished = true; break; }

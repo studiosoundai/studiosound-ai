@@ -1545,9 +1545,36 @@ function paintPosts(){
       const check=action('Check delivery',()=>changePost({action:'check',id:r.id}));check.disabled=postBusy;acts.append(check);
     }
     if(r.public_url){const a=tag('a','View published post');a.href=r.public_url;a.target='_blank';a.rel='noopener noreferrer';acts.append(a);}
-    item.append(acts);rows.append(item);
+    item.append(acts);
+    // Ads: boost a live Instagram post (budget + StudioSound fee, paid up front; unspent budget comes back)
+    for(const c of (adsInfo.campaigns||[]).filter(c=>c.post_id===r.id))item.append(adLine(c));
+    if(cloud&&adsInfo.ready&&r.status==='published'&&r.platform==='instagram'&&r.provider_id!==null)item.append(boostBox(r));
+    rows.append(item);
   }
 }
+let adsInfo={ready:false,feePct:20,campaigns:[]};
+const AD_STATUS={paid:'Paid, launching',needs_permission:'Waiting on your Instagram OK',active:'Running',completed:'Finished',rejected:'Rejected by Meta',refunded:'Refunded',canceled:'Canceled, refunded',failed:'Couldn’t run, refunded'};
+const usd=c=>'$'+(c/100).toFixed(c%100?2:0);
+function adLine(c){
+  const r=c.results||{},p=document.createElement('p');p.style.cssText='font-size:12px;margin:6px 0;padding:8px 10px;border-radius:10px;background:rgba(0,255,209,.07)';
+  p.textContent='Ad · '+(AD_STATUS[c.status]||c.status)+' · '+usd(c.daily_cents)+'/day × '+c.days+(r.impressions?' · '+r.reach.toLocaleString()+' reached, '+r.impressions.toLocaleString()+' views, '+(r.engagements||0).toLocaleString()+' engagements, '+usd(r.spend_cents||0)+' spent':'')+(c.refunded_cents?' · '+usd(c.refunded_cents)+' refunded':'')+(c.error&&c.status==='needs_permission'?' · '+c.error:'');
+  return p;
+}
+function boostBox(r){
+  const box=document.createElement('details');box.style.margin='6px 0';const sum=document.createElement('summary');sum.textContent='Boost with ads';sum.style.cursor='pointer';box.append(sum);
+  const day=document.createElement('select'),len=document.createElement('select'),total=document.createElement('p'),go=document.createElement('button'),msg=document.createElement('p');
+  for(const v of [5,10,20,50])day.append(new Option('$'+v+' a day',v));for(const v of [3,5,7,14])len.append(new Option(v+' days',v));len.value='5';
+  const paint=()=>{const b=day.value*len.value*100,f=Math.round(b*adsInfo.feePct/100);total.textContent='Ad budget '+usd(b)+' + StudioSound fee '+usd(f)+' = '+usd(b+f)+'. Any budget Meta doesn’t spend comes back to you.';};
+  day.onchange=len.onchange=paint;paint();total.style.fontSize='12px';msg.role='status';msg.style.fontSize='12px';
+  go.type='button';go.className='askLil';go.textContent='Pay & boost on Instagram';
+  go.onclick=async()=>{go.disabled=true;msg.textContent='Opening checkout…';
+    try{const d=await teamRuntime.ads({action:'checkout',post_id:r.id,daily:Number(day.value),days:Number(len.value)});window.open(d.url,'_top');}
+    catch(e){msg.textContent=e.message;go.disabled=false;}};
+  const row=document.createElement('div');row.className='crewLinks';row.append(day,len);
+  const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8';note.textContent='Runs as a partnership ad (“you with StudioSound”) to people in the US likely to engage. First time: approve StudioSound as a brand partner in Instagram when asked.';
+  box.append(row,total,go,note,msg);return box;
+}
+async function loadAds(){try{if(teamRuntime?.ads)adsInfo=await teamRuntime.ads({action:'list'});}catch{adsInfo={ready:false,feePct:20,campaigns:[]};}}
 async function reloadPosts(reconcile=false){
   const runtime=teamRuntime,scope=deskScope(),seq=++postRefresh,audience=$('postAudience').value,epoch=postGeneration;
   postChannels=[];postConfigured=false;paintPosts();
@@ -1555,6 +1582,7 @@ async function reloadPosts(reconcile=false){
   const [list,account]=await Promise.allSettled([runtime.posts({action:'list',release:scope}),runtime.posts({action:'channels',release:scope,destination:audience})]);
   if(seq!==postRefresh||scope!==deskScope()||epoch!==postGeneration||runtime!==teamRuntime)return;
   if(list.status==='fulfilled')postRecords=list.value.posts;
+  await loadAds();
   if(account.status==='fulfilled'){postChannels=account.value.channels;postConfigured=account.value.configured;igOnly=account.value.instagramOnly===true;}
   paintPosts();
   if(list.status==='rejected')$('postMessage').textContent='Could not refresh the posting queue.';

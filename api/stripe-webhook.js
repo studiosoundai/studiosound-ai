@@ -4,6 +4,7 @@
 // so forged requests are ignored (they won't exist at Stripe).
 
 import { stripe, db, planOfPrice, PACKS, syncLabel } from './_billing.js';
+import { markPaid } from './_ads.js';
 
 const patchProfile = (query, fields) => db(`profiles?${query}`, { method: 'PATCH', body: fields, prefer: 'return=minimal' });
 const LIVE = ['active', 'trialing', 'past_due'];
@@ -33,6 +34,11 @@ export default async function handler(req, res) {
       const kind = meta.kind || 'plan';
       if (!userId) return res.status(200).json({ received: true });
 
+      if (kind === 'ads') {   // ad budget + fee paid: launch the ad (api/_ads.js)
+        if (obj.payment_status === 'paid') await markPaid(meta.campaign_id, obj);
+        if (obj.customer) await patchProfile(`id=eq.${userId}&stripe_customer=is.null`, { stripe_customer: obj.customer });
+        return res.status(200).json({ received: true });
+      }
       if (kind === 'topup') {
         const pack = PACKS[meta.pack];
         if (pack && obj.payment_status === 'paid') {

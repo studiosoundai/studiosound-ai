@@ -1,0 +1,164 @@
+import { db } from './_watch.js';
+import { stripe } from './_billing.js';
+import { bs } from './_social.js';
+
+// Ads (Dev): the artist picks a published Instagram post, a daily budget ($5–$100) and how many days (1–30), and pays
+// the ad budget plus StudioSound's 20% fee up front. StudioSound launches it from its own Meta ad account as a
+// partnership ad on the artist's post (the artist approves StudioSound once as a brand partner in Instagram), the
+// morning run reports results, and whatever budget Meta didn't spend is refunded when it ends. If the ad can't run,
+// the budget is refunded in full (the fee too).
+// Env: META_ADS_TOKEN (system user token with ads_management), META_AD_ACCOUNT_ID (digits, without act_),
+//      META_PAGE_ID (StudioSound's Facebook Page), optional META_API_VERSION, ADS_FEE_PCT (default 20).
+
+const T = 'workspace_ad_campaigns';
+const enc = encodeURIComponent;
+const fail = (message, status = 400) => Object.assign(new Error(message), { httpStatus: status });
+export const FEE_PCT = () => Math.min(50, Math.max(0, Number(process.env.ADS_FEE_PCT || 20)));
+export const adsReady = () => !!(process.env.META_ADS_TOKEN && /^\d+$/.test(process.env.META_AD_ACCOUNT_ID || '') && /^\d+$/.test(process.env.META_PAGE_ID || ''));
+
+export function quote(daily, days) {
+  const d = Math.round(Number(daily) * 100), n = Math.round(Number(days));
+  if (!(d >= 500 && d <= 10000)) throw fail('Pick a daily budget between $5 and $100.');
+  if (!(n >= 1 && n <= 30)) throw fail('Run it for 1 to 30 days.');
+  const budget = d * n, fee = Math.round(budget * FEE_PCT() / 100);
+  return { daily_cents: d, days: n, budget_cents: budget, fee_cents: fee, total_cents: budget + fee };
+}
+
+// Meta Graph API (form-encoded writes, as the Marketing API docs use)
+const GRAPH = () => 'https://graph.facebook.com/' + (process.env.META_API_VERSION || 'v23.0') + '/';
+export async function graph(path, params = null, method = params ? 'POST' : 'GET') {
+  const url = new URL(GRAPH() + path);
+  let body;
+  if (method === 'GET') { for (const [k, v] of Object.entries(params || {})) url.searchParams.set(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); }
+  else { body = new URLSearchParams(); for (const [k, v] of Object.entries(params || {})) body.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); }
+  url.searchParams.set('access_token', process.env.META_ADS_TOKEN);
+  const r = await fetch(url, { method, body, redirect: 'error', signal: AbortSignal.timeout(25000) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.error) {
+    const e = d.error || {};
+    console.error('meta ads', method, path.split('?')[0], r.status, e.code, e.error_subcode, String(e.message || '').slice(0, 200));
+    throw Object.assign(fail(e.error_user_msg || e.message || 'Meta didn’t accept that.', 502), { meta: { code: e.code, sub: e.error_subcode, msg: e.message } });
+  }
+  return d;
+}
+// the creator hasn't allowed StudioSound to boost their posts yet (partnership ad permission)
+const PERMISSION = e => e && e.meta && (/partner|branded|permission|not authorized|ad.?account.*access|sponsor/i.test(String(e.meta.msg || '') + ' ' + e.message) || [10, 200, 294].includes(e.meta.code));
+
+export async function campaigns(owner) {
+  return (await db(T + '?owner_id=eq.' + enc(owner) + '&status=neq.pending_payment&order=created_at.desc&limit=30&select=id,post_id,platform,daily_cents,days,budget_cents,fee_cents,total_cents,status,starts_at,ends_at,results,refunded_cents,error,created_at')) || [];
+}
+
+// 1. checkout: a campaign row waiting for payment + a Stripe Checkout session for budget + fee
+export async function startCheckout({ owner, email, customer, post, daily, days, site }) {
+  if (!post || post.owner_id !== owner) throw fail('Pick one of your posts.', 404);
+  if (post.platform !== 'instagram') throw fail('Ads run on Instagram posts for now.');
+  if (post.status !== 'published' || !post.provider_id) throw fail('Boost a post after it’s live on Instagram.');
+  const q = quote(daily, days);
+  const [row] = (await db(T, { method: 'POST', headers: { Prefer: 'return=representation' }, body: { owner_id: owner, post_id: post.id, platform: 'instagram', ...q } })) || [];
+  if (!row) throw fail('Couldn’t start that ad. Try again.', 503);
+  const p = new URLSearchParams();
+  p.append('mode', 'payment');
+  if (customer) p.append('customer', customer); else { p.append('customer_email', email); p.append('customer_creation', 'always'); }
+  p.append('client_reference_id', owner);
+  p.append('line_items[0][price_data][currency]', 'usd');
+  p.append('line_items[0][price_data][unit_amount]', String(q.budget_cents));
+  p.append('line_items[0][price_data][product_data][name]', `Instagram ad budget: $${(q.daily_cents / 100).toFixed(2)}/day for ${q.days} day${q.days === 1 ? '' : 's'}`);
+  p.append('line_items[0][price_data][product_data][description]', 'Spent on Meta ads for your post. Any budget Meta doesn’t spend is refunded.');
+  p.append('line_items[0][quantity]', '1');
+  p.append('line_items[1][price_data][currency]', 'usd');
+  p.append('line_items[1][price_data][unit_amount]', String(q.fee_cents));
+  p.append('line_items[1][price_data][product_data][name]', `StudioSound ads fee (${FEE_PCT()}%)`);
+  p.append('line_items[1][quantity]', '1');
+  for (const [k, v] of Object.entries({ user_id: owner, kind: 'ads', campaign_id: row.id })) p.append('metadata[' + k + ']', v);
+  p.append('payment_intent_data[metadata][kind]', 'ads');
+  p.append('payment_intent_data[metadata][campaign_id]', row.id);
+  p.append('success_url', site + '/app.html?ads=1');
+  p.append('cancel_url', site + '/app.html');
+  const s = await stripe('checkout/sessions', { method: 'POST', form: p, idem: 'ads-' + row.id });
+  await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { checkout_id: s.id } });
+  return { url: s.url, quote: q };
+}
+
+// 2. Stripe says it's paid (webhook): record it and try to launch right away
+export async function markPaid(campaignId, session) {
+  if (!/^[0-9a-f-]{36}$/i.test(campaignId || '')) return null;
+  const rows = await db(T + '?id=eq.' + campaignId + '&status=eq.pending_payment', { method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: { status: 'paid', payment_intent: session.payment_intent || null, updated_at: new Date().toISOString() } });
+  const row = rows && rows[0];
+  if (row && adsReady()) { try { await launch(row); } catch (e) { console.error('ads launch', e.message); } }
+  return row || null;
+}
+
+async function igMediaId(postId) {
+  const [post] = (await db('workspace_social_posts?id=eq.' + enc(postId) + '&select=provider_id,platform')) || [];
+  if (!post || !post.provider_id) return null;
+  const p = await bs('post/' + post.provider_id);
+  const ext = p && p.externalData && p.externalData.INSTAGRAM;
+  return ext && /^\d+$/.test(String(ext.id || '')) ? String(ext.id) : null;
+}
+
+// 3. launch on Meta: campaign -> ad set (daily budget, start now, end after N days) -> partnership creative -> ad
+export async function launch(row) {
+  if (!adsReady() || !['paid', 'needs_permission'].includes(row.status)) return row.status;
+  const act = 'act_' + process.env.META_AD_ACCOUNT_ID, attempts = (row.attempts || 0) + 1;
+  const patch = body => db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { ...body, attempts, updated_at: new Date().toISOString() } });
+  try {
+    const media = await igMediaId(row.post_id);
+    if (!media) throw Object.assign(fail('Instagram hasn’t confirmed this post yet.'), { retry: true });
+    const start = new Date(Date.now() + 10 * 60000), end = new Date(start.getTime() + row.days * 864e5);
+    const name = 'StudioSound · ' + row.id.slice(0, 8);
+    const creative = await graph(act + '/adcreatives', { name, object_id: process.env.META_PAGE_ID, source_instagram_media_id: media });
+    const campaign = row.meta_campaign_id ? { id: row.meta_campaign_id } : await graph(act + '/campaigns', { name, objective: 'OUTCOME_ENGAGEMENT', status: 'ACTIVE', special_ad_categories: [], is_adset_budget_sharing_enabled: false });
+    const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: row.daily_cents, billing_event: 'IMPRESSIONS', optimization_goal: 'POST_ENGAGEMENT',
+      bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status: 'ACTIVE',
+      targeting: { geo_locations: { countries: ['US'] }, age_min: 18, publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story', 'explore'], targeting_automation: { advantage_audience: 1 } } });
+    const ad = await graph(act + '/ads', { name, adset_id: adset.id, creative: { creative_id: creative.id }, status: 'ACTIVE' });
+    await patch({ status: 'active', meta_campaign_id: campaign.id, meta_adset_id: adset.id, meta_ad_id: ad.id, starts_at: start.toISOString(), ends_at: end.toISOString(), error: null });
+    return 'active';
+  } catch (e) {
+    if (PERMISSION(e)) { await patch({ status: 'needs_permission', error: 'Allow StudioSound to boost your posts in Instagram: Settings → Business tools and controls → Branded content → Approve StudioSound as a partner.' }); }
+    else if (e.retry && attempts < 6) { await patch({ error: e.message }); }
+    else { await patch({ status: 'failed', error: String(e.message).slice(0, 300) }); await refund(row, row.total_cents, 'Meta couldn’t run this ad'); }
+    return 'error';
+  }
+}
+
+export async function refund(row, cents, reason) {
+  const amount = Math.max(0, Math.min(cents, row.total_cents - (row.refunded_cents || 0)));
+  if (!amount || !row.payment_intent) return 0;
+  const p = new URLSearchParams(); p.append('payment_intent', row.payment_intent); p.append('amount', String(amount)); p.append('metadata[campaign_id]', row.id); p.append('metadata[reason]', reason.slice(0, 200));
+  await stripe('refunds', { method: 'POST', form: p, idem: 'ads-refund-' + row.id + '-' + amount });
+  const full = amount + (row.refunded_cents || 0) >= row.total_cents;
+  await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { refunded_cents: (row.refunded_cents || 0) + amount, ...(full ? { status: 'refunded' } : {}), updated_at: new Date().toISOString() } });
+  return amount;
+}
+
+// 4. every morning: launch what's paid, read results, close out finished ads and refund unspent budget,
+//    refund ads still waiting on the partner permission after 3 days
+export async function adsTick() {
+  const report = { launched: 0, updated: 0, completed: 0, refunded: 0 };
+  if (!adsReady()) return report;
+  const rows = (await db(T + '?status=in.(paid,needs_permission,active)&limit=100&select=*')) || [];
+  for (const row of rows) {
+    try {
+      if (row.status !== 'active') {
+        if (row.status === 'needs_permission' && Date.now() - Date.parse(row.created_at) > 3 * 864e5) { await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { status: 'canceled' } }); await refund({ ...row, status: 'canceled' }, row.total_cents, 'Partner permission not given'); report.refunded++; continue; }
+        if ((await launch(row)) === 'active') report.launched++;
+        continue;
+      }
+      const ins = await graph(row.meta_ad_id + '/insights', { fields: 'impressions,reach,spend,clicks,actions', date_preset: 'maximum' }, 'GET');
+      const x = (ins.data && ins.data[0]) || {};
+      const act = k => Number(((x.actions || []).find(a => a.action_type === k) || {}).value || 0);
+      const results = { impressions: Number(x.impressions || 0), reach: Number(x.reach || 0), spend_cents: Math.round(Number(x.spend || 0) * 100), clicks: Number(x.clicks || 0), engagements: act('post_engagement'), likes: act('like') + act('post_reaction'), at: new Date().toISOString() };
+      await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { results, updated_at: new Date().toISOString() } });
+      report.updated++;
+      if (row.ends_at && Date.now() > Date.parse(row.ends_at) + 6 * 3600e3) {   // finished (plus a few hours for Meta's numbers to settle)
+        await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { status: 'completed' } });
+        const unspent = row.budget_cents - results.spend_cents;
+        if (unspent >= 100) { await refund({ ...row, status: 'completed' }, unspent, 'Unspent ad budget'); report.refunded++; }
+        report.completed++;
+      }
+    } catch (e) { console.error('ads tick', row.id, e.message); }
+  }
+  return report;
+}
