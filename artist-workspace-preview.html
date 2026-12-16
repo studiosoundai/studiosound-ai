@@ -414,6 +414,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
   </div><div class="crewLinks"><button id="deskRun" class="primary" type="submit"></button><a id="deskNative" target="_blank" rel="noopener noreferrer"></a></div></form>
   <p id="deskState" role="status"></p><div id="deskResult"></div>
   <button type="button" id="retryArchive" hidden>Retry saving result</button>
+  <section class="deskExtra" id="lilAuto" hidden><h3>Ready for your OK</h3><p class="help" id="lilAutoNote">Things the crew set up on its own. Nothing goes out until you approve it.</p><div id="lilAutoRows"></div></section>
   <section class="deskExtra" id="foxReleaseRun" hidden><h3>Prepare the release</h3>
     <p id="runDescription"></p>
     <button type="button" id="prepareRelease">Generate plan, cover and post draft</button><p id="prepareStatus" role="status"></p>
@@ -965,6 +966,35 @@ async function crewRun(id,note,platform='meta'){
     return result;
   }catch(err){if(valid()){deskJobs.set(id,{status:err.message||'Try again.'});if(deskId===id)drawDesk();}throw err;}
 }
+// What the crew's autopilot proposed: Stop One page links, the release-day fan email
+async function loadLilAuto(){
+  const rows=$('lilAutoRows');if(!teamRuntime?.posts){$('lilAuto').hidden=true;return;}
+  let d;try{d=await teamRuntime.posts({action:'autopilot',release:deskScope()});}catch{rows.replaceChildren();return;}
+  const list=d.proposals||[];$('lilAuto').hidden=deskId!=='lil'||!list.length;
+  const close=(p,status)=>teamRuntime.posts({action:'autopilot_close',release:deskScope(),kind:p.kind,ref:p.ref,status}).catch(()=>{});
+  rows.replaceChildren(...list.map(p=>{
+    const box=document.createElement('div');box.style.cssText='margin:10px 0;padding:12px 14px;border:1px solid #00ffd1;border-radius:12px;background:rgba(0,255,209,.06)';
+    const title=document.createElement('b');title.textContent=p.summary||'';box.append(title);
+    const msg=document.createElement('p');msg.role='status';msg.style.fontSize='12px';
+    const btns=document.createElement('div');btns.className='crewLinks';
+    const no=document.createElement('button');no.type='button';no.textContent='Not now';no.onclick=async()=>{await close(p,'dismissed');box.remove();};
+    if(p.kind==='stopone_fill'){
+      const ul=document.createElement('ul');ul.style.cssText='margin:6px 0;padding-left:18px;font-size:12px';
+      for(const [k,v] of Object.entries(p.fields||{})){const li=document.createElement('li');li.textContent=k.replace(/_link$/,'').replace(/_/g,' ')+': '+v;ul.append(li);}
+      const ok=document.createElement('button');ok.type='button';ok.className='askLil';ok.textContent='Approve: update my Stop One page';
+      ok.onclick=async()=>{ok.disabled=no.disabled=true;msg.textContent='Sending to Stop One…';
+        try{const r=await teamRuntime.posts({action:'page_apply',release:deskScope(),page:{artistId:p.artistId,artistName:p.artistName,fields:p.fields}});await close(p,'done');msg.textContent=r.reply||'Done.';ok.remove();no.remove();}
+        catch(e){msg.textContent=e.message;ok.disabled=no.disabled=false;}};
+      btns.append(ok,no);box.append(ul,btns,msg);
+    }else if(p.kind==='fan_email'){
+      const sub=document.createElement('p');sub.style.cssText='margin:6px 0 2px;font-size:13px';sub.textContent='Subject: '+(p.subject||'');
+      const body=document.createElement('p');body.style.cssText='margin:0 0 6px;font-size:13px;white-space:pre-wrap;opacity:.9';body.textContent=p.message||'';
+      const go=document.createElement('a');go.className='askLil';go.href=p.open;go.target='_blank';go.rel='noopener';go.textContent='Open in Stop One to send';go.style.cssText='display:inline-block;text-decoration:none';
+      go.onclick=()=>{void close(p,'done');msg.textContent='It’s filled in on the Stop One Fans screen. Add your mailing address there and send.';};
+      btns.append(go,no);box.append(sub,body,btns,msg);
+    }
+    return box;}));
+}
 // Comments & DMs on Dev's desk
 (()=>{
   const box=$('devInbox');if(!box)return;
@@ -1350,7 +1380,7 @@ function showDeskExtras(id){
   if(id==='social')void loadStreamStats();
   if(id==='lil')void loadStreamStats();
   $('ytWork').hidden=id!=='social';$('ytFinance').hidden=id!=='finance';if(id==='social'||id==='finance'||id==='lil')void youtubeDesk.refresh();
-  $('foxOps').hidden=id!=='fox';$('lilOps').hidden=id!=='lil';
+  $('foxOps').hidden=id!=='fox';$('lilOps').hidden=id!=='lil';$('lilAuto').hidden=id!=='lil';if(id==='lil')void loadLilAuto();
   orderDesk?.();deskDialog.scrollTop=0;
   $('kaiMerch').hidden=id!=='design';$('devQueue').hidden=id!=='social';
   $('foxReleaseRun').hidden=id!=='fox'||!!teamRuntime&&!teamRuntime.archive?.claim;
@@ -1626,8 +1656,9 @@ $('useKaiArt').onclick=async()=>{
   }catch(e){if(current())$('postMessage').textContent=e.message;}
 };
 
-const cloudRoomFields='song date direction agent engineer metTeam ran releaseConfirmed lyrics merchDetails caption captionApproved socialDestination pageCaptions money paceDismissed inboxTask inboxDone reminders history studioBoards'.split(' ');
+const cloudRoomFields='song date direction agent engineer metTeam ran releaseConfirmed lyrics merchDetails caption captionApproved socialDestination pageCaptions money paceDismissed inboxTask inboxDone reminders history studioBoards releaseScope'.split(' ');
 function roomSnapshot(){
+  if(s.song)s.releaseScope=deskScope();   // lets the morning run put release-week drafts in this release's queue
   return JSON.parse(JSON.stringify({...Object.fromEntries(cloudRoomFields.filter(k=>s[k]!==undefined).map(k=>[k,s[k]])),studioBoards:s.studioBoards||[]}));
 }
 function sameRoomValue(a,b){

@@ -3,6 +3,7 @@ import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
 import { crewContext, contextText } from './_crew.js';
+import { pendingProposals, closeProposal } from './_autopilot.js';
 import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel } from './_social-inbox.js';
 import { portalReady, portalPages, pickPage, pageText, portalUpdate, portalAddShow } from './_stopone.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
@@ -196,6 +197,9 @@ export default async function handler(req, res) {
       const [items, counts, fun] = await Promise.all([listInbox(owner), inboxCounts(owner), funnels(owner)]);
       return res.json({ items: items || [], counts, funnels: fun.map(f => ({ platform: f.platform, keyword: f.keyword, message: f.message, status: f.status })) });
     }
+    // what the crew's autopilot proposed (Stop One page links, the release-day fan email), waiting on Lil's desk
+    if (b.action === 'autopilot') return res.json({ proposals: (await pendingProposals(owner)).map(r => ({ kind: r.kind, ref: r.ref, ...r.detail.proposal })) });
+    if (b.action === 'autopilot_close') { await closeProposal(owner, b.kind, b.ref, b.status); return res.json({ ok: true }); }
     if (b.action === 'inbox_send') { if (!uuid.test(b.id || '')) throw bad('Pick a message.'); return res.json(await sendReply(owner, b.id, b.text)); }
     if (b.action === 'inbox_skip') { if (!uuid.test(b.id || '')) throw bad('Pick a message.'); await skipItem(owner, b.id); return res.json({ ok: true }); }
     if (b.action === 'funnel') return res.json({ results: await setFunnel(owner, { keyword: b.keyword, message: b.message, on: b.on !== false }) });

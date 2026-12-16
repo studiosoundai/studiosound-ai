@@ -35,6 +35,7 @@ export async function buildBrief(owner, ctx, names, alerts = [], fans = {}) {
   if (posts.today) dev.unshift(plural(posts.today, 'post') + ' going out today on ' + posts.platforms.join(', ') + '.');
   if (fans.line) dev.push(fans.line);
   if (fans.need) needs.unshift(fans.need);
+  if (Array.isArray(fans.needs)) needs.unshift(...fans.needs);
   if (posts.waiting) needs.unshift('Approve ' + plural(posts.waiting, 'post draft') + ' on ' + names.social + '’s desk.');
   for (const s of d.sections) sections.push(s.who === names.social ? { who: s.who, lines: dev } : s);
   if (dev.length && !d.sections.some(s => s.who === names.social)) sections.push({ who: names.social, lines: dev });

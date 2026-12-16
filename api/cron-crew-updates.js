@@ -5,6 +5,9 @@ import { workspaceEligible } from './workspace.js';
 import { speak, spokenWeekly, saveVoiceNote } from './_voice.js';
 import { buildBrief, sendBrief } from './_brief.js';
 import { draftReplies, inboxCounts } from './_social-inbox.js';
+import { runAutopilot } from './_autopilot.js';
+import { todaysEvents } from './workspace-calendar.js';
+import { spotify, spotifyReady } from './_watch.js';
 import { crewContext, crewDigest, releaseMove, findAlerts, saveMessage, sendCrewEmail, markEmailed, crewEmailHtml, plainText, prefsOf, byOwner } from './_crew.js';
 
 // Daily crew run (Vercel cron, 9am New York). For every Artist Workspace account that has opened its inbox:
@@ -57,13 +60,23 @@ export default async function handler(req, res) {
         try { await draftReplies(t.owner_id, { artist: st.artist, song: st.song }); fans = await inboxCounts(t.owner_id, new Date(Date.now() - (weekly ? 7 : 1) * 864e5).toISOString()); } catch (e) { console.error('fan replies', e && e.message); }
         const fanLine = fans && (fans.comments || fans.dms) ? `${fans.comments} new comment${fans.comments === 1 ? '' : 's'} and ${fans.dms} DM${fans.dms === 1 ? '' : 's'}${weekly ? ' this week' : ''}. ${fans.drafted ? `I drafted replies to ${fans.drafted}.` : ''}`.trim() : '';
         const fanNeed = fans && fans.drafted ? `Send or skip ${fans.drafted} repl${fans.drafted === 1 ? 'y' : 'ies'} Lil wrote, on ${names.social}’s desk (Comments & DMs).` : '';
+        // the crew's autopilot: release-week posts, Stop One links, release-day fan email, doubling down, studio sessions
+        let artist = '';
+        try { const scope = JSON.parse(st.releaseScope || '[]'); if (typeof scope[0] === 'string' && !/^[0-9a-f-]{36}$/i.test(scope[0])) artist = scope[0]; } catch (e) {}
+        const auto = await runAutopilot(t.owner_id, st, email, artist, ctx, { spotify, spotifyReady, todaysEvents }).catch(e => { console.error('autopilot', e && e.message); return { lines: [], needs: [] }; });
+        report.autopilot = (report.autopilot || 0) + auto.lines.length;
         const found = findAlerts(ctx, t.alert_state || {});
         const alertLines = t.alert_state && prefs.alerts ? found.alerts : [];
         // the daily brief carries the release move and the alerts; Mondays get the weekly crew update instead
         const daily = prefs.daily && !weekly;
         if (daily) {
-          const r = await sendBrief(t, await buildBrief(t.owner_id, ctx, names, alertLines, { line: fanLine, need: fanNeed }), 'daily-' + day);
+          const r = await sendBrief(t, await buildBrief(t.owner_id, ctx, names, [...auto.lines, ...alertLines], { line: fanLine, need: fanNeed, needs: auto.needs }), 'daily-' + day);
           if (r.saved) report.daily = (report.daily || 0) + 1; if (r.emailed) report.emailed++;
+        }
+        // no daily brief: what the crew did on its own still gets one message (Mondays it rides in the weekly update)
+        if (!daily && !weekly && (auto.lines.length || auto.needs.length)) {
+          const r = await post(t, 'autopilot-' + day, 'alert', { title: 'Your crew handled a few things', sections: [{ who: names.lil, lines: auto.lines }], needs: auto.needs }, `${names.lil}: ${(auto.lines[0] || auto.needs[0]).slice(0, 70)}`);
+          if (r.saved) report.alerts++; if (r.emailed) report.emailed++;
         }
         // release week
         const move = releaseMove(st);
@@ -83,6 +96,8 @@ export default async function handler(req, res) {
           const d = crewDigest(ctx, names);
           if (fanLine) { const dev = d.sections.find(x => x.who === names.social); if (dev) dev.lines.push(fanLine); else d.sections.push({ who: names.social, lines: [fanLine] }); }
           if (fanNeed) d.needs.unshift(fanNeed);
+          if (auto.lines.length) { const lil = d.sections.find(x => x.who === names.lil); if (lil) lil.lines.unshift(...auto.lines); else d.sections.unshift({ who: names.lil, lines: auto.lines }); }
+          d.needs.unshift(...auto.needs);
           if (d.sections.some(s => s.lines.length) || d.needs.length) {
             let voiceUrl = null;
             if (prefs.voice && t.email) {   // a one-minute voice note from Lil, linked in the email
