@@ -70,6 +70,12 @@ nav{display:flex;flex-wrap:wrap;gap:4px;margin:18px 0;border-bottom:1px solid va
 .wideExpanded #wideTools{max-height:34vh;overflow:auto}
 body.wideNoScroll{overflow:hidden}
 .immOnly{display:none}
+.ytSwitch{display:grid!important;grid-template-columns:repeat(3,1fr)!important}
+.socialRows{display:grid;gap:6px;margin-top:8px}
+.socialRow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.socialRow span{font-size:13px;opacity:.85}.socialRow b{font-size:18px}
+.socialRow em{grid-column:1/-1;font-style:normal;font-size:11.5px;opacity:.75}.socialRow em.up{color:#5ff0c0;opacity:1}.socialRow em.down{color:#ff9a9a;opacity:1}
+.socialBest p,.socialEmpty{font-size:12.5px;line-height:1.5;opacity:.85;margin-top:8px}.socialWeak{color:#ffc87a}
 body.ssImmersive{overflow:hidden}
 body.ssImmersive #wideStudio{position:fixed;inset:0;z-index:60;margin:0;border:0;border-radius:0;display:flex;flex-direction:column;height:100vh;height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
 body.ssImmersive .wideBar{padding-top:max(10px,env(safe-area-inset-top))}
@@ -254,7 +260,8 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
   <div class="aTitle"><h2>The crew</h2><small>07 ON THE FLOOR</small></div>
   <div id="aRoster"></div>
   <div class="aMetric"><small>YEARLY EARNINGS GOAL</small><div><b id="aEarn"></b> <span id="aGoal"></span><em id="aPercent"></em></div><progress id="aProgress" value="0" max="1"></progress></div>
-  <div class="ytSwitch"><button id="stopTab" type="button" aria-pressed="true">Stop One</button><button id="ytTab" type="button" aria-pressed="false">YouTube</button></div>
+  <div class="ytSwitch"><button id="stopTab" type="button" aria-pressed="true">Stop One</button><button id="ytTab" type="button" aria-pressed="false">YouTube</button><button id="socialTab" type="button" aria-pressed="false">Socials</button></div>
+  <div id="socialSummary" class="aStats" hidden><div class="aTitle"><h3>Your socials</h3><small id="socialWhen"></small></div><div id="socialRows" class="socialRows"></div><div id="socialBest" class="socialBest"></div><button id="socialOpen" type="button">Open Dev’s desk</button></div>
   <div id="ytSummary" class="aStats" hidden><div class="aTitle"><h3>YouTube channel</h3></div><small id="ytPeriod"></small><div class="aTriplet"><span><b id="ytViews">—</b>Views</span><span><b id="ytSubs">—</b>Subs gained</span><span><b id="ytHours">—</b>Watch hours</span></div><button id="ytSample" type="button" hidden>Preview sample report</button><button id="ytOpen" type="button">Open Dev’s YouTube report ↗</button></div>
   <div class="aStats" id="stopAnalytics"><div class="aTitle"><h3>Stop One artist page</h3><small id="aWindow"></small></div><div class="aTriplet"><span><b id="aViews"></b>Page views</span><span><b id="aClicks"></b>Stream clicks</span><span><b id="aVips"></b>Fan captures</span></div><div id="pilotPageLinks" hidden><div class="pilotIdentity"><img id="pilotCover" src="data:image/webp;base64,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" alt="" referrerpolicy="no-referrer"><div><b id="pilotArtist"></b><span id="pilotTitle"></span><small id="pilotPublicState"></small></div></div><div class="pilotActions"><a id="pilotPublic" target="_blank" rel="noopener noreferrer">Open artist page</a><a id="pilotPortal" target="_blank" rel="noopener noreferrer">Artist Portal</a><button id="pilotRefresh" type="button" hidden>Refresh</button></div><small id="pilotNote" role="status"></small></div></div>
   <a id="stopOneWorldLink" hidden target="_blank" rel="noopener noreferrer">Open Stop One World</a>
@@ -1557,7 +1564,7 @@ document.addEventListener('click',e=>{
 function createYouTubeDesk() {
   const el=id=>document.getElementById(id);
   let revenueResult='',sample=false;
-  let currentTab=false, generation=0, busy=false, loading=false, active=null, report=null, publishing=null, error='';
+  let currentTab=false, socialOn=false, generation=0, busy=false, loading=false, active=null, report=null, publishing=null, error='';
   let picked=null, pickGen=0;
   // YouTube treats vertical or square videos up to 3 minutes as Shorts, and blocks a Short over 1 minute
   // if it gets a Content ID match (most distributed songs are on Content ID).
@@ -1611,10 +1618,12 @@ function createYouTubeDesk() {
   const number=v=>Number.isFinite(v)?v.toLocaleString():'—';
   function paint() {
     const snap=report?.latest, data=snap?.data||{}, week=data.week||{};
-    el('ytSummary').hidden=!currentTab;
-    el('stopAnalytics').hidden=currentTab;
-    el('ytTab').setAttribute('aria-pressed',String(currentTab));
-    el('stopTab').setAttribute('aria-pressed',String(!currentTab));
+    el('ytSummary').hidden=!currentTab||socialOn;
+    el('stopAnalytics').hidden=currentTab||socialOn;
+    el('socialSummary').hidden=!socialOn;
+    el('ytTab').setAttribute('aria-pressed',String(currentTab&&!socialOn));
+    el('stopTab').setAttribute('aria-pressed',String(!currentTab&&!socialOn));
+    el('socialTab').setAttribute('aria-pressed',String(socialOn));
     el('ytViews').textContent=number(week.views);
     el('ytSubs').textContent=number(week.subscribers_gained);
     el('ytHours').textContent=number(week.watch_hours);
@@ -1669,7 +1678,33 @@ function createYouTubeDesk() {
     if(permissions.status==='fulfilled')publishing=permissions.value;else {publishing=null;error=permissions.reason?.message||'Publishing setup pending.';}
     loading=false;paint();
   }
-  function switchTab(on) {currentTab=on;paint();if(on)void refresh();}
+  function switchTab(on) {currentTab=on;socialOn=false;paint();if(on)void refresh();}
+  // Socials tab: followers on each connected account (this week's change) and the best post lately, from Dev's daily numbers
+  const fmt=n=>n==null?'—':n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e4?(n/1e3).toFixed(n>=1e5?0:1).replace(/\.0$/,'')+'K':Number(n).toLocaleString();
+  function paintSocial(d){
+    const rows=el('socialRows'),best=el('socialBest');rows.replaceChildren();best.replaceChildren();
+    const sum=d?.summary,acc=(sum?.accounts||[]).filter(a=>a.followers!=null);
+    el('socialWhen').textContent=!teamRuntime?'Sign in to Studio Sound':sum?.updated?'Updated '+sum.updated:'';
+    if(!acc.length){const p=document.createElement('p');p.className='socialEmpty';p.textContent=!teamRuntime?'Your follower numbers show here once you’re signed in.':d?.available===false?'Social numbers aren’t available yet.':'Connect your accounts at Dev’s desk. Numbers show up within a day of connecting.';rows.append(p);return;}
+    for(const a of acc){const r=document.createElement('div');r.className='socialRow';
+      const n=document.createElement('span');n.textContent=a.name+(a.destination==='artist_own_page'?' · artist':'');
+      const f=document.createElement('b');f.textContent=fmt(a.followers);
+      const c=document.createElement('em');if(a.followers_change){c.textContent=(a.followers_change>0?'+':'−')+fmt(Math.abs(a.followers_change))+' this week';c.className=a.followers_change>0?'up':'down';}
+      r.append(n,f,c);rows.append(r);}
+    const t=(sum.top||[])[0];
+    if(t){const p=document.createElement('p');p.textContent='Best lately · '+t.name+(t.clip?' clip '+t.clip:'')+' · '+fmt(t.views)+' views'+(t.likes!=null?' · '+fmt(t.likes)+' likes':'');best.append(p);}
+    if(sum.weak){const p=document.createElement('p');p.className='socialWeak';p.textContent=sum.weak.name+' is getting the fewest views per post.';best.append(p);}
+  }
+  let socialData=null,socialBusy=false;
+  async function loadSocial(){
+    paintSocial(socialData);
+    if(!teamRuntime?.posts||socialBusy)return;socialBusy=true;
+    try{socialData=await teamRuntime.posts({action:'stats',release:deskScope(),refresh:false});window.__ssSocial=socialData?.summary||null;paintSocial(socialData);if(typeof window.__ssRefreshRail==='function')window.__ssRefreshRail();}catch{}
+    finally{socialBusy=false;}
+  }
+  el('socialTab').onclick=()=>{socialOn=true;paint();loadSocial();};
+  el('socialOpen').onclick=()=>{openCrewTool('social');const d=el('devSocial');if(d&&!d.hidden)d.scrollIntoView({block:'start'});};
+  setTimeout(()=>{if(teamRuntime)loadSocial();},4000);   // fill Dev's crew-rail number too
   el('ytSample').onclick=()=>{
     if(teamRuntime)return;
     sample=true;report={connected:true,link:{channel_title:'Black Flag · Sample'},latest:{taken_on:'2026-12-11',data:{
@@ -2196,7 +2231,7 @@ function makeActivityBoard(onUpdate){
     {who:'Dev',text:s.captionApproved?'Fan-page copy approved.':'Teaser draft at the social desk.',sample:!s.ran}
   ];}
   function entries(v){
-    const list=[...v.b.events,...samples(v)].filter(e=>s.artist==='Demo artist'||!e.sample||e.who==='Blixy'&&e.at),seen=new Set();
+    const list=[...v.b.events.map(e=>e.who==='Blue Fox'?{...e,who:'Blixy'}:e),...samples(v)].filter(e=>s.artist==='Demo artist'||!e.sample||e.who==='Blixy'&&e.at),seen=new Set();
     return list.filter(e=>{const id=e.who+'|'+e.text;if(seen.has(id))return false;seen.add(id);return true;}).slice(0,16);
   }
   function sync(){
@@ -2558,6 +2593,7 @@ function setupArtistDashboard({cast,faces,board,placements,focus}){
     button.onclick=()=>{selected=id;focus(id);cache='';update(lastRoutes);tourIndex=introOrder.indexOf(id);renderCrew();openCrewTool(id);};
   }
   let lastRoutes={};
+  window.__ssRefreshRail=()=>{try{update(lastRoutes);}catch(e){}};   // Socials tab loaded: Dev's rail shows followers
   const assign=(id,val)=>{const node=el(id);if(node.textContent!==val)node.textContent=val;};
   function model(routes){
     const v=board.state(),d=board.calendar.data(),ins=d.insights,next=d.next;
@@ -2570,7 +2606,9 @@ function setupArtistDashboard({cast,faces,board,placements,focus}){
       engineer:[v.mix==='Approved'?0:1,v.mix==='Approved'?'mixes pending':'current mix',v.mix+' · '+v.song],
       design:[s.ran||sample?4:0,'creative briefs',s.ran?'Release briefs ready':sample?'Cover art and merch concepts':'Waiting for a release brief'],
       release:[Math.max(0,days),days<0?'days remaining':'days to release',v.song+' · '+v.date],
-      social:[pageNumber(ins.clicks),'stream clicks',s.captionApproved?'Social copy approved':'Preparing '+(s.socialDestination==='artist_own_page'?'artist-page':'fan-page')+' copy'],
+      social:(()=>{const acc=(window.__ssSocial?.accounts||[]).filter(a=>a.followers!=null);if(!acc.length)return null;
+        const tot=acc.reduce((n,a)=>n+a.followers,0),ch=acc.reduce((n,a)=>n+(a.followers_change||0),0);
+        return [tot>=1e4?(tot/1e3).toFixed(tot>=1e5?0:1).replace(/\.0$/,'')+'K':tot.toLocaleString(),ch?'followers ('+(ch>0?'+':'−')+Math.abs(ch).toLocaleString()+' this week)':'followers',s.captionApproved?'Social copy approved':'Posting for '+(s.socialDestination==='artist_own_page'?'the artist page':'the fan page')];})()||[pageNumber(ins.clicks),'stream clicks',s.captionApproved?'Social copy approved':'Preparing '+(s.socialDestination==='artist_own_page'?'artist-page':'fan-page')+' copy'],
       finance:[v.annual.sample&&s.artist!=='Demo artist'?'—':dollars(v.annual.actual),'earned this year','Tracking the yearly goal']
     };
     return {v,d,ins,next,p,active:active.length,values};
