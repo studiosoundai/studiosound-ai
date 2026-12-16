@@ -86,7 +86,11 @@ const OAUTH_HOSTS = ['instagram.com', 'facebook.com', 'tiktok.com', 'accounts.go
 export const oauthHostOk = h => OAUTH_HOSTS.some(d => h === d || h.endsWith('.' + d));
 export async function connectDirect(teamId, platform, redirect) {
   if (!PLATFORMS.includes(platform)) throw fail('Choose Instagram, Facebook, Threads, YouTube or TikTok.', 400);
-  const body = { type: TYPE[platform], teamId, redirectUrl: redirect, ...(platform === 'instagram' ? { instagramConnectionMethod: 'INSTAGRAM' } : {}) };
+  const body = { type: TYPE[platform], teamId, redirectUrl: redirect,
+    ...(platform === 'instagram' ? { instagramConnectionMethod: 'INSTAGRAM' } : {}),
+    // Facebook: ask for Meta's business scopes too, so Pages owned through a business portfolio show up,
+    // and don't silently reuse whichever Facebook account is already logged in on the phone
+    ...(platform === 'facebook' ? { withBusinessScope: true, disableAutoLogin: true } : {}) };
   const d = await bs('social-account/connect', { method: 'POST', body });
   let u; try { u = new URL(d.url); } catch (e) { throw fail('Couldn’t open the sign-in page.'); }
   if (u.protocol !== 'https:' || u.username || u.password || !oauthHostOk(u.hostname)) throw fail('Couldn’t open the sign-in page.');
