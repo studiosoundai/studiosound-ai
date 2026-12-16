@@ -70,6 +70,8 @@ nav{display:flex;flex-wrap:wrap;gap:4px;margin:18px 0;border-bottom:1px solid va
 .wideExpanded #wideTools{max-height:34vh;overflow:auto}
 body.wideNoScroll{overflow:hidden}
 .immOnly{display:none}
+html.dlgOpen,html.dlgOpen body{overflow:hidden!important;overscroll-behavior:none}
+dialog{overscroll-behavior:contain}
 .ytSwitch{display:grid!important;grid-template-columns:repeat(3,1fr)!important}
 .socialRows{display:grid;gap:6px;margin-top:8px}
 .socialRow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.08)}
@@ -485,6 +487,13 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
 <div class="card"><h2>Release forecast</h2><div id="forecast" aria-live="polite"></div></div></div></section>
 <footer>Preview runs in this browser. StudioSound renders, Zliing listings, social publishing and mailbox sync require connected services. Your mix stays on this device.</footer>
 </main><script>
+(function(){
+  const sync=()=>{const on=!!document.querySelector('dialog[open]');document.documentElement.classList.toggle('dlgOpen',on);
+    try{if(window.parent!==window)window.parent.document.documentElement.classList.toggle('ws-modal',on);}catch(e){}};
+  new MutationObserver(sync).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['open']});
+  addEventListener('pagehide',()=>{try{window.parent.document.documentElement.classList.remove('ws-modal');}catch(e){}});
+})();
+
 'use strict';
 const $ = id => document.getElementById(id);
 const blackFlagPilot=!new URLSearchParams(location.search).has('demo');
@@ -3092,7 +3101,7 @@ let renderStudioShort=null, renderStudioFrame=null;
     observer.observe(canvas);observer.observe(byId('crewCamera'));
   } else {crewInView=true;}
   function loop(ms){
-    const active=(inView||crewInView)&&!document.hidden&&!paused&&!placing;
+    const active=(inView||crewInView)&&!document.hidden&&!paused&&!placing&&!document.documentElement.classList.contains('dlgOpen');   // hold still while a desk is open
     if(active){if(last)time+=Math.min(.1,(ms-last)/1000);if(ms-drawn>=1000/24){refresh(false);drawn=ms;}}
     last=ms;requestAnimationFrame(loop);
   }

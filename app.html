@@ -121,6 +121,10 @@ body.wsi-on #sa-btn,body.wsi-on .sa-fab{display:none!important;}
 body.ws-immersive{overflow:hidden;}
 body.ws-immersive #sa-btn{display:none!important;}
 .ws-feature-badge{background:#00FFD11a!important;color:var(--L-ink,var(--neon))!important;}
+
+html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:none;}
+@media(max-width:768px){#tool-workspace{padding-bottom:96px;} body:has(#tool-workspace:not([style*="display: none"])) #sa-btn{display:none!important;}}
+.ws-enter[disabled]{opacity:.7;cursor:progress;}
 .ws-day{flex-shrink:0;width:58px;border-radius:12px;overflow:hidden;border:0.5px solid #00FFD155;background:var(--L-raise,#0a0a12);text-align:center;line-height:1;}
 .ws-day em{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:0.08em;padding:5px 0 4px;color:#05050a;background:var(--neon);}
 .ws-day strong{display:block;font-size:22px;font-weight:800;padding:6px 0 2px;color:var(--L-text,#fff);}
@@ -2665,7 +2669,11 @@ function wsClose() {
   if (wsFrame) { wsFrame.remove(); wsFrame = null; }
 }
 async function wsEnterStudio() {
-  const a = await wsCheck();
+  const btn = document.querySelector('.ws-enter'), label = btn && btn.innerHTML;
+  if (btn) { btn.disabled = true; btn.textContent = 'Opening your studio\u2026'; }
+  let a = await wsCheck();
+  if (!a.enabled && a.reason === 'unavailable') { await new Promise(r => setTimeout(r, 800)); a = await wsCheck(); }   // phone network blip: try once more
+  if (btn) { btn.disabled = false; btn.innerHTML = label; }
   if (!a.enabled) { wsOpen(); return; }
   wsClose();
   wsPanels('ws-studio');
