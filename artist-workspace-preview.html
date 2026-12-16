@@ -954,6 +954,15 @@ async function crewRun(id,note,platform='meta'){
     return result;
   }catch(err){if(valid()){deskJobs.set(id,{status:err.message||'Try again.'});if(deskId===id)drawDesk();}throw err;}
 }
+// Spoken or typed commands from Lil's inbox run on his desk, the same as typing them there
+window.lilLooksLikeCommand=t=>!/^\s*(how|what|why|when|where|who|which|is|are|do|does|did|should|could)\b/i.test(t)&&/\b(post|share|announce|make|create|design|draw|build|master|add|put|update|change|swap|plan|schedule|clip|cut|upload|send|draft|run|handle|promote|book|list)\b/i.test(t);
+window.lilCommand=async text=>{
+  if(!teamRuntime?.posts)throw Error('Sign in to Studio Sound first.');
+  if(deskJobs.get('lil')?.busy)throw Error(crewName('lil')+' is still on the last thing.');
+  openCrewTool('lil');$('deskNote').value=text;$('deskForm').requestSubmit();
+  for(let i=0;i<240;i++){await new Promise(r=>setTimeout(r,250));const j=deskJobs.get('lil');if(j&&!j.busy)return j.result?.text||j.status||'';}
+  return '';
+};
 // Kai's artwork → Dev drafts the post Lil wrote (one per connected account, artist approves each)
 async function lilPostArtwork(image,post){
   if(!image)return;
@@ -3278,7 +3287,14 @@ draw();
   try{const data=await teamRuntime.inbox();if(seq!==loadSeq)return;info=data;paint(info.messages)}catch{if(seq===loadSeq)status.textContent='Inbox unavailable. Reopen My Studio to reconnect.'}
  }
  prefs.onclick=async()=>{prefs.disabled=true;try{await teamRuntime.inbox({action:'preferences',enabled:!info.emailEnabled});await refresh();status.textContent=info.emailEnabled?'Crew updates will go to '+info.email+'.':'Crew emails turned off. Updates still show here.'}catch(e){status.textContent=e.message||'Could not change your email preference.';await refresh()}};
- form.onsubmit=async e=>{e.preventDefault();const body=input.value.trim();if(!body||sending)return;sending=true;send.disabled=true;
+ form.onsubmit=async e=>{e.preventDefault();const body=input.value.trim();if(!body||sending)return;
+  // a command ("post this", "make a flyer", "add my show") goes to Lil's desk and gets done; questions stay a conversation here
+  if(!sample&&teamRuntime?.posts&&!window.isReleaseCommand?.(body)&&window.lilLooksLikeCommand?.(body)){
+   const talking=speakNext;speakNext=false;input.value='';status.textContent=crewName('lil')+' is on it. His desk is open.';
+   try{const said=await window.lilCommand(body);if(talking&&said)lilSpeak(said);}catch(err){status.textContent=err.message;input.value=body;}
+   return;
+  }
+  sending=true;send.disabled=true;
   try{let warning='';if(sample){const messages=saved(),created_at=new Date().toISOString();messages.push({body,role:'artist',channel:'app',created_at},{body:answer(body,s),role:'assistant',channel:'app',created_at});localStorage.setItem(previewKey(),JSON.stringify(messages.slice(-100)))}
    else{if(!teamRuntime?.inbox)throw Error('Sign in to Studio Sound to send a message.');
     if(lastAttempt?.body!==body)lastAttempt={body,key:crypto.randomUUID()};
