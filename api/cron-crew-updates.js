@@ -7,7 +7,7 @@ import { buildBrief, sendBrief } from './_brief.js';
 import { crewContext, crewDigest, releaseMove, findAlerts, saveMessage, sendCrewEmail, markEmailed, crewEmailHtml, plainText, prefsOf, byOwner } from './_crew.js';
 
 // Daily crew run (Vercel cron, 9am New York). For every Artist Workspace account that has opened its inbox:
-//   - every day but Monday (on by default): Lil's daily brief, with today's calendar, release move, posts and alerts in one email
+//   - every day but Monday (opt-in, off by default to keep the run light): Lil's daily brief, with today's calendar, release move, posts and alerts in one email
 //   - release week (7 days up to the drop): Lil's move for today (its own email only when the daily brief is off)
 //   - alerts: only when something moved (new Deezer playlists, Apple Music chart entries, Zliing orders, YouTube spike)
 //   - Mondays: the weekly crew update (Jules, Dev, Blixy, Carmen + what needs the artist)

@@ -3232,7 +3232,7 @@ draw();
  const inbox=node('section','','card conversation');panel.before(inbox);
  const header=node('h2','Lil Stoppp inbox'),meta=node('p','','muted'),list=node('div','','thread'),prefs=node('button',''),status=node('p','','help');
  const prefBox=node('div','','crewPrefs'),prefHint=node('p','','help');
- const kinds=[['daily','Daily brief every morning'],['weekly','Monday crew update'],['release','Release-week daily moves'],['alerts','Alerts when something moves'],['voice','Voice note from Lil in my Monday email']];
+ const kinds=[['daily','Daily brief every morning (yesterday’s numbers, today’s posts)'],['weekly','Monday crew update'],['release','Release-week daily moves'],['alerts','Alerts when something moves'],['voice','Voice note from Lil in my Monday email']];
  const boxes={};for(const [k,label] of kinds){const l=node('label','');const c=document.createElement('input');c.type='checkbox';boxes[k]=c;l.append(c,document.createTextNode(' '+label));prefBox.append(l);
   c.onchange=async()=>{c.disabled=true;try{info={...info,...await teamRuntime.inbox({action:'preferences',prefs:{[k]:c.checked}})};status.textContent=label+(c.checked?' on.':' off.')}catch(e){status.textContent='Could not change that setting.';c.checked=!c.checked}finally{c.disabled=false}}}
  prefBox.append(prefHint);
@@ -3254,7 +3254,7 @@ draw();
   if(!rows.length)list.append(node('p','Ask me what’s due for your release this week.','muted'));
   meta.textContent=sample?'Preview conversation · saved on this device':'Artist conversation · latest 100 messages';
   briefNow.hidden=sample;prefs.hidden=sample;prefs.disabled=!info.emailEnabled&&!info.mailReady;prefs.textContent=info.emailEnabled?'Turn off crew emails':info.mailReady?'Email me my crew’s updates':'Email setup pending';
-  prefBox.hidden=sample;for(const [k] of kinds){boxes[k].checked=info.prefs?.[k]!==false;}
+  prefBox.hidden=sample;for(const [k] of kinds){boxes[k].checked=k==='daily'?info.prefs?.daily===true:info.prefs?.[k]!==false;}
   prefHint.replaceChildren(info.emailEnabled?'Emails go to '+info.email+'.'+(info.replyReady?' Reply to any crew email to ask Lil Stoppp.':''):'These always show here. Turn on crew emails to get them by email too.');
   if(info.lilAddress){const box=node('span','','lilAddr'),addr=node('b',info.lilAddress),copy=btn('Copy',async()=>{try{await navigator.clipboard.writeText(info.lilAddress);copy.textContent='Copied';}catch{copy.textContent='Select and copy it';}setTimeout(()=>copy.textContent='Copy',2500);});
    box.append(node('span','Email Lil Stoppp anytime, from '+info.email+': '),addr,copy);prefHint.append(document.createElement('br'),box);}
