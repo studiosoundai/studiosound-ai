@@ -3,10 +3,12 @@ import { stopOneDay } from './workspace-command.js';
 import { db } from './_watch.js';
 import { workspaceEligible } from './workspace.js';
 import { speak, spokenWeekly, saveVoiceNote } from './_voice.js';
+import { buildBrief, sendBrief } from './_brief.js';
 import { crewContext, crewDigest, releaseMove, findAlerts, saveMessage, sendCrewEmail, markEmailed, crewEmailHtml, plainText, prefsOf, byOwner } from './_crew.js';
 
 // Daily crew run (Vercel cron, 9am New York). For every Artist Workspace account that has opened its inbox:
-//   - release week (7 days up to the drop): Lil's move for today
+//   - every day but Monday (on by default): Lil's daily brief, with today's calendar, release move, posts and alerts in one email
+//   - release week (7 days up to the drop): Lil's move for today (its own email only when the daily brief is off)
 //   - alerts: only when something moved (new Deezer playlists, Apple Music chart entries, Zliing orders, YouTube spike)
 //   - Mondays: the weekly crew update (Jules, Dev, Blixy, Carmen + what needs the artist)
 // Everything lands in the in-app inbox; it's also emailed when the artist turned crew emails on.
@@ -49,16 +51,23 @@ export default async function handler(req, res) {
         try { await refreshSocial(t.owner_id); } catch (e) { console.error('social numbers', e && e.message); }   // bundle.social analytics (Pro plan)
         const prefs = prefsOf(t), ctx = await crewContext(t.owner_id, email), st = ctx.state || {};
         const names = { lil: st.agent || 'Lil Stoppp', release: 'Jules', social: 'Dev', fox: 'Blixy', finance: 'Carmen' };
+        const found = findAlerts(ctx, t.alert_state || {});
+        const alertLines = t.alert_state && prefs.alerts ? found.alerts : [];
+        // the daily brief carries the release move and the alerts; Mondays get the weekly crew update instead
+        const daily = prefs.daily && !weekly;
+        if (daily) {
+          const r = await sendBrief(t, await buildBrief(t.owner_id, ctx, names, alertLines), 'daily-' + day);
+          if (r.saved) report.daily = (report.daily || 0) + 1; if (r.emailed) report.emailed++;
+        }
         // release week
         const move = releaseMove(st);
-        if (move && prefs.release) {
+        if (move && prefs.release && !daily) {
           const r = await post(t, move.key, 'release', { title: move.days === 0 ? `“${st.song}” is out today` : `${move.days} day${move.days === 1 ? '' : 's'} to “${st.song}”`, intro: move.text, sections: move.extra.length ? [{ who: 'Also on the plan today', lines: move.extra }] : [] },
             move.days === 0 ? `It’s out: “${st.song}”` : `${names.lil}: today’s move for “${st.song}”`);
           if (r.saved) report.release++; if (r.emailed) report.emailed++;
         }
         // alerts (the first run only records where things stand)
-        const found = findAlerts(ctx, t.alert_state || {});
-        if (t.alert_state && found.alerts.length && prefs.alerts) {
+        if (!daily && alertLines.length) {
           const r = await post(t, 'alerts-' + day, 'alert', { title: 'Something moved', sections: [{ who: names.lil, lines: found.alerts }] }, `${names.lil}: ${found.alerts[0].slice(0, 70)}`);
           if (r.saved) report.alerts++; if (r.emailed) report.emailed++;
         }

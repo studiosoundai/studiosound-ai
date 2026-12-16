@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
-import { thread, byOwner, exchange, prefsOf, sendReady, replyReady, unsubKey, SITE } from './_crew.js';
+import { thread, byOwner, exchange, prefsOf, sendReady, replyReady, unsubKey, SITE, crewContext } from './_crew.js';
+import { buildBrief, sendBrief, todayNY } from './_brief.js';
 
 // Lil Stoppp's inbox in My Studio (Inbox & calendar).
 // GET                                    -> { messages, emailEnabled, email, prefs, mailReady, replyReady, lilAddress }
@@ -56,13 +57,20 @@ export default async function handler(req, res) {
       } else if (b.enabled === false) { patch.email = null; patch.reply_key = randomUUID(); }
       if (b.prefs && typeof b.prefs === 'object') {
         const p = prefsOf(t);
-        for (const k of ['weekly', 'release', 'alerts', 'voice']) if (typeof b.prefs[k] === 'boolean') p[k] = b.prefs[k];
+        for (const k of ['daily', 'weekly', 'release', 'alerts', 'voice']) if (typeof b.prefs[k] === 'boolean') p[k] = b.prefs[k];
         patch.prefs = p;
       }
       if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to change.' });
       await db('ss_inbox_threads?' + byOwner(owner), { method: 'PATCH', body: patch });
       Object.assign(t, patch);
       return res.json(state());
+    }
+    if (b.action === 'brief') {   // "Send me today's brief": builds it now, saves it here and emails it when crew emails are on
+      if (!canAct(w)) return res.status(403).json({ error: managerDenied });
+      const ctx = await crewContext(owner, w.accountEmail), st = ctx.state || {};
+      const names = { lil: st.agent || 'Lil Stoppp', release: 'Jules', social: 'Dev', fox: 'Blixy', finance: 'Carmen' };
+      const r = await sendBrief(t, await buildBrief(owner, ctx, names), 'daily-' + todayNY(), { force: true });
+      return res.json({ ...r, emailEnabled: !!t.email });
     }
     if (b.action === 'message') {
       if (typeof b.key !== 'string' || !/^[a-f0-9-]{36}$/i.test(b.key) || typeof b.body !== 'string' || !b.body.trim() || b.body.length > 2000) return res.status(400).json({ error: 'Write a message up to 2,000 characters.' });

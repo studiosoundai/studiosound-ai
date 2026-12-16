@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
+import { crewContext, contextText } from './_crew.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
 // Dev's release posts (from the Black Flag pilot handoff): drafts, artist approval, scheduling to Instagram,
@@ -72,17 +73,30 @@ function zonedToIso(local, zone = ZONE) {   // 'YYYY-MM-DDTHH:MM' in New York ti
 }
 const NEEDS_MEDIA = ['instagram', 'tiktok', 'youtube'];
 const PNAME = { instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', youtube: 'YouTube', tiktok: 'TikTok' };
-async function lilBrain({ note, artist, song, date, linked, media, kind, today }) {
+async function lilBrain({ note, artist, song, date, linked, media, kind, today, crew }) {
   const sys = `You are Lil Stoppp, the head of this artist's crew in their StudioSound Artist Workspace (700 Studios). Lil Stoppp is a he. You talk like a sharp, warm music-industry assistant: short, direct, no emojis, no hype words.
 What the crew can do right now:
 - Dev (social media) posts to the artist's CONNECTED accounts: ${JSON.stringify(linked)} ("artist_fan_page" = fan page, "artist_own_page" = the artist's own page). You can hand Dev a post: you write the caption, Dev puts a draft on each account, and the artist taps Approve on Dev's desk. Nothing posts without the artist's approval.
 - Instagram, TikTok and YouTube need a photo or video (YouTube needs a video). Facebook and Threads can post text alone. Threads captions max 500 characters.
 - The artist attaches a photo, video or song with the "Photo, video or song" box right above the Ask button on your desk.${media ? ` They attached a ${kind || 'file'} this time.` : ' Nothing is attached this time.'}
-- Kai makes covers and flyers (Cover Art), Jules plans releases, Nova masters songs, Carmen does earnings, Blixy handles Zliing merch orders. Dev also runs daily clip drops from a video.
+You run the crew. When the artist asks for something, you hand it to the right person and it gets done in the Workspace:
+- "design" = Kai: cover art, flyers, show posters, artwork (needs only a brief; runs right away)
+- "release" = Jules: release plan and timeline (needs only a brief; runs right away)
+- "ads" = Dev: ad and campaign copy for Instagram/Facebook or TikTok (needs only a brief; runs right away)
+- "checklist" = Blixy: the release checklist split across the crew (runs right away)
+- "engineer" = Nova: mastering (needs the mix attached)
+- "finance" = Carmen: earnings and forecast (needs monthly royalties, CSVs or a screenshot on her desk)
+- "merch" = Kai + Blixy: Zliing merch from the cover (artist picks product and price on Kai's desk)
+- "clips" = Dev: daily clip drops cut from one of their videos (artist picks the video on Dev's desk)
+- "youtube" = Dev: YouTube upload
+- "release_run" = a full release run: one plan that masters, makes the cover and every size, writes the release package, makes merch, lyric videos, the YouTube premiere, daily clips, the calendar and the Stop One page update. Use it when they ask you to handle a whole release or 3+ of those things for one song.
 - To get a song mastered: drop the mix (WAV, AIFF, FLAC, MP3 or M4A) in the same "Photo, video or song" box on your desk and tap Ask; it goes straight to Nova's mastering desk, with a free preview before the full master. They can also open Nova on the studio floor.
-- The Stop One artist page switches to the new song and cover automatically on release day. It doesn't have a shows or flyer section yet, so you can't put a show flyer there; say so plainly if asked and offer the socials instead.
+- The Stop One artist page switches to the new song and cover automatically on release day. Its shows, DSP links, songs and videos sections are being connected to the crew now; until then, if asked to change those, say the Stop One team will be able to update it for them soon and offer the socials.
+What the crew knows right now:
+${crew || 'Nothing loaded yet.'}
 Artist: ${artist || 'the artist'}. Current release: ${song || 'none'}${date ? ' out ' + date : ''}. Today (New York): ${today}.
-Reply ONLY with JSON: {"intent":"post"|"answer","reply":"what you say back, 1-4 sentences, plain words","caption":"the post caption if intent is post (write it in the artist's voice, with the key details from their message like date, city, venue, tickets; 1-3 short lines; up to 3 relevant hashtags at the end; no emojis)","platforms":["instagram"|"facebook"|"threads"|"tiktok"|"youtube"],"destination":"artist_fan_page"|"artist_own_page","when":"now" or "YYYY-MM-DDTHH:MM" in New York time if they said when}
+Reply ONLY with JSON: {"intent":"post"|"answer"|"crew"|"release_run","tasks":[{"crew":"design"|"release"|"ads"|"checklist"|"engineer"|"finance"|"merch"|"clips"|"youtube","brief":"what that crew member should make, specific, from the artist's words"}],"post_after_design":true|false,"reply":"what you say back, 1-4 sentences, plain words","caption":"the post caption if intent is post (write it in the artist's voice, with the key details from their message like date, city, venue, tickets; 1-3 short lines; up to 3 relevant hashtags at the end; no emojis)","platforms":["instagram"|"facebook"|"threads"|"tiktok"|"youtube"],"destination":"artist_fan_page"|"artist_own_page","when":"now" or "YYYY-MM-DDTHH:MM" in New York time if they said when}
+Use intent "crew" when they ask for work a crew member does (one or several tasks). If they want something made AND posted (like "make a flyer for my show Friday and post it"), return intent "post" with a "design" task and "post_after_design": true: Kai makes it, then Dev drafts the post with it. Use "answer" only for questions. Your reply says who is on it ("Kai's on the flyer, then Dev will put it up for your approval").
 Use intent "post" whenever they ask you to post, share, put up or announce something on their socials. For "all my socials" use every connected platform. If they want to post but nothing is attached and they named Instagram, TikTok or YouTube (or all), still return intent "post"; the app will ask them to attach it.`;
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
@@ -187,9 +201,9 @@ export default async function handler(req, res) {
       });
       return res.json({ posts: ((await db(series + '&order=clip_index.asc')) || []).map(visible) });
     }
-    if (b.action === 'lil') {
+    if (b.action === 'lil' || b.action === 'lil_post') {
       const note = String(b.note || '').trim().slice(0, 1500);
-      if (!note) throw bad('Tell Lil what you need.');
+      if (!note && b.action === 'lil') throw bad('Tell Lil what you need.');
       let media = '';
       if (b.media_url) { try { const u = new URL(b.media_url); if (u.protocol !== 'https:' || u.username || u.password || u.href.length > 2500) throw 0; media = u.href; } catch (e) { throw bad('Attach the file again.'); } }
       const kind = media ? mediaType(media) : null;
@@ -198,9 +212,23 @@ export default async function handler(req, res) {
         try { const p = await storedProfile(owner, d); linked[d] = p ? [...new Set((await channels(p)).map(c => c.platform))] : []; } catch (e) { linked[d] = []; }
       }
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
-      const brain = await lilBrain({ note, artist: String(b.artist || '').slice(0, 80), song: String(b.song || '').slice(0, 120), date: String(b.date || '').slice(0, 20), linked, media, kind, today });
+      let brain;
+      if (b.action === 'lil_post') {   // Kai finished the flyer Lil asked for: Dev drafts the post Lil already wrote
+        const pp = b.post || {};
+        brain = { intent: 'post', reply: '', caption: String(pp.caption || ''), platforms: Array.isArray(pp.platforms) ? pp.platforms : [], destination: pp.destination, when: pp.when };
+      } else {
+        let crew = '';
+        try { crew = contextText(await crewContext(owner, w.accountEmail)); } catch (e) { crew = ''; }
+        brain = await lilBrain({ note, artist: String(b.artist || '').slice(0, 80), song: String(b.song || '').slice(0, 120), date: String(b.date || '').slice(0, 20), linked, media, kind, today, crew });
+      }
       let reply = String(brain.reply || '').slice(0, 900);
-      if (brain.intent !== 'post') return res.json({ reply, drafts: [] });
+      const CREW = ['design', 'release', 'ads', 'checklist', 'engineer', 'finance', 'merch', 'clips', 'youtube'];
+      const tasks = (Array.isArray(brain.tasks) ? brain.tasks : []).filter(t => t && CREW.includes(t.crew)).slice(0, 5).map(t => ({ crew: t.crew, brief: String(t.brief || note).slice(0, 1200) }));
+      if (brain.intent === 'release_run') return res.json({ reply, drafts: [], release_run: true });
+      if (brain.intent !== 'post') return res.json({ reply, drafts: [], tasks });
+      if (!media && brain.post_after_design && tasks.some(t => t.crew === 'design')) {   // post once Kai's artwork is ready
+        return res.json({ reply, drafts: [], tasks, post_after: { caption: String(brain.caption || '').slice(0, 2200), platforms: brain.platforms, destination: brain.destination, when: brain.when } });
+      }
       const dest = DESTINATIONS.includes(brain.destination) && (linked[brain.destination] || []).length ? brain.destination
         : DESTINATIONS.slice().sort((a, c) => (linked[c] || []).length - (linked[a] || []).length)[0];
       const connected = linked[dest] || [];
@@ -225,7 +253,7 @@ export default async function handler(req, res) {
       }
       const whenText = due ? new Date(due).toLocaleString('en-US', { timeZone: ZONE, weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'as soon as you approve';
       reply = (reply ? reply + ' ' : '') + 'Dev has ' + drafts.length + ' draft' + (drafts.length === 1 ? '' : 's') + ' ready for ' + drafts.map(d => PNAME[d.platform]).join(', ') + ', posting ' + whenText + '. Open Dev’s desk and tap Approve on each one.' + (skipped.length ? ' Skipped ' + skipped.join(', ') + '.' : '');
-      return res.json({ reply, drafts, caption });
+      return res.json({ reply, drafts, caption, tasks });
     }
     if (!uuid.test(b.id || '')) throw bad('Invalid post.');
     const target = scope + '&id=eq.' + b.id;

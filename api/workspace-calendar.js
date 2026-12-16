@@ -44,6 +44,20 @@ function receipt(res, message, code = 200) {
 }
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+// Lil's daily brief: today's calendar (studio sessions, shows) for one artist; null when no calendar is connected.
+export async function todaysEvents(owner, zone = 'America/New_York') {
+  const c = config({ headers: {} });
+  if (!c.id || !c.secret) return null;
+  const [link] = (await db(byUser(owner) + '&select=refresh_secret')) || [];
+  if (!link || !link.refresh_secret) return null;
+  const d = await readGoogleEvents(await accessFor(c, link.refresh_secret), 0);
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: zone });
+  const dayOf = v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : new Date(v).toLocaleDateString('en-CA', { timeZone: zone });
+  return d.events.filter(e => dayOf(e.start) <= day && (e.allDay ? e.end > day : dayOf(e.end) >= day))
+    .sort((a, b) => String(a.start).localeCompare(String(b.start)))
+    .map(e => ({ title: e.title, room: e.room, time: e.allDay ? 'All day' : new Date(e.start).toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }) }));
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   const c = config(req), q = req.query || {}, cb = req.method === 'GET' && ('state' in q || 'code' in q || 'error' in q);

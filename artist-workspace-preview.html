@@ -845,6 +845,12 @@ function drawDesk(){
   else if(r.audio){const player=document.createElement('audio');player.controls=true;player.src=r.audio;result.append(player);}
   else if(r.report)result.append(reportNode(r.report));
   else if(r.text)result.append(tag('p',r.text));
+  if(deskId==='lil'&&r.go?.length){   // Lil handed work to the crew: one tap to each desk
+    const row=tag('div','','crewLinks');
+    for(const g of r.go){const b=document.createElement('button');b.type='button';b.className='askLil';b.textContent=g.label;
+      b.onclick=()=>{openCrewTool(g.desk);if(g.note&&!$('deskNote').value)$('deskNote').value=g.note;if(g.anchor)setTimeout(()=>$(g.anchor)?.scrollIntoView({block:'start'}),350);};row.append(b);}
+    result.append(row);
+  }
   if(deskId==='lil'&&r.drafts?.length){   // Lil handed Dev drafts: one tap to review and approve them
     const go=document.createElement('button');go.type='button';go.className='askLil';go.textContent='Review and approve on Dev’s desk';
     go.onclick=()=>{openCrewTool('social');void reloadPosts(true);setTimeout(()=>$('postRows')?.scrollIntoView({block:'start'}),400);};
@@ -901,7 +907,53 @@ async function lilDesk(input,update){
   update(crewName('lil')+' is on it…');
   const d=await rt.posts({action:'lil',release:deskScope(),note:input.note,media_url,artist:s.artist,song:s.song,date:s.date});
   if(d.drafts?.length){$('deskMedia').value='';document.dispatchEvent(new Event('studio-social-changed'));}
-  return {text:d.reply||'Done.',drafts:d.drafts||[]};
+  // a whole release: Lil's release run (the plan card on the floor; the artist checks it, then the crew works through it)
+  if(d.release_run&&window.lilReleaseRun){setTimeout(()=>{deskDialog.close();window.lilReleaseRun(input.note);},900);return {text:(d.reply||'On it.')+' I’m laying out the release run now. Check the plan and tap Start.'};}
+  const MAP={design:'design',release:'release',ads:'social',checklist:'fox',engineer:'engineer',finance:'finance',merch:'design',clips:'social',youtube:'social'};
+  const AUTO=['design','release','ads','checklist'],go=[];
+  const ANCHOR={merch:'kaiMerch',clips:'clipDrops',youtube:'ytWork'};
+  const WHAT={engineer:'Attach the mix on Nova’s desk',finance:'Add your earnings on Carmen’s desk',merch:'Pick the product on Kai’s merch desk',clips:'Pick the video on Dev’s clip desk',youtube:'Add the video on Dev’s YouTube desk'};
+  let designJob=null;
+  for(const t of d.tasks||[]){
+    const id=MAP[t.crew];if(!id)continue;
+    if(AUTO.includes(t.crew)){
+      const job=crewRun(id,t.brief,t.crew==='ads'&&/tiktok/i.test(t.brief)?'tiktok':'meta');
+      job.catch(()=>{});if(t.crew==='design')designJob=job;
+      go.push({desk:id,label:'See '+crewName(id)+'’s '+({design:'artwork',release:'plan',ads:'ad copy',checklist:'checklist'}[t.crew])});
+    }else go.push({desk:id,anchor:ANCHOR[t.crew]||'',note:t.brief,label:WHAT[t.crew]||('Open '+crewName(id)+'’s desk')});
+  }
+  if(designJob&&d.post_after)void designJob.then(r=>r&&lilPostArtwork(r.image,d.post_after)).catch(e=>notice(crewName('social')+' couldn’t set up the post: '+(e.message||'try again')+'.'));
+  return {text:d.reply||'Done.',drafts:d.drafts||[],go};
+}
+// Lil hands a crew member a job; it runs on their desk in the background and the result waits there
+async function crewRun(id,note,platform='meta'){
+  const epoch=deskGeneration,scope=deskScope(),was=deskJobs.get(id)||{};
+  if(was.busy)throw Error(crewName(id)+' is already working.');
+  const valid=()=>epoch===deskGeneration&&scope===deskScope();
+  deskJobs.set(id,{busy:true,status:crewName('lil')+' asked '+crewName(id)+' · working on '+s.song});if(deskId===id)drawDesk();
+  const update=status=>{if(!valid())return;const a=deskJobs.get(id);if(a)a.status=status;if(deskId===id)drawDesk();};
+  try{
+    const result=id==='fox'?{report:assignChecklist()}:await teamRuntime.run(id,{artist:s.artist,song:s.song,date:s.date,direction:s.direction,destination:destinationName()},{note,genre:'',platform},update);
+    if(!valid())return null;
+    deskJobs.set(id,{result,status:'Ready to review · from '+crewName('lil')});void saveDeskRecord(id,deskJobs.get(id));
+    log(crewName(id)+' · '+studioTools[id][0]+' ready for '+s.song+' (sent by '+crewName('lil')+')');persist();draw();
+    notice(crewName(id)+' finished what '+crewName('lil')+' asked for.');
+    if(deskId===id)drawDesk();
+    return result;
+  }catch(err){if(valid()){deskJobs.set(id,{status:err.message||'Try again.'});if(deskId===id)drawDesk();}throw err;}
+}
+// Kai's artwork → Dev drafts the post Lil wrote (one per connected account, artist approves each)
+async function lilPostArtwork(image,post){
+  if(!image)return;
+  const bmp=await createImageBitmap(await (await fetch(image)).blob());
+  const c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;c.getContext('2d').drawImage(bmp,0,0);
+  const blob=await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('Couldn’t read the artwork.')),'image/jpeg',.92));
+  const url=await teamRuntime.clips.media(new File([blob],'flyer.jpg',{type:'image/jpeg'}));
+  const r=await teamRuntime.posts({action:'lil_post',release:deskScope(),post,media_url:url});
+  document.dispatchEvent(new Event('studio-social-changed'));
+  const n=(r.drafts||[]).length;
+  const lil=deskJobs.get('lil');if(lil?.result){lil.result.text+=' '+(n?crewName('social')+' has '+n+' draft'+(n===1?'':'s')+' with the artwork ready to approve.':r.reply||'');lil.result.drafts=r.drafts||[];void saveDeskRecord('lil',lil);if(deskId==='lil')drawDesk();}
+  notice(n?crewName('social')+' put '+crewName('design')+'’s artwork in '+n+' post draft'+(n===1?'':'s')+'. Approve them on '+crewName('social')+'’s desk.':(r.reply||'No drafts were made.'));
 }
 
 let latestMerch=null,merchBusy=false,merchVersion=0;
@@ -3180,7 +3232,7 @@ draw();
  const inbox=node('section','','card conversation');panel.before(inbox);
  const header=node('h2','Lil Stoppp inbox'),meta=node('p','','muted'),list=node('div','','thread'),prefs=node('button',''),status=node('p','','help');
  const prefBox=node('div','','crewPrefs'),prefHint=node('p','','help');
- const kinds=[['weekly','Monday crew update'],['release','Release-week daily moves'],['alerts','Alerts when something moves'],['voice','Voice note from Lil in my Monday email']];
+ const kinds=[['daily','Daily brief every morning'],['weekly','Monday crew update'],['release','Release-week daily moves'],['alerts','Alerts when something moves'],['voice','Voice note from Lil in my Monday email']];
  const boxes={};for(const [k,label] of kinds){const l=node('label','');const c=document.createElement('input');c.type='checkbox';boxes[k]=c;l.append(c,document.createTextNode(' '+label));prefBox.append(l);
   c.onchange=async()=>{c.disabled=true;try{info={...info,...await teamRuntime.inbox({action:'preferences',prefs:{[k]:c.checked}})};status.textContent=label+(c.checked?' on.':' off.')}catch(e){status.textContent='Could not change that setting.';c.checked=!c.checked}finally{c.disabled=false}}}
  prefBox.append(prefHint);
@@ -3188,16 +3240,20 @@ draw();
  const form=node('form',''),label=node('label','Message Lil Stoppp'),input=node('textarea',''),send=node('button','Send message','primary');
  input.rows=2;input.maxLength=2000;input.required=true;label.append(input);
  const talk=node('button','🎙 Talk to Lil','talkLil');talk.type='button';const playLast=node('button','▶ Play latest update');playLast.type='button';
- const voiceRow=node('div','','voiceRow');voiceRow.append(talk,playLast);form.append(label,send,voiceRow);inbox.append(header,meta,prefs,prefBox,list,form,status);
+ const briefNow=node('button','Send me today’s brief');briefNow.type='button';
+ briefNow.onclick=async()=>{if(!teamRuntime?.inbox)return;briefNow.disabled=true;status.textContent='Lil is putting today’s brief together…';
+  try{const r=await teamRuntime.inbox({action:'brief'});await refresh();status.textContent=r.emailed?'Today’s brief is in your email and here.':r.emailEnabled?'Today’s brief is here. The email didn’t go out, try again in a minute.':'Today’s brief is here. Tap “Email me my crew’s updates” to get it by email every morning.';}
+  catch(e){status.textContent=e.message||'Couldn’t make the brief. Try again.';}finally{briefNow.disabled=false;}};
+ const voiceRow=node('div','','voiceRow');voiceRow.append(talk,playLast,briefNow);form.append(label,send,voiceRow);inbox.append(header,meta,prefs,prefBox,list,form,status);
  const previewKey=()=>storageKey+'.inbox.'+String(s.artistId||s.artist);
  function saved(){try{return JSON.parse(localStorage.getItem(previewKey())||'[]')}catch{return []}}
  let info={},sending=false,lastAttempt=null,loadSeq=0;
  function paint(rows){
   list.replaceChildren();for(const m of rows){const line=node('article','',m.role==='artist'?'outgoing':'incoming');
-   line.append(node('small',(m.role==='artist'?'You':({weekly:'Crew update',release:'Release week',alert:'Alert'}[m.kind]||'Lil Stoppp'))+' · '+(m.channel==='email'?'Email':'In app')+' · '+new Date(m.created_at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})),node('p',m.body));list.append(line);}
+   line.append(node('small',(m.role==='artist'?'You':({daily:'Daily brief',weekly:'Crew update',release:'Release week',alert:'Alert'}[m.kind]||'Lil Stoppp'))+' · '+(m.channel==='email'?'Email':'In app')+' · '+new Date(m.created_at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})),node('p',m.body));list.append(line);}
   if(!rows.length)list.append(node('p','Ask me what’s due for your release this week.','muted'));
   meta.textContent=sample?'Preview conversation · saved on this device':'Artist conversation · latest 100 messages';
-  prefs.hidden=sample;prefs.disabled=!info.emailEnabled&&!info.mailReady;prefs.textContent=info.emailEnabled?'Turn off crew emails':info.mailReady?'Email me my crew’s updates':'Email setup pending';
+  briefNow.hidden=sample;prefs.hidden=sample;prefs.disabled=!info.emailEnabled&&!info.mailReady;prefs.textContent=info.emailEnabled?'Turn off crew emails':info.mailReady?'Email me my crew’s updates':'Email setup pending';
   prefBox.hidden=sample;for(const [k] of kinds){boxes[k].checked=info.prefs?.[k]!==false;}
   prefHint.replaceChildren(info.emailEnabled?'Emails go to '+info.email+'.'+(info.replyReady?' Reply to any crew email to ask Lil Stoppp.':''):'These always show here. Turn on crew emails to get them by email too.');
   if(info.lilAddress){const box=node('span','','lilAddr'),addr=node('b',info.lilAddress),copy=btn('Copy',async()=>{try{await navigator.clipboard.writeText(info.lilAddress);copy.textContent='Copied';}catch{copy.textContent='Select and copy it';}setTimeout(()=>copy.textContent='Copy',2500);});
@@ -3756,10 +3812,14 @@ draw();
  document.addEventListener('submit',e=>{
   const form=e.target;if(!form.closest?.('.conversation'))return;const text=form.querySelector('textarea')?.value||'';
   if(!window.isReleaseCommand(text)||!rt()?.command||run&&['running','waiting','approved'].includes(run.status))return;
-  const cmd=text.trim();
+  window.lilReleaseRun(text);
+ },true);
+ window.lilReleaseRun=text=>{
+  if(!rt()?.command||run&&['running','waiting','approved'].includes(run.status)){if(run)card.scrollIntoView({block:'start',behavior:'smooth'});return;}
+  const cmd=String(text).trim();
   setTimeout(async()=>{try{say('Lil is reading your plan…');const r=await api({action:'plan',text:cmd,today:todayLocal(),song:s.song,direction:s.direction});
    const p=r.plan;if(!p.song&&s.song)p.song=s.song;draft={command:cmd,plan:p};statusLine='';paint();card.scrollIntoView({block:'start',behavior:'smooth'});}catch(err){say(err.message||'Lil couldn’t read that. Try again.');}},300);
- },true);
+ };
  // email approvals and other devices: check the run every 20s while waiting
  clearInterval(pollTimer);pollTimer=setInterval(async()=>{if(document.hidden||working||!run||run.status!=='waiting'||!rt()?.command)return;
   try{const r=await api();const same=(r.runs||[]).find(x=>x.id===run.id);if(same&&same.status!==run.status){run=same;if(run.status==='approved'){say('Approved by email. Keeping going…');void work();}else paint();}}catch{}},20000);

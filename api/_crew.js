@@ -12,7 +12,7 @@ import { zliingOrders } from './workspace-zliing.js';
 export const SITE = (process.env.SITE_URL || 'https://studiosound.ai').replace(/\/$/, '');
 export const STUDIO_URL = SITE + '/app.html#workspace';
 export const byOwner = id => 'owner_id=eq.' + encodeURIComponent(id);
-export const DEFAULT_PREFS = { weekly: true, release: true, alerts: true, voice: false };
+export const DEFAULT_PREFS = { daily: true, weekly: true, release: true, alerts: true, voice: false };
 export const prefsOf = t => ({ ...DEFAULT_PREFS, ...((t && t.prefs) || {}) });
 export const sendReady = () => !!process.env.RESEND_API_KEY;
 export const replyReady = () => !!(process.env.RESEND_API_KEY && process.env.SS_REPLY_DOMAIN && process.env.RESEND_WEBHOOK_SECRET);
