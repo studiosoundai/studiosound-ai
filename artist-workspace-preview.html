@@ -402,6 +402,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
   </section>
   <form id="deskForm"><div id="deskInputs">
     <label class="single" id="deskNoteWrap">Brief<textarea id="deskNote" maxlength="3500" rows="3"></textarea></label>
+    <label class="single" id="deskMediaWrap" hidden>Photo or video <span class="help">(a flyer, cover or clip for Lil to post)</span><input type="file" id="deskMedia" accept="image/jpeg,image/png,video/mp4,video/quicktime"></label>
     <label class="single" id="deskGenreWrap">Genre<input id="deskGenre" maxlength="60"></label>
     <label class="single" id="deskAudioWrap">Mix to master<input type="file" id="deskAudio" accept=".wav,.aif,.aiff,.flac,.mp3,.m4a"></label>
     <div class="single moneyWrap" id="deskMoneyWrap"><p class="moneyHow">Screenshot your earnings from your distributor, log them, or upload CSV files (most accurate).</p>
@@ -831,6 +832,7 @@ function drawDesk(){
   $('deskInputs').hidden=!live;$('deskNoteWrap').hidden=!d[3];$('deskNote').placeholder=d[3];
   $('deskAudioWrap').hidden=deskId!=='engineer'||!!job.job;$('deskMoneyWrap').hidden=deskId!=='finance';
   $('deskPlatformWrap').hidden=deskId!=='social';$('deskGenreWrap').hidden=deskId!=='release';
+  $('deskMediaWrap').hidden=deskId!=='lil'||!teamRuntime?.posts;
   $('deskState').textContent=job.status||(live?'':"Open this tool in Studio Sound. Running it inside the room requires the signed-in workspace.");
   $('retryArchive').hidden=!job.unsaved;
   if(job.unsaved)$('deskState').textContent+=' · Saved only in this session.';
@@ -843,6 +845,11 @@ function drawDesk(){
   else if(r.audio){const player=document.createElement('audio');player.controls=true;player.src=r.audio;result.append(player);}
   else if(r.report)result.append(reportNode(r.report));
   else if(r.text)result.append(tag('p',r.text));
+  if(deskId==='lil'&&r.drafts?.length){   // Lil handed Dev drafts: one tap to review and approve them
+    const go=document.createElement('button');go.type='button';go.className='askLil';go.textContent='Review and approve on Dev’s desk';
+    go.onclick=()=>{openCrewTool('social');void reloadPosts(true);setTimeout(()=>$('postRows')?.scrollIntoView({block:'start'}),400);};
+    result.append(go);
+  }
 }
 function openCrewTool(id){
   if(!studioTools[id])return;
@@ -867,7 +874,7 @@ $('deskForm').onsubmit=async e=>{
       if(months.length<2||months.some(m=>!m)||new Set(months.map(m=>m[1])).size!==months.length)throw Error('Enter two or more different months, one YYYY-MM, amount per line.');
       input.months=months.map(m=>({month:m[1],amount:Number(m[2])})).sort((a,b)=>a.month.localeCompare(b.month));
     }
-    const result=id==='fox'?{report:assignChecklist()}:await teamRuntime.run(id,{artist:s.artist,song:s.song,date:s.date,direction:s.direction,destination:destinationName()},input,update);
+    const result=id==='fox'?{report:assignChecklist()}:id==='lil'&&teamRuntime.posts?await lilDesk(input,update):await teamRuntime.run(id,{artist:s.artist,song:s.song,date:s.date,direction:s.direction,destination:destinationName()},input,update);
     if(!valid())return;
     deskJobs.set(id,{result,status:id==='fox'?'Release checklist assigned':'Ready to review'});
     void saveDeskRecord(id,deskJobs.get(id));
@@ -877,6 +884,16 @@ $('deskForm').onsubmit=async e=>{
   }catch(err){if(valid()){const active=deskJobs.get(id);active.busy=false;active.status=err.message||'Try again.';if(err.job)active.job=err.job;if(err.clearJob)delete active.job;}}
   if(valid()&&deskId===id)drawDesk();
 };
+
+// Lil's desk: Workspace-aware answers, and "post this" hands Dev a draft for every connected account (artist approves each)
+async function lilDesk(input,update){
+  const rt=teamRuntime,file=$('deskMedia').files[0];let media_url='';
+  if(file){update('Uploading your '+(file.type.startsWith('video')?'video':'photo')+'…');media_url=await rt.clips.media(file);}
+  update(crewName('lil')+' is on it…');
+  const d=await rt.posts({action:'lil',release:deskScope(),note:input.note,media_url,artist:s.artist,song:s.song,date:s.date});
+  if(d.drafts?.length){$('deskMedia').value='';document.dispatchEvent(new Event('studio-social-changed'));}
+  return {text:d.reply||'Done.',drafts:d.drafts||[]};
+}
 
 let latestMerch=null,merchBusy=false,merchVersion=0;
 const loadedResults=new Set(),loadingResults=new Map();

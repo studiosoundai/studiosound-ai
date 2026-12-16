@@ -59,6 +59,39 @@ async function mediaLink(post) {
 }
 const page = msg => `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>StudioSound</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#07080c;color:#e9edf5;font-family:system-ui,sans-serif"><div style="max-width:420px;padding:32px;text-align:center"><div style="color:#00ffd1;font-weight:800;letter-spacing:.08em;font-size:12px">STUDIOSOUND.AI</div><h1 style="font-size:20px;margin:14px 0 8px">${msg}</h1><p style="color:#9aa3b5">Close this tab and go back to Dev’s desk.</p></div></body>`;
 
+
+// ---------- Lil Stoppp at his desk: answers like someone who knows this artist's Workspace, and when asked to post
+// something, writes the caption and puts a draft on every connected account in Dev's queue (the artist approves each).
+const ZONE = 'America/New_York';
+function zonedToIso(local, zone = ZONE) {   // 'YYYY-MM-DDTHH:MM' in New York time -> ISO
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local || '')) return null;
+  const guess = new Date(local + ':00Z');
+  const asZone = new Date(guess.toLocaleString('en-US', { timeZone: zone }));
+  const offset = asZone.getTime() - new Date(guess.toLocaleString('en-US', { timeZone: 'UTC' })).getTime();
+  return new Date(guess.getTime() - offset).toISOString();
+}
+const NEEDS_MEDIA = ['instagram', 'tiktok', 'youtube'];
+const PNAME = { instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', youtube: 'YouTube', tiktok: 'TikTok' };
+async function lilBrain({ note, artist, song, date, linked, media, kind, today }) {
+  const sys = `You are Lil Stoppp, the head of this artist's crew in their StudioSound Artist Workspace (700 Studios). Lil Stoppp is a he. You talk like a sharp, warm music-industry assistant: short, direct, no emojis, no hype words.
+What the crew can do right now:
+- Dev (social media) posts to the artist's CONNECTED accounts: ${JSON.stringify(linked)} ("artist_fan_page" = fan page, "artist_own_page" = the artist's own page). You can hand Dev a post: you write the caption, Dev puts a draft on each account, and the artist taps Approve on Dev's desk. Nothing posts without the artist's approval.
+- Instagram, TikTok and YouTube need a photo or video (YouTube needs a video). Facebook and Threads can post text alone. Threads captions max 500 characters.
+- The artist attaches a photo or video with the "Photo or video" box right above the Ask button on your desk.${media ? ` They attached a ${kind || 'file'} this time.` : ' Nothing is attached this time.'}
+- Kai makes covers and flyers (Cover Art), Jules plans releases, Nova masters, Carmen does earnings, Blixy handles Zliing merch orders. Dev also runs daily clip drops from a video.
+- The Stop One artist page switches to the new song and cover automatically on release day. It doesn't have a shows or flyer section yet, so you can't put a show flyer there; say so plainly if asked and offer the socials instead.
+Artist: ${artist || 'the artist'}. Current release: ${song || 'none'}${date ? ' out ' + date : ''}. Today (New York): ${today}.
+Reply ONLY with JSON: {"intent":"post"|"answer","reply":"what you say back, 1-4 sentences, plain words","caption":"the post caption if intent is post (write it in the artist's voice, with the key details from their message like date, city, venue, tickets; 1-3 short lines; up to 3 relevant hashtags at the end; no emojis)","platforms":["instagram"|"facebook"|"threads"|"tiktok"|"youtube"],"destination":"artist_fan_page"|"artist_own_page","when":"now" or "YYYY-MM-DDTHH:MM" in New York time if they said when}
+Use intent "post" whenever they ask you to post, share, put up or announce something on their socials. For "all my socials" use every connected platform. If they want to post but nothing is attached and they named Instagram, TikTok or YouTube (or all), still return intent "post"; the app will ask them to attach it.`;
+  const r = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.4, response_format: { type: 'json_object' }, max_tokens: 600, messages: [{ role: 'system', content: sys }, { role: 'user', content: note }] }),
+    signal: AbortSignal.timeout(25000),
+  });
+  const d = await r.json().catch(() => ({}));
+  try { return JSON.parse(d.choices[0].message.content); } catch (e) { throw bad('Lil couldn’t answer just now. Try again.', 503); }
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (req.method === 'GET' && req.query && 'connected' in req.query) { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.status(200).send(page('Account connected')); }
@@ -152,6 +185,46 @@ export default async function handler(req, res) {
         for (const t of targets) await db(series + '&clip_index=eq.' + i + '&platform=eq.' + t.platform, { method: 'PATCH', body: results ? results[t.platform] : { status: 'unconfirmed' } });
       });
       return res.json({ posts: ((await db(series + '&order=clip_index.asc')) || []).map(visible) });
+    }
+    if (b.action === 'lil') {
+      const note = String(b.note || '').trim().slice(0, 1500);
+      if (!note) throw bad('Tell Lil what you need.');
+      let media = '';
+      if (b.media_url) { try { const u = new URL(b.media_url); if (u.protocol !== 'https:' || u.username || u.password || u.href.length > 2500) throw 0; media = u.href; } catch (e) { throw bad('Attach the file again.'); } }
+      const kind = media ? mediaType(media) : null;
+      const linked = {};
+      if (socialReady()) for (const d of DESTINATIONS) {
+        try { const p = await storedProfile(owner, d); linked[d] = p ? [...new Set((await channels(p)).map(c => c.platform))] : []; } catch (e) { linked[d] = []; }
+      }
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+      const brain = await lilBrain({ note, artist: String(b.artist || '').slice(0, 80), song: String(b.song || '').slice(0, 120), date: String(b.date || '').slice(0, 20), linked, media, kind, today });
+      let reply = String(brain.reply || '').slice(0, 900);
+      if (brain.intent !== 'post') return res.json({ reply, drafts: [] });
+      const dest = DESTINATIONS.includes(brain.destination) && (linked[brain.destination] || []).length ? brain.destination
+        : DESTINATIONS.slice().sort((a, c) => (linked[c] || []).length - (linked[a] || []).length)[0];
+      const connected = linked[dest] || [];
+      if (!connected.length) return res.json({ reply: 'Connect your socials at Dev’s desk first, then ask me again and I’ll set the posts up.', drafts: [] });
+      let want = (Array.isArray(brain.platforms) ? brain.platforms : []).filter(p => connected.includes(p));
+      if (!want.length) want = connected.slice();
+      const caption = String(brain.caption || '').trim().slice(0, 2200);
+      if (!caption) return res.json({ reply: reply || 'Tell me what the post should say and I’ll set it up.', drafts: [] });
+      if (!media && want.some(p => NEEDS_MEDIA.includes(p))) {
+        return res.json({ reply: 'Attach the flyer with the “Photo or video” box right above the Ask button, then tap Ask again. I’ll put it on ' + want.map(p => PNAME[p]).join(', ') + ' with this caption: “' + caption + '”', drafts: [], needs_media: true });
+      }
+      const skipped = [];
+      want = want.filter(p => { if (p === 'youtube' && kind !== 'video') { skipped.push('YouTube (it only takes videos)'); return false; } return true; });
+      let due = brain.when && brain.when !== 'now' ? zonedToIso(brain.when) : null;
+      if (due && Date.parse(due) < Date.now() + 5 * 60000) due = null;
+      const drafts = [];
+      for (const platform of want) {
+        const cap = platform === 'threads' && Array.from(caption).length > 500 ? Array.from(caption).slice(0, 497).join('') + '...' : caption;
+        const fields = values({ destination: dest, platform, caption: cap, media_url: platform === 'threads' && !media ? '' : media, due_at: due }, owner);
+        const rows = await db(table, { method: 'POST', headers: returnRows, body: { ...fields, id: randomUUID(), owner_id: owner, release_key: key } });
+        if (rows && rows[0]) drafts.push(visible(rows[0]));
+      }
+      const whenText = due ? new Date(due).toLocaleString('en-US', { timeZone: ZONE, weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'as soon as you approve';
+      reply = (reply ? reply + ' ' : '') + 'Dev has ' + drafts.length + ' draft' + (drafts.length === 1 ? '' : 's') + ' ready for ' + drafts.map(d => PNAME[d.platform]).join(', ') + ', posting ' + whenText + '. Open Dev’s desk and tap Approve on each one.' + (skipped.length ? ' Skipped ' + skipped.join(', ') + '.' : '');
+      return res.json({ reply, drafts, caption });
     }
     if (!uuid.test(b.id || '')) throw bad('Invalid post.');
     const target = scope + '&id=eq.' + b.id;
