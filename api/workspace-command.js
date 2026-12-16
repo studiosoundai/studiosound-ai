@@ -1,5 +1,6 @@
 import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
+import { portalReady, portalPages, pickPage, portalUpdate } from './_stopone.js';
 import { thread, saveMessage, sendCrewEmail, crewEmailHtml, plainText, markEmailed, resend } from './_crew.js';
 
 // "Hey Lil Stoppp…" release commands. One spoken or typed message becomes a release run that the crew works through
@@ -271,6 +272,13 @@ async function tellStopOneTeam(subject, text) {
   if (!to.length || !process.env.RESEND_API_KEY) return;
   try { await resend('emails', { method: 'POST', body: JSON.stringify({ from: process.env.SS_INBOX_FROM || process.env.EMAIL_FROM || 'StudioSound <updates@studiosound.ai>', to, subject, text }) }); } catch (e) { console.error('stop one team email', e && e.message); }
 }
+async function ownerEmail(id) {
+  try {
+    const r = await fetch(process.env.SUPABASE_URL + '/auth/v1/admin/users/' + id, { headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY }, signal: AbortSignal.timeout(8000) });
+    const u = r.ok ? await r.json() : null;
+    return (u && (u.email || (u.user && u.user.email))) || null;
+  } catch (e) { return null; }
+}
 export async function stopOneDay(now = new Date()) {
   const today = todayIn(ZONE, now);
   const runs = await db(T + '?release_date=eq.' + today + '&stop_one_status=eq.scheduled&status=in.(approved,done)&limit=50') || [];
@@ -279,7 +287,23 @@ export async function stopOneDay(now = new Date()) {
     const cover = run.steps && run.steps.cover && run.steps.cover.out || {};
     let status = 'reminded', page = null, motionKept = false;
     try { [page] = await db('stop_one_pages?owner_id=eq.' + encodeURIComponent(run.owner_id) + '&select=slug'); } catch (e) { page = null; }
-    if (page && page.slug && process.env.FRAMER_API_KEY && process.env.CRON_SECRET) {
+    let note = '';
+    if (portalReady()) {   // the Stop One portal publishes the page (the only writer to Framer)
+      try {
+        const email = await ownerEmail(run.owner_id);
+        const pages = email ? await portalPages(email) : [];
+        const target = (page && pages.find(p => p.slug === page.slug)) || pickPage(pages, run.plan.artist);
+        if (target) {
+          const img = cover.square || cover.distributor || '';
+          const fields = { song_title: run.plan.song, content: run.plan.song + ' "Out Now"', release_type: 'Single', ...(img ? { album_cover: img, hero_image: img } : {}), ...(cover.motion ? { hero_motion_cover: cover.motion } : {}) };
+          const d = await portalUpdate(email, target.id, fields);
+          page = { slug: target.slug };
+          motionKept = !cover.motion;
+          status = d.published ? 'swapped' : 'updated';
+          if (!d.published) note = d.publishingMode === 'review' ? 'review' : 'publish';
+        }
+      } catch (e) { console.error('stop one portal swap', e && e.status, e && e.message); if (e && e.status === 409) note = 'drafts'; }
+    } else if (page && page.slug && process.env.FRAMER_API_KEY && process.env.CRON_SECRET) {
       try {
         const r = await fetch(SITE_URL() + '/api/stopone-page', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(55000),
           headers: { Authorization: 'Bearer ' + process.env.CRON_SECRET, 'Content-Type': 'application/json' },
@@ -295,7 +319,8 @@ export async function stopOneDay(now = new Date()) {
       } catch (e) { console.error('stop one swap', e && e.message); }
     }
     const body = status === 'swapped' ? run.plan.song + ' is out today. Your Stop One artist page now shows it.'
-      : status === 'updated' ? run.plan.song + ' is out today. Your Stop One artist page is updated and goes live as soon as the Stop One team publishes the site today.'
+      : status === 'updated' ? run.plan.song + ' is out today. Your Stop One artist page is updated and goes live as soon as the Stop One team ' + (note === 'review' ? 'reviews it' : 'publishes the site') + ' today.'
+      : note === 'drafts' ? run.plan.song + ' is out today. Lil couldn’t switch your Stop One page because it has edits you haven’t submitted yet. Submit or undo them, then switch it to the new song: https://portal.stoponelinks.com/'
       : run.plan.song + ' is out today. Switch your Stop One artist page to it: https://portal.stoponelinks.com/';
     if (motionKept && status === 'swapped') await tellStopOneTeam('Motion cover to swap: ' + page.slug,
       'Lil Stoppp switched the Stop One artist page "' + page.slug + '" to "' + run.plan.song + '" and published it. The Hero Motion Cover still shows the last song because no new motion cover was made. Upload a new one in Framer when you can.');

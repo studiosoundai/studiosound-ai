@@ -845,6 +845,17 @@ function drawDesk(){
   else if(r.audio){const player=document.createElement('audio');player.controls=true;player.src=r.audio;result.append(player);}
   else if(r.report)result.append(reportNode(r.report));
   else if(r.text)result.append(tag('p',r.text));
+  if(deskId==='lil'&&r.page){   // Lil's Stop One page change waits for the artist's OK
+    const box=tag('div','','lilPage');box.style.cssText='margin:12px 0;padding:12px 14px;border:1px solid #00ffd1;border-radius:12px;background:rgba(0,255,209,.06)';
+    box.append(tag('b',r.page.done?'On your Stop One page':(r.page.show?'Add to your Stop One Shows':'Update your Stop One page')),tag('p',r.page.summary));
+    if(!r.page.done){const ok=document.createElement('button');ok.type='button';ok.className='askLil';ok.textContent='Approve: put it on my Stop One page';
+      ok.onclick=async()=>{ok.disabled=true;ok.textContent='Sending to Stop One…';
+        try{const d=await teamRuntime.posts({action:'page_apply',release:deskScope(),page:r.page,flyer_url:r.page.flyer||''});r.page.done=true;r.text+=' '+(d.reply||'Done.');void saveDeskRecord('lil',deskJobs.get('lil'));notice(d.reply||'Your Stop One page is updated.');}
+        catch(e){ok.disabled=false;ok.textContent='Approve: put it on my Stop One page';$('deskState').textContent=e.message||'Stop One didn’t take that. Try again.';}
+        if(deskId==='lil')drawDesk();};
+      box.append(ok);}
+    result.append(box);
+  }
   if(deskId==='lil'&&r.go?.length){   // Lil handed work to the crew: one tap to each desk
     const row=tag('div','','crewLinks');
     for(const g of r.go){const b=document.createElement('button');b.type='button';b.className='askLil';b.textContent=g.label;
@@ -923,7 +934,8 @@ async function lilDesk(input,update){
     }else go.push({desk:id,anchor:ANCHOR[t.crew]||'',note:t.brief,label:WHAT[t.crew]||('Open '+crewName(id)+'’s desk')});
   }
   if(designJob&&d.post_after)void designJob.then(r=>r&&lilPostArtwork(r.image,d.post_after)).catch(e=>notice(crewName('social')+' couldn’t set up the post: '+(e.message||'try again')+'.'));
-  return {text:d.reply||'Done.',drafts:d.drafts||[],go};
+  const page=d.page?{...d.page,flyer:d.page.show&&file&&file.type.startsWith('image')?media_url:(d.page.show?.flyerUrl||'')}:null;
+  return {text:d.reply||'Done.',drafts:d.drafts||[],go,page};
 }
 // Lil hands a crew member a job; it runs on their desk in the background and the result waits there
 async function crewRun(id,note,platform='meta'){
@@ -952,7 +964,8 @@ async function lilPostArtwork(image,post){
   const r=await teamRuntime.posts({action:'lil_post',release:deskScope(),post,media_url:url});
   document.dispatchEvent(new Event('studio-social-changed'));
   const n=(r.drafts||[]).length;
-  const lil=deskJobs.get('lil');if(lil?.result){lil.result.text+=' '+(n?crewName('social')+' has '+n+' draft'+(n===1?'':'s')+' with the artwork ready to approve.':r.reply||'');lil.result.drafts=r.drafts||[];void saveDeskRecord('lil',lil);if(deskId==='lil')drawDesk();}
+  const lil=deskJobs.get('lil');if(lil?.result?.page?.show&&!lil.result.page.flyer){lil.result.page.flyer=url;lil.result.page.summary+=' · with Kai’s flyer';}
+  if(lil?.result){lil.result.text+=' '+(n?crewName('social')+' has '+n+' draft'+(n===1?'':'s')+' with the artwork ready to approve.':r.reply||'');lil.result.drafts=r.drafts||[];void saveDeskRecord('lil',lil);if(deskId==='lil')drawDesk();}
   notice(n?crewName('social')+' put '+crewName('design')+'’s artwork in '+n+' post draft'+(n===1?'':'s')+'. Approve them on '+crewName('social')+'’s desk.':(r.reply||'No drafts were made.'));
 }
 

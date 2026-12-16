@@ -3,6 +3,7 @@ import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
 import { crewContext, contextText } from './_crew.js';
+import { portalReady, portalPages, pickPage, pageText, portalUpdate, portalAddShow } from './_stopone.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
 // Dev's release posts (from the Black Flag pilot handoff): drafts, artist approval, scheduling to Instagram,
@@ -73,7 +74,36 @@ function zonedToIso(local, zone = ZONE) {   // 'YYYY-MM-DDTHH:MM' in New York ti
 }
 const NEEDS_MEDIA = ['instagram', 'tiktok', 'youtube'];
 const PNAME = { instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', youtube: 'YouTube', tiktok: 'TikTok' };
-async function lilBrain({ note, artist, song, date, linked, media, kind, today, crew }) {
+// Lil's Stop One page change, checked before the artist sees it (and again when they approve it)
+const PAGE_FIELDS = ['song_title', 'release_type', 'short_description', 'spotify_link', 'apple_music_link', 'youtube_link', 'amazon_music_link', 'tidal_link', 'deezer_link', 'visualizer_youtube_link', 'instagram_link', 'tiktok_link', 'youtube_profile_link', 'facebook_link', 'x_link', 'album_cover', 'hero_image'];
+const FIELD_NAME = { song_title: 'release', release_type: 'release type', short_description: 'description', spotify_link: 'Spotify', apple_music_link: 'Apple Music', youtube_link: 'YouTube', amazon_music_link: 'Amazon Music', tidal_link: 'Tidal', deezer_link: 'Deezer', visualizer_youtube_link: 'video', instagram_link: 'Instagram', tiktok_link: 'TikTok', youtube_profile_link: 'YouTube channel', facebook_link: 'Facebook', x_link: 'X', album_cover: 'album cover', hero_image: 'hero image' };
+const httpsUrl = v => { try { const u = new URL(String(v || '').trim()); return u.protocol === 'https:' && !u.username && !u.password && u.href.length <= 2048 ? u.href : null; } catch (e) { return null; } };
+function pageProposal(raw, stopPage, media, kind, approvedShow) {
+  if (!raw || !stopPage) return null;
+  const base = { artistId: stopPage.id, artistName: stopPage.name };
+  if (raw.show) {
+    const s = approvedShow || raw.show, txt = (v, n) => String(v || '').trim().slice(0, n);
+    const startsAt = approvedShow ? (Number.isFinite(Date.parse(s.startsAt)) ? new Date(s.startsAt).toISOString() : null) : (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s.when || '') ? zonedToIso(s.when) : null);
+    const show = { title: txt(s.title, 100), startsAt, timezone: ZONE, venue: txt(s.venue, 120), city: txt(s.city, 80), region: txt(s.region, 80), ticketUrl: s.ticket_url || s.ticketUrl ? httpsUrl(s.ticket_url || s.ticketUrl) : null, flyerUrl: approvedShow ? null : (media && kind === 'image' ? media : null) };
+    if (!show.title || !show.startsAt || !show.venue || !show.city || Date.parse(show.startsAt) < Date.now()) return null;
+    const when = new Date(show.startsAt).toLocaleString('en-US', { timeZone: ZONE, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return { ...base, show, summary: show.title + ' · ' + when + ' · ' + show.venue + ', ' + show.city + (show.ticketUrl ? ' · tickets linked' : '') + (show.flyerUrl ? ' · with your flyer' : '') };
+  }
+  const fields = {};
+  for (const [k, v0] of Object.entries(raw.fields || {})) {
+    if (!PAGE_FIELDS.includes(k)) continue;
+    let v = String(v0 == null ? '' : v0).trim().slice(0, 2000);
+    if (k === 'album_cover' || k === 'hero_image') { v = v === 'ATTACHED' ? (media && kind === 'image' ? media : '') : (httpsUrl(v) && /\.supabase\.co\/storage\//.test(v) ? v : ''); if (!v) continue; }
+    else if (k.endsWith('_link')) { v = httpsUrl(v); if (!v) continue; }
+    else if (k === 'release_type' && !['Single', 'EP', 'Album', 'Mixtape', 'Video', 'New Project'].includes(v)) continue;
+    if (!v) continue;
+    fields[k] = v;
+  }
+  if (!Object.keys(fields).length) return null;
+  return { ...base, fields, summary: Object.keys(fields).map(k => (FIELD_NAME[k] || k) + (k.endsWith('_link') || k === 'album_cover' || k === 'hero_image' ? '' : ' “' + fields[k] + '”')).join(', ') };
+}
+
+async function lilBrain({ note, artist, song, date, linked, media, kind, today, crew, page }) {
   const sys = `You are Lil Stoppp, the head of this artist's crew in their StudioSound Artist Workspace (700 Studios). Lil Stoppp is a he. You talk like a sharp, warm music-industry assistant: short, direct, no emojis, no hype words.
 What the crew can do right now:
 - Dev (social media) posts to the artist's CONNECTED accounts: ${JSON.stringify(linked)} ("artist_fan_page" = fan page, "artist_own_page" = the artist's own page). You can hand Dev a post: you write the caption, Dev puts a draft on each account, and the artist taps Approve on Dev's desk. Nothing posts without the artist's approval.
@@ -91,11 +121,12 @@ You run the crew. When the artist asks for something, you hand it to the right p
 - "youtube" = Dev: YouTube upload
 - "release_run" = a full release run: one plan that masters, makes the cover and every size, writes the release package, makes merch, lyric videos, the YouTube premiere, daily clips, the calendar and the Stop One page update. Use it when they ask you to handle a whole release or 3+ of those things for one song.
 - To get a song mastered: drop the mix (WAV, AIFF, FLAC, MP3 or M4A) in the same "Photo, video or song" box on your desk and tap Ask; it goes straight to Nova's mastering desk, with a free preview before the full master. They can also open Nova on the studio floor.
-- The Stop One artist page switches to the new song and cover automatically on release day. Its shows, DSP links, songs and videos sections are being connected to the crew now; until then, if asked to change those, say the Stop One team will be able to update it for them soon and offer the socials.
+${page ? `- You can update their Stop One artist page (through the Stop One portal; the artist approves before it goes live): add a show to their Shows section (title, date and time, venue, city, ticket link; an attached flyer becomes the show image), or change the release, DSP links, video and social links. ${page}` : '- The Stop One artist page switches to the new song and cover automatically on release day. If they ask to change their Stop One page (shows, DSP links, songs, videos), tell them to do it in the Stop One portal at portal.stoponelinks.com for now, and offer the socials.'}
 What the crew knows right now:
 ${crew || 'Nothing loaded yet.'}
 Artist: ${artist || 'the artist'}. Current release: ${song || 'none'}${date ? ' out ' + date : ''}. Today (New York): ${today}.
-Reply ONLY with JSON: {"intent":"post"|"answer"|"crew"|"release_run","tasks":[{"crew":"design"|"release"|"ads"|"checklist"|"engineer"|"finance"|"merch"|"clips"|"youtube","brief":"what that crew member should make, specific, from the artist's words"}],"post_after_design":true|false,"reply":"what you say back, 1-4 sentences, plain words","caption":"the post caption if intent is post (write it in the artist's voice, with the key details from their message like date, city, venue, tickets; 1-3 short lines; up to 3 relevant hashtags at the end; no emojis)","platforms":["instagram"|"facebook"|"threads"|"tiktok"|"youtube"],"destination":"artist_fan_page"|"artist_own_page","when":"now" or "YYYY-MM-DDTHH:MM" in New York time if they said when}
+Reply ONLY with JSON: {"intent":"post"|"answer"|"crew"|"release_run"|"page","page":null or {"show":{"title":"","when":"YYYY-MM-DDTHH:MM New York time","venue":"","city":"","region":"state, optional","ticket_url":"https link or empty"}} or {"fields":{"song_title"|"release_type"|"short_description"|"spotify_link"|"apple_music_link"|"youtube_link"|"amazon_music_link"|"tidal_link"|"deezer_link"|"visualizer_youtube_link"|"instagram_link"|"tiktok_link"|"youtube_profile_link"|"facebook_link"|"x_link"|"album_cover"|"hero_image": "value (for album_cover or hero_image write ATTACHED to use their attached image)"}},"tasks":[{"crew":"design"|"release"|"ads"|"checklist"|"engineer"|"finance"|"merch"|"clips"|"youtube","brief":"what that crew member should make, specific, from the artist's words"}],"post_after_design":true|false,"reply":"what you say back, 1-4 sentences, plain words","caption":"the post caption if intent is post (write it in the artist's voice, with the key details from their message like date, city, venue, tickets; 1-3 short lines; up to 3 relevant hashtags at the end; no emojis)","platforms":["instagram"|"facebook"|"threads"|"tiktok"|"youtube"],"destination":"artist_fan_page"|"artist_own_page","when":"now" or "YYYY-MM-DDTHH:MM" in New York time if they said when}
+Use intent "page" (with "page" filled) when they ask to add a show or change something on their Stop One page; only include what they actually gave you, never invent dates, venues or links. A show they also want posted: intent "post" with "page" filled too, so it goes on the socials and the Shows section together. Release types: Single, EP, Album, Mixtape, Video, New Project.
 Use intent "crew" when they ask for work a crew member does (one or several tasks). If they want something made AND posted (like "make a flyer for my show Friday and post it"), return intent "post" with a "design" task and "post_after_design": true: Kai makes it, then Dev drafts the post with it. Use "answer" only for questions. Your reply says who is on it ("Kai's on the flyer, then Dev will put it up for your approval").
 Use intent "post" whenever they ask you to post, share, put up or announce something on their socials. For "all my socials" use every connected platform. If they want to post but nothing is attached and they named Instagram, TikTok or YouTube (or all), still return intent "post"; the app will ask them to attach it.`;
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -212,22 +243,27 @@ export default async function handler(req, res) {
         try { const p = await storedProfile(owner, d); linked[d] = p ? [...new Set((await channels(p)).map(c => c.platform))] : []; } catch (e) { linked[d] = []; }
       }
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
-      let brain;
+      let brain, stopPage = null;
       if (b.action === 'lil_post') {   // Kai finished the flyer Lil asked for: Dev drafts the post Lil already wrote
         const pp = b.post || {};
         brain = { intent: 'post', reply: '', caption: String(pp.caption || ''), platforms: Array.isArray(pp.platforms) ? pp.platforms : [], destination: pp.destination, when: pp.when };
       } else {
         let crew = '';
         try { crew = contextText(await crewContext(owner, w.accountEmail)); } catch (e) { crew = ''; }
-        brain = await lilBrain({ note, artist: String(b.artist || '').slice(0, 80), song: String(b.song || '').slice(0, 120), date: String(b.date || '').slice(0, 20), linked, media, kind, today, crew });
+        if (portalReady() && /stop ?one|page|show|concert|gig|perform|tour|spotify|apple|tidal|deezer|amazon|youtube|dsp|link|video|cover|release/i.test(note)) {
+          try { stopPage = pickPage(await portalPages(w.accountEmail), b.artist); } catch (e) { stopPage = null; }
+        }
+        brain = await lilBrain({ note, artist: String(b.artist || '').slice(0, 80), song: String(b.song || '').slice(0, 120), date: String(b.date || '').slice(0, 20), linked, media, kind, today, crew, page: stopPage ? pageText(stopPage) : '' });
       }
       let reply = String(brain.reply || '').slice(0, 900);
       const CREW = ['design', 'release', 'ads', 'checklist', 'engineer', 'finance', 'merch', 'clips', 'youtube'];
       const tasks = (Array.isArray(brain.tasks) ? brain.tasks : []).filter(t => t && CREW.includes(t.crew)).slice(0, 5).map(t => ({ crew: t.crew, brief: String(t.brief || note).slice(0, 1200) }));
       if (brain.intent === 'release_run') return res.json({ reply, drafts: [], release_run: true });
-      if (brain.intent !== 'post') return res.json({ reply, drafts: [], tasks });
+      const page = stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null;
+      if (brain.intent === 'page' && !page && stopPage) reply = reply || 'Tell me the date, time, venue and city and I’ll put it on your Stop One page.';
+      if (brain.intent !== 'post') return res.json({ reply, drafts: [], tasks, page });
       if (!media && brain.post_after_design && tasks.some(t => t.crew === 'design')) {   // post once Kai's artwork is ready
-        return res.json({ reply, drafts: [], tasks, post_after: { caption: String(brain.caption || '').slice(0, 2200), platforms: brain.platforms, destination: brain.destination, when: brain.when } });
+        return res.json({ reply, drafts: [], tasks, page: stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null, post_after: { caption: String(brain.caption || '').slice(0, 2200), platforms: brain.platforms, destination: brain.destination, when: brain.when } });
       }
       const dest = DESTINATIONS.includes(brain.destination) && (linked[brain.destination] || []).length ? brain.destination
         : DESTINATIONS.slice().sort((a, c) => (linked[c] || []).length - (linked[a] || []).length)[0];
@@ -253,7 +289,25 @@ export default async function handler(req, res) {
       }
       const whenText = due ? new Date(due).toLocaleString('en-US', { timeZone: ZONE, weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'as soon as you approve';
       reply = (reply ? reply + ' ' : '') + 'Dev has ' + drafts.length + ' draft' + (drafts.length === 1 ? '' : 's') + ' ready for ' + drafts.map(d => PNAME[d.platform]).join(', ') + ', posting ' + whenText + '. Open Dev’s desk and tap Approve on each one.' + (skipped.length ? ' Skipped ' + skipped.join(', ') + '.' : '');
-      return res.json({ reply, drafts, caption, tasks });
+      return res.json({ reply, drafts, caption, tasks, page: stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null });
+    }
+    if (b.action === 'page_apply') {   // the artist approved Lil's Stop One page change
+      if (!portalReady()) throw bad('The Stop One page connection isn’t switched on yet.', 409);
+      const p = b.page || {};
+      if (!uuid.test(p.artistId || '')) throw bad('Ask Lil again.');
+      const clean = pageProposal(p.show ? { show: { ...p.show, when: null } } : { fields: p.fields }, { id: p.artistId, name: p.artistName }, '', null, p.show);
+      if (!clean) throw bad('Ask Lil again.');
+      try {
+        if (clean.show) {
+          const flyer = typeof b.flyer_url === 'string' && /^https:\/\//.test(b.flyer_url) ? b.flyer_url : clean.show.flyerUrl || null;
+          await portalAddShow(w.accountEmail, clean.artistId, { ...clean.show, flyerUrl: flyer });
+          return res.json({ done: true, reply: 'It’s on your Stop One page: ' + clean.summary + '.' });
+        }
+        const d = await portalUpdate(w.accountEmail, clean.artistId, clean.fields);
+        return res.json({ done: true, reply: d.published ? 'Your Stop One page is updated and live.' : d.publishingMode === 'review' ? 'Sent to Stop One. It goes live once they review it (artist name changes need a check).' : 'Saved on your Stop One page. ' + (d.error || '') });
+      } catch (e) {
+        throw bad(e.status === 403 ? 'Your StudioSound email isn’t linked to that Stop One page. Use the same email you sign in to the Stop One portal with.' : e.message, e.status === 403 ? 403 : 409);
+      }
     }
     if (!uuid.test(b.id || '')) throw bad('Invalid post.');
     const target = scope + '&id=eq.' + b.id;
