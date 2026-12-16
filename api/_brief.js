@@ -18,7 +18,7 @@ async function postsToday(owner, day) {
   return { waiting, today: today.length, platforms: [...new Set(today.map(r => PNAME[r.platform] || r.platform))] };
 }
 
-export async function buildBrief(owner, ctx, names, alerts = []) {
+export async function buildBrief(owner, ctx, names, alerts = [], fans = {}) {
   const st = ctx.state || {}, day = todayNY();
   const pretty = new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const d = crewDigest(ctx, names), sections = [], needs = [...d.needs];
@@ -33,8 +33,11 @@ export async function buildBrief(owner, ctx, names, alerts = []) {
   const posts = await postsToday(owner, day);
   const dev = (d.sections.find(s => s.who === names.social) || { lines: [] }).lines.slice();
   if (posts.today) dev.unshift(plural(posts.today, 'post') + ' going out today on ' + posts.platforms.join(', ') + '.');
+  if (fans.line) dev.push(fans.line);
+  if (fans.need) needs.unshift(fans.need);
   if (posts.waiting) needs.unshift('Approve ' + plural(posts.waiting, 'post draft') + ' on ' + names.social + '’s desk.');
   for (const s of d.sections) sections.push(s.who === names.social ? { who: s.who, lines: dev } : s);
+  if (dev.length && !d.sections.some(s => s.who === names.social)) sections.push({ who: names.social, lines: dev });
   const filled = sections.filter(s => s.lines.length);
   return {
     title: 'Your brief for ' + pretty,

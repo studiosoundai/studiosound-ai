@@ -4,6 +4,7 @@ import { db } from './_watch.js';
 import { workspaceEligible } from './workspace.js';
 import { speak, spokenWeekly, saveVoiceNote } from './_voice.js';
 import { buildBrief, sendBrief } from './_brief.js';
+import { draftReplies, inboxCounts } from './_social-inbox.js';
 import { crewContext, crewDigest, releaseMove, findAlerts, saveMessage, sendCrewEmail, markEmailed, crewEmailHtml, plainText, prefsOf, byOwner } from './_crew.js';
 
 // Daily crew run (Vercel cron, 9am New York). For every Artist Workspace account that has opened its inbox:
@@ -51,12 +52,17 @@ export default async function handler(req, res) {
         try { await refreshSocial(t.owner_id); } catch (e) { console.error('social numbers', e && e.message); }   // bundle.social analytics (Pro plan)
         const prefs = prefsOf(t), ctx = await crewContext(t.owner_id, email), st = ctx.state || {};
         const names = { lil: st.agent || 'Lil Stoppp', release: 'Jules', social: 'Dev', fox: 'Blixy', finance: 'Carmen' };
+        // new comments and DMs: Lil drafts the replies now so they're waiting when the artist opens Dev's desk
+        let fans = null;
+        try { await draftReplies(t.owner_id, { artist: st.artist, song: st.song }); fans = await inboxCounts(t.owner_id, new Date(Date.now() - (weekly ? 7 : 1) * 864e5).toISOString()); } catch (e) { console.error('fan replies', e && e.message); }
+        const fanLine = fans && (fans.comments || fans.dms) ? `${fans.comments} new comment${fans.comments === 1 ? '' : 's'} and ${fans.dms} DM${fans.dms === 1 ? '' : 's'}${weekly ? ' this week' : ''}. ${fans.drafted ? `I drafted replies to ${fans.drafted}.` : ''}`.trim() : '';
+        const fanNeed = fans && fans.drafted ? `Send or skip ${fans.drafted} repl${fans.drafted === 1 ? 'y' : 'ies'} Lil wrote, on ${names.social}’s desk (Comments & DMs).` : '';
         const found = findAlerts(ctx, t.alert_state || {});
         const alertLines = t.alert_state && prefs.alerts ? found.alerts : [];
         // the daily brief carries the release move and the alerts; Mondays get the weekly crew update instead
         const daily = prefs.daily && !weekly;
         if (daily) {
-          const r = await sendBrief(t, await buildBrief(t.owner_id, ctx, names, alertLines), 'daily-' + day);
+          const r = await sendBrief(t, await buildBrief(t.owner_id, ctx, names, alertLines, { line: fanLine, need: fanNeed }), 'daily-' + day);
           if (r.saved) report.daily = (report.daily || 0) + 1; if (r.emailed) report.emailed++;
         }
         // release week
@@ -75,6 +81,8 @@ export default async function handler(req, res) {
         // Monday crew update
         if (weekly && prefs.weekly) {
           const d = crewDigest(ctx, names);
+          if (fanLine) { const dev = d.sections.find(x => x.who === names.social); if (dev) dev.lines.push(fanLine); else d.sections.push({ who: names.social, lines: [fanLine] }); }
+          if (fanNeed) d.needs.unshift(fanNeed);
           if (d.sections.some(s => s.lines.length) || d.needs.length) {
             let voiceUrl = null;
             if (prefs.voice && t.email) {   // a one-minute voice note from Lil, linked in the email

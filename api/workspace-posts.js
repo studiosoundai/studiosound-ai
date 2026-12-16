@@ -3,6 +3,7 @@ import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
 import { crewContext, contextText } from './_crew.js';
+import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel } from './_social-inbox.js';
 import { portalReady, portalPages, pickPage, pageText, portalUpdate, portalAddShow } from './_stopone.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
@@ -181,12 +182,23 @@ export default async function handler(req, res) {
       if (st.connected && !st.picked && st.channels.length === 1 && ['facebook', 'instagram', 'youtube'].includes(b.platform)) {   // only one Page or channel: pick it for them
         try { await setChannel(profile, b.platform, st.channels[0].id); st = await connectState(profile, b.platform); st.picked = st.picked || st.channels[0].id; } catch (e) {}
       }
+      // just connected Instagram / Facebook: turn on DMs and new-comment alerts for it (needs the messages permission from the login)
+      if (st.connected && (st.picked || !st.channels.length)) st.dms = await enableDMs(profile, b.platform);
       // just connected: ask bundle.social for this account's numbers now instead of waiting for its daily refresh (6 a day max; best effort)
       if (st.connected && (st.picked || !st.channels.length)) {
         try { await bs('analytics/social-account/force', { method: 'POST', body: { teamId: profile, platformType: TYPE[b.platform] } }); } catch (e) {}
       }
       return res.json(st);
     }
+    // Comments & DMs on Dev's desk: Lil's drafted replies wait here until the artist sends or skips them
+    if (b.action === 'inbox') {
+      if (b.draft) { try { const st = (await db('workspace_room_state?owner_id=eq.' + encodeURIComponent(owner) + '&select=state'))?.[0]?.state || {}; await draftReplies(owner, { artist: String(b.artist || st.artist || '').slice(0, 80), song: st.song, link: typeof b.link === 'string' && /^https:\/\/[^\s]+$/.test(b.link) ? b.link.slice(0, 300) : null }); } catch (e) { console.error('draft replies', e.message); } }
+      const [items, counts, fun] = await Promise.all([listInbox(owner), inboxCounts(owner), funnels(owner)]);
+      return res.json({ items: items || [], counts, funnels: fun.map(f => ({ platform: f.platform, keyword: f.keyword, message: f.message, status: f.status })) });
+    }
+    if (b.action === 'inbox_send') { if (!uuid.test(b.id || '')) throw bad('Pick a message.'); return res.json(await sendReply(owner, b.id, b.text)); }
+    if (b.action === 'inbox_skip') { if (!uuid.test(b.id || '')) throw bad('Pick a message.'); await skipItem(owner, b.id); return res.json({ ok: true }); }
+    if (b.action === 'funnel') return res.json({ results: await setFunnel(owner, { keyword: b.keyword, message: b.message, on: b.on !== false }) });
     if (b.action === 'clips' || b.action === 'stop') {
       if (!uuid.test(b.series || '')) throw bad('Invalid clip series.');
       const series = scope + '&series_id=eq.' + b.series;

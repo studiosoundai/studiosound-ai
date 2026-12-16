@@ -90,7 +90,9 @@ export async function connectDirect(teamId, platform, redirect) {
     ...(platform === 'instagram' ? { instagramConnectionMethod: 'INSTAGRAM' } : {}),
     // Facebook: ask for Meta's business scopes too, so Pages owned through a business portfolio show up,
     // and don't silently reuse whichever Facebook account is already logged in on the phone
-    ...(platform === 'facebook' ? { withBusinessScope: true, disableAutoLogin: true } : {}) };
+    ...(platform === 'facebook' ? { withBusinessScope: true, disableAutoLogin: true } : {}),
+    // Instagram and Facebook: also ask for messages, so Lil can answer DMs and comment-to-DM works
+    ...(platform === 'instagram' || platform === 'facebook' ? { withMessagingScope: true } : {}) };
   const d = await bs('social-account/connect', { method: 'POST', body });
   let u; try { u = new URL(d.url); } catch (e) { throw fail('Couldn’t open the sign-in page.'); }
   if (u.protocol !== 'https:' || u.username || u.password || !oauthHostOk(u.hostname)) throw fail('Couldn’t open the sign-in page.');

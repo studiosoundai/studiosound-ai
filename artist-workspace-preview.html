@@ -441,6 +441,17 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <label>Posting time <span id="postZone"></span><input id="postTime" type="datetime-local"></label>
     <div class="crewLinks"><button type="button" id="postSave">Save draft</button><button type="button" id="postNew">New post</button></div>
     <p id="postMessage" role="status"></p><h4>Posting queue</h4><div id="postRows"></div>
+    <section id="devInbox" class="clipDrops"><h3>Comments &amp; DMs</h3>
+      <p class="help" id="inboxSummary">New comments and DMs from your Instagram, Facebook and TikTok land here. Lil drafts a reply for each one; nothing goes out until you tap Send.</p>
+      <div class="crewLinks"><button type="button" id="inboxDraft">Have Lil draft replies</button><button type="button" id="inboxRefresh">Refresh</button></div>
+      <div id="inboxRows"></div>
+      <h4>Comment-to-DM</h4>
+      <p class="help">When a fan comments your word on any Instagram or Facebook post, they get your message and link in a DM, and a “check your DMs” reply under their comment.</p>
+      <label>Word fans comment<input id="funnelWord" maxlength="40" placeholder="WAVE"></label>
+      <label>DM they get<textarea id="funnelText" rows="2" maxlength="900" placeholder="Here it is 🔥 https://…"></textarea></label>
+      <div class="crewLinks"><button type="button" id="funnelOn">Turn on comment-to-DM</button><button type="button" id="funnelOff" hidden>Turn it off</button></div>
+      <p id="funnelOut" role="status"></p>
+    </section>
     <section id="clipDrops" class="clipDrops"><h3>Daily clip drops</h3>
     <p class="help">Pick one video. Dev cuts it into vertical clips and, once you approve, posts one a day to your Reels, Facebook, Shorts and TikTok.</p>
     <div class="deskFields"><label>Video<select id="clipSource"><option value="">Choose one of my StudioSound videos…</option></select></label>
@@ -954,6 +965,48 @@ async function crewRun(id,note,platform='meta'){
     return result;
   }catch(err){if(valid()){deskJobs.set(id,{status:err.message||'Try again.'});if(deskId===id)drawDesk();}throw err;}
 }
+// Comments & DMs on Dev's desk
+(()=>{
+  const box=$('devInbox');if(!box)return;
+  const rows=$('inboxRows'),sum=$('inboxSummary'),out=$('funnelOut');let busy=false,loaded=false;
+  const PN={instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',youtube:'YouTube',threads:'Threads'};
+  const linkFrom=()=>($('funnelText').value.match(/https:\/\/\S+/)||[''])[0];
+  const ago=t=>{const m=Math.round((Date.now()-Date.parse(t))/60000);return m<60?m+'m':m<1440?Math.round(m/60)+'h':Math.round(m/1440)+'d';};
+  async function load(draft){
+    if(busy||!teamRuntime?.posts)return;busy=true;if(draft)sum.textContent='Lil is writing replies…';
+    try{
+      const d=await teamRuntime.posts({action:'inbox',release:deskScope(),draft:!!draft,artist:s.artist,link:linkFrom()||undefined});loaded=true;
+      const c=d.counts||{};sum.textContent=d.items?.length?(c.comments+' comment'+(c.comments===1?'':'s')+' and '+c.dms+' DM'+(c.dms===1?'':'s')+' waiting · '+c.drafted+' with Lil’s reply ready'):'No new comments or DMs. They show up here as they come in.';
+      rows.replaceChildren(...(d.items||[]).map(item=>{
+        const row=document.createElement('div');row.className='postRow';row.style.cssText='display:block;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)';
+        const head=document.createElement('div');head.style.cssText='font-size:12px;opacity:.75';head.textContent=(item.kind==='dm'?'DM':'Comment')+' · '+(PN[item.platform]||item.platform)+' · '+(item.author||'fan')+' · '+ago(item.received_at);
+        const body=document.createElement('p');body.style.margin='4px 0 6px';body.textContent=item.body||'';
+        const ta=document.createElement('textarea');ta.rows=2;ta.maxLength=item.kind==='dm'?1000:(item.platform==='tiktok'?150:2200);ta.value=item.draft||'';ta.placeholder='Write a reply, or tap “Have Lil draft replies”';ta.style.width='100%';
+        const msg=document.createElement('p');msg.role='status';msg.style.cssText='font-size:12px;margin:4px 0';msg.textContent=item.error||'';
+        const send=document.createElement('button');send.type='button';send.textContent=item.kind==='dm'?'Send DM':'Reply';
+        const skip=document.createElement('button');skip.type='button';skip.textContent='Skip';
+        send.onclick=async()=>{send.disabled=skip.disabled=true;msg.textContent='Sending…';
+          try{const r=await teamRuntime.posts({action:'inbox_send',release:deskScope(),id:item.id,text:ta.value});msg.textContent=r.already?'Already sent.':'Sent.';row.style.opacity=.5;}
+          catch(e){msg.textContent=e.message;send.disabled=skip.disabled=false;}};
+        skip.onclick=async()=>{skip.disabled=true;try{await teamRuntime.posts({action:'inbox_skip',release:deskScope(),id:item.id});row.remove();}catch(e){msg.textContent=e.message;skip.disabled=false;}};
+        const btns=document.createElement('div');btns.className='crewLinks';btns.append(send,skip);
+        row.append(head,body,ta,btns,msg);return row;}));
+      const f=(d.funnels||[]).find(x=>x.status==='active');
+      if(f){if(!$('funnelWord').value)$('funnelWord').value=f.keyword;if(!$('funnelText').value)$('funnelText').value=f.message;out.textContent='On: fans who comment “'+f.keyword+'” get your DM.';}
+      $('funnelOff').hidden=!f;
+    }catch(e){sum.textContent=e.message||'Couldn’t load comments.';}
+    finally{busy=false;}
+  }
+  $('inboxDraft').onclick=()=>load(true);$('inboxRefresh').onclick=()=>load(false);
+  const setFunnel=async on=>{out.textContent=on?'Setting it up…':'Turning it off…';
+    try{const r=await teamRuntime.posts({action:'funnel',release:deskScope(),on,keyword:$('funnelWord').value,message:$('funnelText').value});
+      const res=r.results||[];out.textContent=on?(res.filter(x=>x.ok).map(x=>(PN[x.platform]||x.platform)+(x.account?' '+x.account:'')).join(', ')||'Nothing')+' on.'+res.filter(x=>!x.ok).map(x=>' '+(PN[x.platform]||x.platform)+': '+x.error).join(''):'Comment-to-DM is off.';$('funnelOff').hidden=!on;}
+    catch(e){out.textContent=e.message;}};
+  $('funnelOn').onclick=()=>setFunnel(true);$('funnelOff').onclick=()=>setFunnel(false);
+  if(!$('funnelWord').value&&s.song)$('funnelWord').placeholder=String(s.song).toUpperCase().slice(0,40);
+  // load when Dev's desk opens (and draft if anything new is waiting)
+  new MutationObserver(()=>{if(!$('devQueue').hidden)load(!loaded);}).observe($('devQueue'),{attributes:true,attributeFilter:['hidden']});
+})();
 // Spoken or typed commands from Lil's inbox run on his desk, the same as typing them there
 window.lilLooksLikeCommand=t=>!/^\s*(how|what|why|when|where|who|which|is|are|do|does|did|should|could)\b/i.test(t)&&/\b(post|share|announce|make|create|design|draw|build|master|add|put|update|change|swap|plan|schedule|clip|cut|upload|send|draft|run|handle|promote|book|list)\b/i.test(t);
 window.lilCommand=async text=>{
