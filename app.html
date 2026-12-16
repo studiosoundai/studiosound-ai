@@ -1381,7 +1381,7 @@ body{overflow:auto;height:auto;}
       <div class="generator" style="align-items:start;">
         <div class="gen-panel">
           <div class="gen-title">📊 Song Report Card</div>
-          <div class="gen-sub">How is your song really doing? Add screenshots of your stats and get it in plain words: what's working, what's slowing down, where it's hitting, and your next move.</div>
+          <div class="gen-sub">How is your song really doing? Add screenshots of your stats (Spotify, Apple, your distributor) and get it in plain words: what's working, what's slowing down, where it's hitting, and your next move. If your socials or YouTube are connected in the Workspace, those numbers come in on their own.</div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">Song title <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="rc-title" placeholder="The song you want a report on"/></div>
             <div class="form-group"><label class="form-label">Artist name <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="rc-artist" placeholder="As it appears on Spotify"/></div>
@@ -4411,12 +4411,12 @@ async function rcGenerate() {
   const title = document.getElementById('rc-title').value.trim(), artist = document.getElementById('rc-artist').value.trim();
   const err = document.getElementById('rc-error'); err.style.display = 'none';
   if (!title || !artist) { err.textContent = 'Add the song title and your artist name.'; err.style.display = 'block'; return; }
-  if (!rcItems.length) { err.textContent = 'Add at least one screenshot of your stats.'; err.style.display = 'block'; return; }
+  // no screenshots is fine when their socials or YouTube are connected: the server says if there's nothing to read
   const btn = document.getElementById('rc-btn'); btn.disabled = true;
   document.getElementById('rc-placeholder').style.display = 'none';
   document.getElementById('rc-result').style.display = 'none';
   document.getElementById('rc-loading').classList.add('active');
-  const lt = document.getElementById('rc-loading-text'); lt.textContent = 'Reading your numbers...';
+  const lt = document.getElementById('rc-loading-text'); lt.textContent = rcItems.length ? 'Reading your numbers...' : 'Pulling your connected numbers...';
   const tm = setTimeout(() => { lt.textContent = 'Writing your report card...'; }, 12000);
   try {
     const previous = await rcPrevious(title);
@@ -4455,6 +4455,11 @@ function rcRender(saved) {
     const up = /^\+|↑/.test(n.change || ''), down = /^-|−|↓/.test(n.change || '');
     return '<div class="rc-num"><div class="l">' + rcEsc(n.label) + '</div><div class="v">' + rcEsc(n.value) + (n.change ? '<span class="c ' + (up ? 'up' : down ? 'down' : '') + '">' + rcEsc(n.change) + '</span>' : '') + '</div></div>';
   }).join('') + '</div>';
+  const so = c.social || {}, rcN = n => n == null ? '\u2014' : n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e4 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + 'K' : Number(n).toLocaleString();
+  if ((so.accounts || []).length) h += '<div class="rc-sec"><div class="t" style="color:var(--L-ink,var(--neon));">YOUR SOCIALS</div><div class="rc-nums" style="margin:0;">' + so.accounts.map(a =>
+    '<div class="rc-num"><div class="l">' + rcEsc(a.platform) + ' followers</div><div class="v">' + rcN(a.followers) + (a.followers_change ? '<span class="c ' + (a.followers_change > 0 ? 'up' : 'down') + '">' + (a.followers_change > 0 ? '+' : '\u2212') + rcN(Math.abs(a.followers_change)) + ' this week</span>' : '') + '</div></div>').join('') + '</div></div>';
+  if ((so.posts || []).length) h += '<div class="rc-sec"><div class="t" style="color:var(--L-ink,var(--neon));">THIS SONG\u2019S BEST POSTS</div><div class="rc-where">' + so.posts.map(p =>
+    '<div><b>' + rcEsc(p.platform) + (p.part ? ' \u00b7 Part ' + p.part : '') + '</b><span>' + rcN(p.views) + ' views' + (p.likes != null ? ' \u00b7 ' + rcN(p.likes) + ' likes' : '') + (p.url ? ' \u00b7 <a href="' + rcEsc(p.url) + '" target="_blank" rel="noopener" style="color:var(--L-ink,var(--neon));">open</a>' : '') + '</span></div>').join('') + '</div></div>';
   if (c.vs_last) h += '<div class="rc-sec"><div class="t" style="color:var(--L-blue,#8fb0ff);">SINCE YOUR LAST REPORT</div><div style="color:var(--L-text2,#e8e8f5);font-size:12.5px;line-height:1.55;">' + rcEsc(c.vs_last) + '</div></div>';
   if ((c.working || []).length) h += '<div class="rc-sec rc-ok"><div class="t">WHAT\u2019S WORKING</div><ul>' + c.working.map(x => '<li>' + rcEsc(x) + '</li>').join('') + '</ul></div>';
   if ((c.watch || []).length) h += '<div class="rc-sec rc-watch"><div class="t">KEEP AN EYE ON</div><ul>' + c.watch.map(x => '<li>' + rcEsc(x) + '</li>').join('') + '</ul></div>';

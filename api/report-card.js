@@ -1,4 +1,28 @@
 import { checkAndCount, logGeneration, hasEarlyAccess, accountUser } from './_usage.js';
+import { socialSummary } from './_social-stats.js';
+import { db } from './_watch.js';
+
+// Social numbers from the Artist Workspace's connected accounts (bundle.social analytics, saved daily):
+// followers per account and how this song's posts and clips are doing. Empty when nothing is connected.
+async function socialFor(owner, title) {
+  try {
+    const s = await socialSummary(owner);
+    const t = String(title || '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().replace(/\s+/g, ' ').slice(0, 60);
+    let posts = [];
+    if (t.length >= 2) {
+      const like = encodeURIComponent('"*' + t + '*"');
+      posts = (await db('workspace_social_posts?owner_id=eq.' + encodeURIComponent(owner) + '&stats=not.is.null&or=(caption.ilike.' + like + ',release_key.ilike.' + like + ')&select=platform,caption,clip_index,due_at,public_url,stats&order=due_at.desc&limit=40')) || [];
+    }
+    const NAME = { instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', youtube: 'YouTube', tiktok: 'TikTok' };
+    const song_posts = posts.filter(p => p.stats && (p.stats.views != null || p.stats.likes != null)).map(p => ({
+      platform: NAME[p.platform] || p.platform, part: p.clip_index != null ? p.clip_index + 1 : null, day: String(p.due_at || '').slice(0, 10), url: p.public_url || null,
+      views: p.stats.views, likes: p.stats.likes, comments: p.stats.comments, shares: p.stats.shares, saves: p.stats.saves,
+    }));
+    const accounts = (s.accounts || []).filter(a => a.followers != null).map(a => ({ platform: a.name, followers: a.followers, followers_change: a.followers_change, views: a.views }));
+    if (!accounts.length && !song_posts.length) return null;
+    return { updated: s.updated, accounts, song_posts, by_platform: s.platforms || [] };
+  } catch (e) { return null; }
+}
 
 // Song Report Card: "how is my song doing?" in plain words, with the next move.
 // GET                                   -> { enabled }
@@ -94,7 +118,9 @@ export default async function handler(req, res) {
   const title = clip(body.title, 120).trim(), artist = clip(body.artist, 120).trim();
   const images = (Array.isArray(body.images) ? body.images : []).filter(x => typeof x === 'string' && /^data:image\/(png|jpe?g|webp);base64,/.test(x) && x.length < 2500000).slice(0, 6);
   const files = (Array.isArray(body.files) ? body.files : []).filter(f => f && typeof f.text === 'string').slice(0, 3).map(f => ({ name: clip(f.name, 80), text: clip(f.text, 20000) }));
-  if (!images.length && !files.length) return res.status(400).json({ error: 'Add at least one screenshot or downloaded file.' });
+  const pubIn = body.public_numbers && typeof body.public_numbers === 'object', ytIn = body.youtube_studio && typeof body.youtube_studio === 'object';
+  const social = await socialFor(user.id, title);
+  if (!images.length && !files.length && !social && !ytIn && !pubIn) return res.status(400).json({ error: 'Add at least one screenshot of your stats, or connect your socials or YouTube so we can pull your numbers.' });
 
   const gate = await checkAndCount(req, 'report_card');
   if (!gate.ok) return res.status(gate.status).json({ error: gate.error, plan: gate.plan || null });
@@ -104,8 +130,11 @@ export default async function handler(req, res) {
     const content = [{ type: 'text', text: `Song: "${title || 'unknown'}" by ${artist || 'unknown'}. Read every number from these ${images.length} screenshot(s)` + (files.length ? ` and ${files.length} downloaded file(s)` : '') + '.' }];
     images.forEach(u => content.push({ type: 'image_url', image_url: { url: u, detail: 'high' } }));
     files.forEach(f => content.push({ type: 'text', text: `FILE ${f.name}:\n${f.text}` }));
-    const metrics = await ai([{ role: 'system', content: EXTRACT }, { role: 'user', content }], 2500);
-    if (!Array.isArray(metrics.stats) || !metrics.stats.length) {
+    const uploads = images.length + files.length > 0;
+    const metrics = uploads ? await ai([{ role: 'system', content: EXTRACT }, { role: 'user', content }], 2500)
+      : { sources: [], period: 'last 7 days', scope: 'artist', stats: [] };   // no screenshots: connected accounts only
+    if (!uploads) metrics.sources = [social && 'Your connected socials', ytIn && 'YouTube Studio', pubIn && 'Public stats'].filter(Boolean);
+    if (uploads && (!Array.isArray(metrics.stats) || !metrics.stats.length)) {
       return res.status(422).json({ error: 'We couldn’t read any numbers from those. Try clear screenshots of your Spotify for Artists or distributor stats pages.' });
     }
 
@@ -116,9 +145,10 @@ export default async function handler(req, res) {
     const card = await ai([
       { role: 'system', content: WRITE },
       { role: 'user', content: `Today is ${new Date().toISOString().slice(0, 10)}. Song: "${title || 'this song'}" by ${artist || 'the artist'}.` + (body.notes ? `\nWhat the artist wants: ${clip(body.notes, 300)}` : '') +
-        `\n\nNUMBERS READ FROM THEIR DASHBOARDS:\n${JSON.stringify(metrics).slice(0, 12000)}` +
+        (uploads ? `\n\nNUMBERS READ FROM THEIR DASHBOARDS:\n${JSON.stringify(metrics).slice(0, 12000)}` : `\n\nNo screenshots this time: write the card from their connected numbers below only, and say in the summary that streaming numbers (Spotify, Apple) come in when they add screenshots.`) +
         (prev ? `\n\nTHEIR LAST REPORT CARD'S NUMBERS (for vs_last):\n${prev}` : '\n\nNo last report card.') +
         (pub ? `\n\nPUBLIC NUMBERS WE TRACK EVERY WEEK FOR THIS ARTIST (this_week vs week_before): Last.fm listeners/plays (artist, and "latest" = their newest song), Deezer fans, each song's Deezer rank (higher = more popular on Deezer right now) and public Deezer playlists, Apple Music top-100 chart spots by country, YouTube channel subscribers/views and their newest videos' views, Genius lyric-page views, and real YouTube comments. Use them: say what changed week to week, mention any chart spot, and if comments are included, add one "working" or "watch" point that sums up what commenters are saying in plain words (what they quote or ask for, where they're from) without quoting usernames. Numbers here are for the whole artist unless they name a song:\n${pub}` : '') +
+        (social ? `\n\nTHEIR SOCIAL ACCOUNTS (connected in their StudioSound Artist Workspace; numbers from the platforms themselves). "accounts" = followers on each account now and the change over the last week: that is the whole artist account, not just this song. "song_posts" = their posts and clips about THIS song (part = which clip of the daily clip drop) with views, likes, comments, shares and saves. "by_platform" = average views per post by platform over the last two weeks. Use these for numbers, what's working and what to watch (e.g. which platform the clips do best on, a clip that took off, followers growing during release week). If they posted clips, one move can build on the best one:\n${JSON.stringify(social).slice(0, 6000)}` : '') +
         (yts ? `\n\nTHEIR PRIVATE YOUTUBE STUDIO NUMBERS (from their connected channel; YouTube's own data, so trust it over guesses; "week" vs "prev_week" are the last 7 settled days vs the 7 before; traffic, countries, cities, formats, audience and top_videos cover the last 28 days; retention is for their top video). Use them: views and watch-time change, subscribers gained vs lost, where views come from (search, Shorts feed, suggested, outside links), Shorts vs long videos, top cities and countries (add them to "where"), who's watching (age/gender), and where viewers drop off in the top video (if half are gone in the first seconds, a "watch" point about a faster start). Whole channel unless a video is named:\n${yts}` : '') },
     ], 1800);
 
@@ -132,6 +162,10 @@ export default async function handler(req, res) {
     card.where = (Array.isArray(card.where) ? card.where : []).slice(0, 5).map(w => ({ place: clip(w && w.place, 60), why: clip(w && w.why, 120) })).filter(w => w.place);
     card.moves = (Array.isArray(card.moves) ? card.moves : []).slice(0, 3).map(m => ({ text: clip(m && m.text, 300), tool: TOOLS.includes(m && m.tool) ? m.tool : '' })).filter(m => m.text);
     card.sources = arr(metrics.sources, 4, 60); card.period = clip(metrics.period, 60); card.scope = clip(metrics.scope, 20);
+    if (social) card.social = {   // shown as their own tiles on the card
+      accounts: social.accounts.slice(0, 5),
+      posts: [...social.song_posts].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 3),
+    };
 
     logGeneration(gate.userId, 'report_card', { title, artist, images: images.length, files: files.length, actor: gate.actingAs ? gate.actorEmail : null }, { metrics, card });
     return res.status(200).json({ card, metrics });
