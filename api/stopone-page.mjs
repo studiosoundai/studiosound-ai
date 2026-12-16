@@ -75,6 +75,22 @@ export default async function handler(req, res) {
     if (req.method === 'GET' && req.query && 'inspect' in req.query) {
       if (!cron && !(await founder(req))) return res.status(401).json({ error: 'Not allowed' });
       const q = req.query;
+      if (q.inspect === 'all') {   // founders: every collection's fields (with reference targets) and one page's values, read-only
+        const data = await withFramer(async framer => {
+          const cols = await framer.getCollections(), out = [];
+          for (const c of cols) {
+            const fields = await c.getFields(), items = await c.getItems();
+            const pick = (typeof q.slug === 'string' && items.find(i => i.slug === q.slug)) || items[0];
+            const val = v => !v ? null : typeof v.value === 'string' ? v.value.replace(/<[^>]+>/g, ' ').slice(0, 120) : Array.isArray(v.value) ? '[' + v.value.length + ' refs]' : v.value && typeof v.value === 'object' ? (v.value.url ? 'file/image' : JSON.stringify(v.value).slice(0, 80)) : v.value;
+            out.push({ name: c.name, items: items.length, slugs: items.slice(0, 12).map(i => i.slug),
+              fields: fields.map(f => ({ name: f.name, type: f.type, ...(f.collectionId ? { refersTo: (cols.find(x => x.id === f.collectionId) || {}).name || f.collectionId } : {}), ...(f.type === 'enum' ? { cases: f.cases.map(x => x.name) } : {}) })),
+              sample: pick ? { slug: pick.slug, values: Object.fromEntries(fields.map(f => [f.name, val(pick.fieldData[f.id])])) } : null });
+          }
+          return { collections: out };
+        });
+        console.log('stopone-map ' + JSON.stringify(data));   // founder asked for this map from the Staff page; read in the logs to plan page updates
+        return res.json(data);
+      }
       if (typeof q.slug === 'string' && /^[a-z0-9-]{1,80}$/.test(q.slug) && typeof q.song === 'string' && q.song.trim() && q.song.length <= 120) {
         const preview = await withFramer(async framer => {
           const { collection, fields } = await artistCollection(framer);

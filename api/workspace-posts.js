@@ -77,8 +77,9 @@ async function lilBrain({ note, artist, song, date, linked, media, kind, today }
 What the crew can do right now:
 - Dev (social media) posts to the artist's CONNECTED accounts: ${JSON.stringify(linked)} ("artist_fan_page" = fan page, "artist_own_page" = the artist's own page). You can hand Dev a post: you write the caption, Dev puts a draft on each account, and the artist taps Approve on Dev's desk. Nothing posts without the artist's approval.
 - Instagram, TikTok and YouTube need a photo or video (YouTube needs a video). Facebook and Threads can post text alone. Threads captions max 500 characters.
-- The artist attaches a photo or video with the "Photo or video" box right above the Ask button on your desk.${media ? ` They attached a ${kind || 'file'} this time.` : ' Nothing is attached this time.'}
-- Kai makes covers and flyers (Cover Art), Jules plans releases, Nova masters, Carmen does earnings, Blixy handles Zliing merch orders. Dev also runs daily clip drops from a video.
+- The artist attaches a photo, video or song with the "Photo, video or song" box right above the Ask button on your desk.${media ? ` They attached a ${kind || 'file'} this time.` : ' Nothing is attached this time.'}
+- Kai makes covers and flyers (Cover Art), Jules plans releases, Nova masters songs, Carmen does earnings, Blixy handles Zliing merch orders. Dev also runs daily clip drops from a video.
+- To get a song mastered: drop the mix (WAV, AIFF, FLAC, MP3 or M4A) in the same "Photo, video or song" box on your desk and tap Ask; it goes straight to Nova's mastering desk, with a free preview before the full master. They can also open Nova on the studio floor.
 - The Stop One artist page switches to the new song and cover automatically on release day. It doesn't have a shows or flyer section yet, so you can't put a show flyer there; say so plainly if asked and offer the socials instead.
 Artist: ${artist || 'the artist'}. Current release: ${song || 'none'}${date ? ' out ' + date : ''}. Today (New York): ${today}.
 Reply ONLY with JSON: {"intent":"post"|"answer","reply":"what you say back, 1-4 sentences, plain words","caption":"the post caption if intent is post (write it in the artist's voice, with the key details from their message like date, city, venue, tickets; 1-3 short lines; up to 3 relevant hashtags at the end; no emojis)","platforms":["instagram"|"facebook"|"threads"|"tiktok"|"youtube"],"destination":"artist_fan_page"|"artist_own_page","when":"now" or "YYYY-MM-DDTHH:MM" in New York time if they said when}
@@ -209,7 +210,7 @@ export default async function handler(req, res) {
       const caption = String(brain.caption || '').trim().slice(0, 2200);
       if (!caption) return res.json({ reply: reply || 'Tell me what the post should say and I’ll set it up.', drafts: [] });
       if (!media && want.some(p => NEEDS_MEDIA.includes(p))) {
-        return res.json({ reply: 'Attach the flyer with the “Photo or video” box right above the Ask button, then tap Ask again. I’ll put it on ' + want.map(p => PNAME[p]).join(', ') + ' with this caption: “' + caption + '”', drafts: [], needs_media: true });
+        return res.json({ reply: 'Attach the flyer with the “Photo, video or song” box right above the Ask button, then tap Ask again. I’ll put it on ' + want.map(p => PNAME[p]).join(', ') + ' with this caption: “' + caption + '”', drafts: [], needs_media: true });
       }
       const skipped = [];
       want = want.filter(p => { if (p === 'youtube' && kind !== 'video') { skipped.push('YouTube (it only takes videos)'); return false; } return true; });

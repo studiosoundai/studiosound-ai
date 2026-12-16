@@ -1935,6 +1935,12 @@ body{overflow:auto;height:auto;}
         <div id="gf-list"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
         <div class="mx-note" style="margin-top:12px;">Giving a plan to the same email again resets the plan and the clock. If someone pays for a plan, their paid plan always wins.</div>
       </div>
+      <div class="gen-panel" style="max-width:720px;margin-bottom:16px;" id="som-panel">
+        <div class="gen-title">Stop One page map</div>
+        <div class="gen-sub">Reads how the Stop One artist pages are built in Framer (shows, DSP links, songs, videos) so the crew can update them. Read-only: nothing on the site changes.</div>
+        <button class="gen-btn" style="margin:10px 0 0;width:auto;padding:10px 20px;" onclick="somMap(this)">Map the Stop One pages</button>
+        <div id="som-out" style="margin-top:10px;font-size:12px;color:var(--muted);line-height:1.6;"></div>
+      </div>
       <div class="gen-panel" style="max-width:720px;margin-bottom:16px;" id="wi-panel">
         <div class="gen-title">Artist Workspace invites</div>
         <div class="gen-sub">The Workspace is invite-only until Google approves the app (keep it under about 90 artists with YouTube connected). Artists ask from the popup in their Studio; biggest followings show first. Approving adds them to the pilot, gifts Premium if you pick months, and emails them.</div>
@@ -5107,6 +5113,17 @@ async function wiCode() {
   catch (e) { wiSay(e.message); }
 }
 async function wiCodeOff(code) { try { wiRender(await wiCall({ action: 'code_off', code })); } catch (e) { wiSay(e.message); } }
+
+async function somMap(btn) {
+  const out = document.getElementById('som-out'); btn.disabled = true; out.textContent = 'Reading the Framer project\u2026';
+  try {
+    const r = await fetch('/api/stopone-page?inspect=all&slug=1865-black-flag', { headers: await authHeaders(), cache: 'no-store' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'That didn\u2019t work.');
+    out.innerHTML = (d.collections || []).map(c => '<div><b style="color:var(--L-text,#fff);">' + tmEsc(c.name) + '</b> \u00b7 ' + c.items + ' items \u00b7 ' + c.fields.length + ' fields</div>').join('') + '<div style="margin-top:6px;">Done. Tell Claude it\u2019s mapped.</div>';
+  } catch (e) { out.textContent = e.message; }
+  btn.disabled = false;
+}
 
 async function gfLoad() {
   try {
