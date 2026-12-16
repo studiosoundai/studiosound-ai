@@ -59,7 +59,7 @@ export async function sendCrewEmail(t, { subject, html, text, key }) {
   subject = noEmoji(subject); html = noEmoji(html); text = noEmoji(text);
   await resend('emails', { method: 'POST', headers: { 'Idempotency-Key': 'ss-crew-' + key },
     body: JSON.stringify({
-      from: FROM(), to: [t.email], subject, html, text,
+      from: 'Lil Stoppp from StudioSound <' + ((FROM().match(/<([^>]+)>/) || [])[1] || FROM()) + '>', to: [t.email], subject, html, text,
       reply_to: replyReady() ? t.reply_key + '@' + process.env.SS_REPLY_DOMAIN : 'support@studiosound.ai',
       headers: { 'List-Unsubscribe': '<' + unsubLink(t.owner_id) + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
     }) });
@@ -69,28 +69,48 @@ export async function markEmailed(owner, id) {
   await db('ss_inbox_messages?id=eq.' + id + '&' + byOwner(owner), { method: 'PATCH', body: { emailed_at: new Date().toISOString() } });
 }
 
-// Email layout: light, branded, readable in every mail app. sections: [{ who, lines: [] }]
+// Email layout: StudioSound brand (black + neon teal), each crew member's headshot beside their notes.
+// Table-based with bgcolor on every container so Gmail and Outlook keep the dark look. sections: [{ who, lines: [] }]
+const CREW = {
+  nova: { role: 'Recording engineer', color: '#9ad7ff' }, carmen: { role: 'Finance manager', color: '#9ae2b9' },
+  jules: { role: 'Digital release manager', color: '#ffac85' }, kai: { role: 'Design agent', color: '#b5a5fc' },
+  dev: { role: 'Social media manager', color: '#efd87a' }, lil: { role: 'Studio assistant', color: '#ffa376' },
+  blixy: { role: 'Orders & fulfillment', color: '#65ebef' },
+};
+const crewKey = who => { const k = String(who || '').toLowerCase().replace(/[^a-z]/g, ''); return CREW[k] ? k : k === 'bluefox' ? 'blixy' : 'lil'; };
+const face = k => SITE + '/assets/crew/' + k + '.png';
 export function crewEmailHtml({ title, intro, sections = [], needs = [], voiceUrl, owner, replyNote, links = [] }) {
-  const sec = sections.filter(s => s.lines && s.lines.length).map(s =>
-    `<tr><td style="padding:14px 0 4px;"><div style="font-size:12px;font-weight:800;letter-spacing:.06em;color:#00a88a;text-transform:uppercase;">${esc(s.who)}</div>` +
-    s.lines.map(l => `<div style="font-size:15px;line-height:1.55;color:#1b1d26;margin-top:4px;">${esc(l)}</div>`).join('') + '</td></tr>').join('');
-  const need = needs.length ? `<tr><td style="padding:16px 0 4px;"><div style="background:#fff7e0;border-radius:10px;padding:12px 14px;"><div style="font-size:12px;font-weight:800;letter-spacing:.06em;color:#9a6400;">NEEDS YOU</div>` +
-    needs.map(n => `<div style="font-size:15px;line-height:1.5;color:#1b1d26;margin-top:4px;">• ${esc(n)}</div>`).join('') + '</div></td></tr>' : '';
-  const dl = links.filter(l => l && /^https:\/\//.test(l.url || '')).map(l => `<tr><td style="padding:6px 0 0;"><a href="${esc(l.url)}" style="display:block;background:#eefcf8;border:1px solid #bdeee2;border-radius:10px;padding:11px 14px;color:#007a63;font-weight:700;font-size:15px;text-decoration:none;">⬇ ${esc(l.label)}</a></td></tr>`).join('');
-  const voice = voiceUrl ? `<tr><td style="padding:14px 0 0;"><a href="${esc(voiceUrl)}" style="color:#00a88a;font-weight:700;text-decoration:none;">▶ Listen to Lil Stoppp’s update</a></td></tr>` : '';
-  return `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#111;">
-<div style="max-width:560px;margin:0 auto;padding:24px 16px;">
-<div style="font-weight:800;font-size:18px;margin-bottom:16px;">StudioSound<span style="color:#00b894;">.ai</span> <span style="color:#888;font-weight:400;font-size:13px;">· your crew</span></div>
-<div style="background:#fff;border-radius:14px;padding:22px 24px;">
-<div style="font-size:20px;font-weight:800;line-height:1.3;">${esc(title)}</div>
-${intro ? `<div style="font-size:15px;line-height:1.55;color:#444;margin-top:8px;">${esc(intro)}</div>` : ''}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${dl}${sec}${need}${voice}</table>
-<div style="margin-top:20px;"><a href="${STUDIO_URL}" style="display:inline-block;background:#00d9b5;color:#05050a;font-weight:800;text-decoration:none;border-radius:10px;padding:12px 20px;">Open My Studio</a></div>
-${replyNote ? `<div style="font-size:13px;color:#666;margin-top:14px;">${esc(replyNote)}</div>` : ''}
-</div>
-<div style="color:#888;font-size:11px;line-height:1.6;margin-top:14px;text-align:center;">You get this because you turned on crew emails in your StudioSound Artist Workspace.<br>
-<a href="${owner ? unsubLink(owner) : SITE}" style="color:#888;">Turn off crew emails</a> · change which ones in My Studio → Inbox &amp; calendar</div>
-</div></body></html>`;
+  const T = '#00FFD1', BG = '#05050a', CARD = '#0f1018', LINE = '#1f2130', TEXT = '#e9edf5', MUTED = '#9aa0b4';
+  const sec = sections.filter(s => s.lines && s.lines.length).map(s => {
+    const k = crewKey(s.who), c = CREW[k];
+    return `<tr><td style="padding:0 0 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:14px;"><tr>
+<td width="64" valign="top" style="padding:16px 0 16px 16px;"><img src="${face(k)}" width="48" height="48" alt="${esc(s.who)}" style="display:block;width:48px;height:48px;border-radius:50%;"></td>
+<td valign="top" style="padding:16px 16px 16px 12px;"><div style="font-size:15px;font-weight:800;color:${c.color};">${esc(s.who)}</div><div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:${MUTED};margin:2px 0 6px;">${esc(c.role)}</div>` +
+      s.lines.map(l => `<div style="font-size:15px;line-height:1.55;color:${TEXT};margin-top:4px;">${esc(l)}</div>`).join('') + `</td></tr></table></td></tr>`;
+  }).join('');
+  const need = needs.length ? `<tr><td style="padding:4px 0 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#1d1708" style="background:#1d1708;border:1px solid #5c4410;border-radius:14px;"><tr><td style="padding:14px 16px;"><div style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#ffc14d;">NEEDS YOU</div>` +
+    needs.map(n => `<div style="font-size:15px;line-height:1.5;color:${TEXT};margin-top:6px;">&#8226;&nbsp; ${esc(n)}</div>`).join('') + '</td></tr></table></td></tr>' : '';
+  const dl = links.filter(l => l && /^https:\/\//.test(l.url || '')).map(l => `<tr><td style="padding:0 0 10px;"><a href="${esc(l.url)}" style="display:block;background:${CARD};border:1px solid ${T};border-radius:12px;padding:12px 16px;color:${T};font-weight:700;font-size:15px;text-decoration:none;">&#8595;&nbsp; ${esc(l.label)}</a></td></tr>`).join('');
+  const voice = voiceUrl ? `<tr><td style="padding:0 0 12px;"><a href="${esc(voiceUrl)}" style="display:block;background:${CARD};border:1px solid ${LINE};border-radius:12px;padding:12px 16px;color:${T};font-weight:700;font-size:15px;text-decoration:none;">&#9654;&nbsp; Listen to Lil Stoppp’s update</a></td></tr>` : '';
+  return `<!doctype html><html><head><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head>
+<body style="margin:0;padding:0;background:${BG};font-family:Arial,Helvetica,sans-serif;color:${TEXT};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BG}" style="background:${BG};"><tr><td align="center" style="padding:20px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BG}" style="max-width:580px;background:${BG};">
+<tr><td align="center" style="padding:4px 0 14px;"><a href="${SITE}"><img src="${SITE}/assets/email/header.jpg" width="230" alt="StudioSound" style="display:block;width:230px;height:auto;border:0;"></a></td></tr>
+<tr><td style="padding:0 0 16px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td width="58" valign="middle"><img src="${face('lil')}" width="46" height="46" alt="Lil Stoppp" style="display:block;width:46px;height:46px;border-radius:50%;"></td>
+<td valign="middle" style="padding-left:10px;"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${T};font-weight:700;">Lil Stoppp &middot; your crew at 700 Studios</div>
+<div style="font-size:22px;font-weight:800;line-height:1.25;color:#ffffff;margin-top:3px;">${esc(title)}</div></td></tr></table>
+${intro ? `<div style="font-size:15px;line-height:1.55;color:${MUTED};margin-top:12px;">${esc(intro)}</div>` : ''}</td></tr>
+${dl}${need}${sec}${voice}
+<tr><td style="padding:8px 0 4px;"><a href="${STUDIO_URL}" style="display:inline-block;background:${T};color:${BG};font-weight:800;font-size:15px;text-decoration:none;border-radius:12px;padding:13px 22px;">Open My Studio</a></td></tr>
+${replyNote ? `<tr><td style="font-size:13px;color:${MUTED};padding:10px 0 0;">${esc(replyNote)}</td></tr>` : ''}
+<tr><td style="height:22px;line-height:22px;font-size:0;">&nbsp;</td></tr>
+<tr><td style="border-top:1px solid ${LINE};padding:18px 0 0;color:#6b7086;font-size:11px;line-height:1.7;text-align:center;">
+<div style="font-weight:700;letter-spacing:.14em;color:${MUTED};">CREATE. RELEASE. ELEVATE.</div>
+You get this because you turned on crew emails in your StudioSound Artist Workspace.<br>
+<a href="${owner ? unsubLink(owner) : SITE}" style="color:#8a90a6;">Turn off crew emails</a> &middot; change which ones in My Studio &rarr; Inbox &amp; calendar</td></tr>
+</table></td></tr></table></body></html>`;
 }
 export const plainText = ({ title, intro, sections = [], needs = [], voiceUrl }) =>
   [title, intro, ...sections.filter(s => s.lines && s.lines.length).map(s => s.who.toUpperCase() + '\n' + s.lines.join('\n')),
