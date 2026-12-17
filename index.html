@@ -51,6 +51,8 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 .navlink:hover{opacity:1;background:var(--surface);}
 .navlink.drop::after{content:' ▾';font-size:9px;}
 .dropdown{display:none;position:absolute;top:100%;left:0;padding-top:8px;min-width:270px;z-index:200;}
+.dropdown-inner{display:grid;grid-template-columns:repeat(2,minmax(250px,1fr));}
+.dropdown-note{grid-column:1/-1;}
 .dropdown-inner{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 20px 60px rgba(0,0,0,0.6);}
 .dropdown-item{display:block;padding:9px 12px;border-radius:8px;text-decoration:none;}
 .dropdown-item:hover{background:var(--surface2);}
@@ -177,6 +179,42 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 .price-foot a{color:var(--neon);font-weight:700;text-decoration:none;white-space:nowrap;}
 .price-foot a:hover{text-decoration:underline;}
 
+/* CREW */
+.crew{border:1px solid var(--line);border-radius:22px;background:radial-gradient(120% 140% at 0% 0%,rgba(0,255,209,0.10),transparent 55%),var(--surface);padding:40px;display:grid;grid-template-columns:minmax(0,0.95fr) minmax(0,1.05fr);gap:40px;align-items:center;}
+.crew .tag{font-size:11px;font-weight:800;letter-spacing:0.1em;color:var(--neon);}
+.crew h2{margin-top:10px;}
+.crew-lede{color:var(--muted);font-size:16px;line-height:1.6;margin-top:14px;max-width:46ch;}
+.crew-say{margin-top:22px;border:1px solid rgba(0,255,209,0.35);border-radius:14px;background:var(--bg);padding:14px 16px;display:flex;gap:12px;align-items:flex-start;}
+.crew-say img{width:38px;height:38px;border-radius:50%;flex-shrink:0;}
+.crew-say b{display:block;font-size:12px;color:var(--neon);letter-spacing:0.02em;}
+.crew-say span{display:block;font-size:14px;color:#e4e4f2;line-height:1.5;margin-top:3px;}
+.crew-cta{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:24px;}
+.crew-note{color:var(--dim);font-size:13px;}
+.crew-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.mate{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);min-width:0;}
+.mate img{width:48px;height:48px;border-radius:50%;flex-shrink:0;border:1px solid var(--line);}
+.mate b{display:block;font-size:14px;color:#fff;}
+.mate small{display:block;font-size:12.5px;color:var(--muted);line-height:1.4;margin-top:2px;}
+.mate.lead{grid-column:1/-1;border-color:rgba(0,255,209,0.5);}
+.mate.lead img{width:56px;height:56px;border-color:var(--neon);}
+/* NEW TOOL TILES */
+.wave-tile{height:100%;display:flex;align-items:center;justify-content:center;gap:3px;padding:0 22px;}
+.wave-tile i{display:block;width:4px;border-radius:2px;background:linear-gradient(var(--neon),rgba(0,255,209,0.25));}
+.quote-tile{height:100%;display:flex;flex-direction:column;justify-content:center;padding:14px 22px;gap:6px;}
+.quote-tile span{font-size:14px;color:#d8d8ea;line-height:1.4;}
+.quote-tile span b{color:var(--neon);}
+.grade-tile{height:100%;display:flex;align-items:center;gap:16px;padding:0 22px;}
+.grade-tile .g{font-size:40px;font-weight:800;color:var(--neon);letter-spacing:-0.04em;}
+.grade-tile span{font-size:13px;color:#d8d8ea;line-height:1.45;}
+.chat-tile{height:100%;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:12px 22px;}
+.chat-tile span{align-self:flex-start;max-width:80%;font-size:13px;line-height:1.4;padding:7px 12px;border-radius:12px;background:var(--bg);color:#d8d8ea;border:1px solid var(--line);}
+.chat-tile span.me{align-self:flex-end;background:rgba(0,255,209,0.12);border-color:rgba(0,255,209,0.35);color:#fff;}
+.price li.soon{color:var(--muted);}
+.price li.soon i{color:var(--dim);}
+.label-line{margin-top:16px;border:1px solid var(--line);border-radius:14px;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:var(--surface);font-size:14px;color:var(--muted);}
+.label-line b{color:#fff;}
+.label-line a{color:var(--neon);font-weight:700;text-decoration:none;white-space:nowrap;}
+
 /* FAQ */
 .faq-grid{display:grid;grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr);gap:56px;}
 .faq details{border-bottom:1px solid var(--line);}
@@ -215,7 +253,9 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 @media(max-width:1000px){
   .navlinks{display:none;}
   .menu-btn{display:flex;}
-  .hero-grid,.works-grid,.faq-grid{grid-template-columns:1fr;gap:36px;}
+  .hero-grid,.works-grid,.faq-grid,.crew{grid-template-columns:1fr;gap:36px;}
+  .crew{padding:24px;gap:28px;}
+  .crew-grid{grid-template-columns:1fr;}
   .chain{grid-template-columns:repeat(2,1fr);row-gap:36px;}
   .chain::before{display:none;}
   .tools{grid-template-columns:repeat(2,1fr);}
@@ -268,6 +308,22 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
           <div class="dropdown-name">Earnings Forecast <span class="tag">NEW</span></div>
           <div class="dropdown-desc">What your music earns in 1, 3 and 5 years</div>
         </a>
+        <a class="dropdown-item" href="#crew">
+          <div class="dropdown-name">Artist Workspace <span class="tag">INVITE</span></div>
+          <div class="dropdown-desc">Your own crew of agents, run by Lil Stoppp</div>
+        </a>
+        <a class="dropdown-item" href="signup.html" onclick="return go('master')">
+          <div class="dropdown-name">Mastering <span class="tag">NEW</span></div>
+          <div class="dropdown-desc">Release-ready masters from your mix</div>
+        </a>
+        <a class="dropdown-item" href="signup.html" onclick="return go('ask')">
+          <div class="dropdown-name">A&amp;R Check &amp; Studio Assistant <span class="tag">NEW</span></div>
+          <div class="dropdown-desc">Honest feedback on your song, answers anytime</div>
+        </a>
+        <a class="dropdown-item" href="signup.html" onclick="return go('report')">
+          <div class="dropdown-name">Song Report Card <span class="tag">NEW</span></div>
+          <div class="dropdown-desc">How your song is doing, in plain words</div>
+        </a>
         <a class="dropdown-item" href="signup.html" onclick="return go('art')">
           <div class="dropdown-name">Cover Art</div>
           <div class="dropdown-desc">Two versions every time, 3000×3000</div>
@@ -296,7 +352,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
           <div class="dropdown-name">Free tools <span class="tag">NO ACCOUNT</span></div>
           <div class="dropdown-desc">Resizer, MP3 to WAV, trimmer, split sheet, metadata, checklist</div>
         </a>
-        <div class="dropdown-note">In development: song generator, AI video clips, an ad manager that launches ads for you.</div>
+        <div class="dropdown-note">In development: song generator and AI video clips.</div>
       </div></div>
     </div>
     <a class="navlink" href="features.html">Features</a>
@@ -313,7 +369,10 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
   <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" onclick="toggleMenu(this)"><span class="hb"></span><span class="hb"></span><span class="hb"></span></button>
 </nav>
 <div class="mobilemenu" id="mobilemenu">
+  <a href="#crew" onclick="toggleMenu()">Artist Workspace</a>
   <a href="forecast.html" onclick="return go('forecast')">Earnings Forecast</a>
+  <a href="signup.html" onclick="return go('master')">Mastering</a>
+  <a href="signup.html" onclick="return go('report')">Song Report Card</a>
   <a href="tools.html">Free tools</a>
   <a href="features.html">Features</a>
   <a href="distribution.html">Distribution</a>
@@ -381,6 +440,33 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 </div>
 
 <!-- CHAIN -->
+<!-- ARTIST WORKSPACE -->
+<section id="crew" style="padding-bottom:0;">
+  <div class="wrap">
+    <div class="crew">
+      <div>
+        <div class="tag">ARTIST WORKSPACE · INVITE ONLY</div>
+        <h2>Your own crew of agents.</h2>
+        <p class="crew-lede">Tell Lil Stoppp what you need, by voice or text. He hands it to the right agent and it gets done: posts go out on your socials, comments and DMs get answered, clips get cut, and your release week runs itself. Every Monday he sends you a brief on what the crew did and what's next.</p>
+        <div class="crew-say"><img src="assets/crew/lil.png" alt=""/><div><b>YOU, TO LIL STOPPP</b><span>&ldquo;Post my show flyer everywhere and add the date to my artist page.&rdquo;</span></div></div>
+        <div class="crew-cta">
+          <a class="btn btn-lg btn-neon" href="signup.html" onclick="return go('workspace')">Request an invite</a>
+          <span class="crew-note">Part of Premium. Opening to artists in waves.</span>
+        </div>
+      </div>
+      <div class="crew-grid">
+        <div class="mate lead"><img src="assets/crew/lil.png" alt="" loading="lazy"/><div><b>Lil Stoppp</b><small>Runs the crew. Knows what everyone's doing and gets it done.</small></div></div>
+        <div class="mate"><img src="assets/crew/jules.png" alt="" loading="lazy"/><div><b>Jules</b><small>Release plan and streaming numbers</small></div></div>
+        <div class="mate"><img src="assets/crew/dev.png" alt="" loading="lazy"/><div><b>Dev</b><small>Posts, comments and DMs</small></div></div>
+        <div class="mate"><img src="assets/crew/kai.png" alt="" loading="lazy"/><div><b>Kai</b><small>Covers, flyers and visuals</small></div></div>
+        <div class="mate"><img src="assets/crew/nova.png" alt="" loading="lazy"/><div><b>Nova</b><small>Mastering and studio sessions</small></div></div>
+        <div class="mate"><img src="assets/crew/carmen.png" alt="" loading="lazy"/><div><b>Carmen</b><small>Earnings and ad budgets</small></div></div>
+        <div class="mate"><img src="assets/crew/blixy.png" alt="" loading="lazy"/><div><b>Blixy</b><small>Merch orders and fulfillment</small></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section>
   <div class="wrap">
     <h2>One release, start to finish.</h2>
@@ -499,6 +585,39 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
           </ul>
         </div>
       </a>
+      <a class="tool wide" href="signup.html" onclick="return go('master')">
+        <div class="tool-media"><div class="wave-tile" aria-hidden="true"><i style="height:10px"></i><i style="height:18px"></i><i style="height:30px"></i><i style="height:22px"></i><i style="height:40px"></i><i style="height:54px"></i><i style="height:34px"></i><i style="height:46px"></i><i style="height:62px"></i><i style="height:44px"></i><i style="height:28px"></i><i style="height:50px"></i><i style="height:66px"></i><i style="height:58px"></i><i style="height:38px"></i><i style="height:24px"></i><i style="height:44px"></i><i style="height:60px"></i><i style="height:48px"></i><i style="height:30px"></i><i style="height:20px"></i><i style="height:36px"></i><i style="height:52px"></i><i style="height:40px"></i><i style="height:26px"></i><i style="height:16px"></i><i style="height:30px"></i><i style="height:44px"></i><i style="height:34px"></i><i style="height:22px"></i><i style="height:14px"></i><i style="height:24px"></i><i style="height:38px"></i><i style="height:28px"></i><i style="height:18px"></i><i style="height:12px"></i></div></div>
+        <div class="tool-body">
+          <h3>Mastering <span class="pill new">NEW</span></h3>
+          <p>Upload your mix and get a loud, clean master that's ready for every store.</p>
+          <ul class="tool-points">
+            <li>Hear a free preview before you spend a master</li>
+            <li>WAV for distribution, MP3 for sharing</li>
+            <li>Five sounds and three loudness targets, or match a reference track</li>
+          </ul>
+        </div>
+      </a>
+      <a class="tool" href="signup.html" onclick="return go('ask')">
+        <div class="tool-media"><div class="quote-tile" aria-hidden="true"><span><b>Hook:</b> lands by 0:22, strong</span><span><b>Fix first:</b> vocals sit under the 808</span></div></div>
+        <div class="tool-body">
+          <h3>A&amp;R Check <span class="pill new">NEW</span></h3>
+          <p>Drop a song and get honest, encouraging feedback: what's working, what to fix, who it's for and how to push it.</p>
+        </div>
+      </a>
+      <a class="tool" href="signup.html" onclick="return go('report')">
+        <div class="tool-media"><div class="grade-tile" aria-hidden="true"><div class="g">B+</div><span>Saves are climbing.<br/>Push the TikTok clip next.</span></div></div>
+        <div class="tool-body">
+          <h3>Song Report Card <span class="pill new">NEW</span></h3>
+          <p>After release, see how your song is really doing in plain words, and what to promote next. Opt in for weekly updates.</p>
+        </div>
+      </a>
+      <a class="tool wide" href="signup.html" onclick="return go('ask')">
+        <div class="tool-media"><div class="chat-tile" aria-hidden="true"><span class="me">When should I drop my next single?</span><span>Give this one 6 more weeks. Here's why, and what to post until then.</span></div></div>
+        <div class="tool-body">
+          <h3>Studio Assistant <span class="pill beta">BETA</span></h3>
+          <p>Ask anything about your music and your release, any time. It knows every tool in the Studio and can take you straight to the right one.</p>
+        </div>
+      </a>
       <div class="tool wide free-wide">
         <div class="tool-body">
           <h3>Free tools <span class="pill free">NO ACCOUNT NEEDED</span></h3>
@@ -545,11 +664,13 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
         <ul>
           <li class="key"><i class="ti ti-check"></i>Forecast preview: your real average, trend and next 12 months</li>
           <li><i class="ti ti-check"></i>3 cover generations, 2 versions each</li>
+          <li><i class="ti ti-check"></i>1 mastered song, with free previews</li>
+          <li><i class="ti ti-check"></i>1 A&amp;R Check and 20 Studio Assistant chats</li>
+          <li><i class="ti ti-check"></i>1 Song Report Card</li>
           <li><i class="ti ti-check"></i>1 release plan a month</li>
-          <li><i class="ti ti-check"></i>2 merch mockups</li>
-          <li><i class="ti ti-check"></i>2 ad kits: Instagram, TikTok or YouTube</li>
           <li><i class="ti ti-check"></i>3 Lyric Writer sessions</li>
           <li><i class="ti ti-check"></i>Lyric videos with 2 auto-lyric syncs</li>
+          <li><i class="ti ti-check"></i>2 merch mockups and 2 ad kits</li>
           <li><i class="ti ti-check"></i>All free tools (these work without an account too)</li>
         </ul>
       </div>
@@ -561,12 +682,13 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
         <ul>
           <li class="key"><i class="ti ti-check"></i>3 full forecasts a month with the analyst report and PDF and image export</li>
           <li><i class="ti ti-check"></i>50 cover generations, 2 versions each</li>
-          <li><i class="ti ti-check"></i>5 mastered songs and 10 A&amp;R Checks a month</li>
+          <li><i class="ti ti-check"></i>5 mastered songs a month</li>
+          <li><i class="ti ti-check"></i>10 A&amp;R Checks and 400 Studio Assistant chats</li>
+          <li><i class="ti ti-check"></i>8 Song Report Cards</li>
           <li><i class="ti ti-check"></i>Unlimited release plans</li>
-          <li><i class="ti ti-check"></i>50 merch mockups</li>
-          <li><i class="ti ti-check"></i>30 ad kits: Instagram, TikTok or YouTube</li>
-          <li><i class="ti ti-check"></i>200 Lyric Writer sessions</li>
-          <li><i class="ti ti-check"></i>30 auto-lyric syncs</li>
+          <li><i class="ti ti-check"></i>200 Lyric Writer sessions and 30 auto-lyric syncs</li>
+          <li><i class="ti ti-check"></i>50 merch mockups and 30 ad kits</li>
+          <li><i class="ti ti-check"></i>1 manager on your account</li>
         </ul>
       </div>
       <div class="price">
@@ -577,21 +699,23 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
         <ul>
           <li class="key"><i class="ti ti-check"></i>10 full forecasts a month</li>
           <li><i class="ti ti-check"></i>150 cover generations, 2 versions each</li>
-          <li><i class="ti ti-check"></i>100 mastered songs and 30 A&amp;R Checks a month</li>
-          <li><i class="ti ti-check"></i>Up to 3 managers on your account</li>
+          <li><i class="ti ti-check"></i>100 mastered songs a month</li>
+          <li><i class="ti ti-check"></i>30 A&amp;R Checks and 1,200 Studio Assistant chats</li>
+          <li><i class="ti ti-check"></i>30 Song Report Cards</li>
           <li><i class="ti ti-check"></i>Unlimited release plans</li>
-          <li><i class="ti ti-check"></i>100 merch mockups</li>
-          <li><i class="ti ti-check"></i>100 ad kits: Instagram, TikTok or YouTube</li>
-          <li><i class="ti ti-check"></i>500 Lyric Writer sessions</li>
-          <li><i class="ti ti-check"></i>100 auto-lyric syncs</li>
+          <li><i class="ti ti-check"></i>500 Lyric Writer sessions and 100 auto-lyric syncs</li>
+          <li><i class="ti ti-check"></i>100 merch mockups and 100 ad kits</li>
+          <li><i class="ti ti-check"></i>Up to 3 managers on your account</li>
           <li><i class="ti ti-check"></i>Priority support</li>
+          <li class="soon"><i class="ti ti-clock"></i>Artist Workspace, your own crew of agents (opening by invite)</li>
         </ul>
       </div>
     </div>
     <div class="price-foot">
-      <span>Launch price: join by Dec 31 and keep it for as long as you stay subscribed. Limits reset every month. Song generation, AI video clips and an ad manager that launches ads for you are in development and not part of any plan yet.</span>
+      <span>Launch price: join by Dec 31 and keep it for as long as you stay subscribed. Limits reset every month. Need more covers? Add 20 for $4.99 on any plan.</span>
       <a href="pricing.html">Compare plans and yearly pricing</a>
     </div>
+    <div class="label-line"><span><b>Managing a roster?</b> The Label plan is $19.99 per artist a month, every artist gets Premium, and you run them all from the Managers&rsquo; desk.</span><a href="pricing.html#label">See the Label plan</a></div>
   </div>
 </section>
 
@@ -600,6 +724,10 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
   <div class="wrap faq-grid">
     <h2>Questions artists ask first.</h2>
     <div class="faq">
+      <details>
+        <summary>What is the Artist Workspace? <i class="ti ti-plus"></i></summary>
+        <p>It's a studio where a crew of agents works for you. You tell Lil Stoppp what you need, by voice or text, and he passes it to the right agent: posting to your socials, answering comments and DMs, cutting clips, keeping your release week on schedule and, for Stop One artists, keeping your artist page current. Anything that goes public waits for your OK, except automations you switch on yourself, like auto-replying to comments. It's part of Premium and opening by invite. Request one from the Studio.</p>
+      </details>
       <details open>
         <summary>Does it work with my distributor? <i class="ti ti-plus"></i></summary>
         <p>If your distributor lets you download a statement with dates and amounts, yes. We've tested DistroKid, TuneCore and Stop One reports, including Excel exports with over 140,000 rows. Upload the original file rather than a converted CSV, because conversions often round the cents away. You can also type your monthly totals in by hand.</p>
@@ -657,7 +785,11 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
     </div>
     <div>
       <div class="footer-col-title">Studio</div>
+      <a class="footer-link" href="#crew">Artist Workspace</a>
       <a class="footer-link" href="forecast.html" onclick="return go('forecast')">Earnings Forecast</a>
+      <a class="footer-link" href="signup.html" onclick="return go('master')">Mastering</a>
+      <a class="footer-link" href="signup.html" onclick="return go('ask')">A&amp;R Check</a>
+      <a class="footer-link" href="signup.html" onclick="return go('report')">Song Report Card</a>
       <a class="footer-link" href="signup.html" onclick="return go('art')">Cover Art</a>
       <a class="footer-link" href="signup.html" onclick="return go('plan')">Release Planner</a>
       <a class="footer-link" href="signup.html" onclick="return go('writer')">Lyric Writer</a>

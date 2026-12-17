@@ -2165,6 +2165,15 @@ function applyDeepLink() {
     '#ads':'ads', '#ad':'ads', '#adgenerator':'ads', '#master':'master', '#mastering':'master', '#report':'report', '#reportcard':'report',
     '#workspace':'workspace', '#artist-workspace':'workspace'
   };
+  // A&R Check and the Studio Assistant live in the chat panel, not a tool screen.
+  const wantsChat = h => /^#(ask|assistant|ar|ar-check|archeck)$/i.test(h || '');
+  let nextChat = '';
+  try { const n = localStorage.getItem('ssNext'); if (n && wantsChat('#' + n)) { localStorage.removeItem('ssNext'); nextChat = n; } } catch (e) {}
+  if (wantsChat(location.hash) || nextChat) {
+    const tryOpen = (n = 0) => { if (window.saOpen && document.querySelector('.sa-gate') && document.querySelector('.sa-gate').style.display !== 'none') window.saOpen(); else if (n < 20) setTimeout(() => tryOpen(n + 1), 300); };
+    tryOpen();
+    return;
+  }
   let tool = map[(location.hash || '').toLowerCase()];
   // New artists who clicked a tool on the homepage signed up first: send them to that tool once.
   if (!tool) {
