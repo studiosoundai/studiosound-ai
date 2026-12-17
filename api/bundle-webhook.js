@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { ingest } from './_social-inbox.js';
+import { ingest, ownerOfTeam } from './_social-inbox.js';
+import { dmLimitAlert } from './_autopilot.js';
 
 // bundle.social organization webhook (https://studiosound.ai/api/bundle-webhook): new comments on the artists'
 // posts (comment.received) and new DMs (conversation.message.created). Signed with HMAC-SHA256 of the raw body
@@ -29,5 +30,9 @@ export default async function handler(req, res) {
   if (!validBundleSignature(raw, req.headers['x-signature'], process.env.BUNDLE_WEBHOOK_SECRET)) return res.status(401).end();
   let event; try { event = JSON.parse(raw.toString('utf8')); } catch (e) { return res.status(400).end(); }
   try { await ingest(event); } catch (e) { console.error('bundle webhook', event && event.type, e && e.message); return res.status(500).end(); }   // bundle.social retries
+  // a DM just went out (comment-to-DM or a reply): keep an eye on the monthly allowance
+  if (event && event.type === 'conversation.message.created' && event.data && event.data.direction === 'OUTBOUND') {
+    try { const owner = await ownerOfTeam(event.data.teamId); if (owner) await dmLimitAlert(owner); } catch (e) { console.error('dm limit', e && e.message); }
+  }
   return res.status(200).json({ ok: true });
 }

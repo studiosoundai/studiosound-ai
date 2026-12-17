@@ -142,3 +142,42 @@ export async function setFunnel(owner, { keyword, message, on }) {
   if (on && !results.length) throw fail('Connect Instagram or Facebook first.', 409);
   return results;
 }
+
+// DM allowance (bundle.social Pro: 200 sent DMs and 200 automation runs per account per month, reset on the 1st, UTC)
+const PNAME = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' };
+export async function dmUsage(owner) {
+  const out = [];
+  for (const destination of DESTINATIONS) {
+    const teamId = await storedProfile(owner, destination);
+    if (!teamId) continue;
+    let d; try { d = await bs('organization/usage/messages?limit=100&teamId=' + enc(teamId)); } catch (e) { continue; }
+    for (const a of (d && d.items) || []) {
+      const platform = FROM[a.type]; if (!platform) continue;
+      const msgLeft = Math.max(0, (a.messagesLimit || 0) - (a.messagesUsed || 0)), runLeft = Math.max(0, (a.automationRunsLimit || 0) - (a.automationRunsUsed || 0));
+      const limit = Math.min(a.messagesLimit || 0, a.automationRunsLimit || a.messagesLimit || 0) || a.messagesLimit || 0;
+      out.push({ id: a.id, platform, account: a.username || a.displayName || '', used: a.messagesUsed || 0, limit: a.messagesLimit || 0, runsUsed: a.automationRunsUsed || 0, runsLimit: a.automationRunsLimit || 0, left: Math.min(msgLeft, runLeft), cap: limit });
+    }
+  }
+  return out;
+}
+const resetDay = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); };
+// one warning per account per level per month: a quarter left, almost out (10 or fewer), out
+export async function dmLimitLines(owner, mark) {
+  const lines = [], needs = [], month = new Date().toISOString().slice(0, 7);
+  let usage = []; try { usage = await dmUsage(owner); } catch (e) { return { lines, needs }; }
+  for (const u of usage) {
+    if (!u.cap) continue;
+    const level = u.left === 0 ? 'out' : u.left <= Math.min(10, Math.ceil(u.cap * 0.05)) ? 'almost' : u.left <= Math.ceil(u.cap * 0.25) ? 'low' : null;
+    if (!level) continue;
+    const name = (PNAME[u.platform] || u.platform) + (u.account ? ' (@' + u.account.replace(/^@/, '') + ')' : '');
+    // only the most urgent level is announced; lower levels are marked too so they don't fire after it
+    const order = ['low', 'almost', 'out'], idx = order.indexOf(level);
+    let fresh = false;
+    for (let i = idx; i >= 0; i--) { const made = await mark(owner, 'dm_limit', month + '|' + u.id + '|' + order[i], { left: u.left }); if (i === idx) fresh = made; }
+    if (!fresh) continue;
+    if (level === 'out') needs.push(`${name} has used all ${u.cap} DMs for this month. Comment-to-DM and DM replies stop until ${resetDay()}.`);
+    else if (level === 'almost') needs.push(`${name} has only ${u.left} DM${u.left === 1 ? '' : 's'} left this month (resets ${resetDay()}). Comment-to-DM stops when it hits 0.`);
+    else lines.push(`${name} has ${u.left} of ${u.cap} DMs left this month (resets ${resetDay()}).`);
+  }
+  return { lines, needs };
+}

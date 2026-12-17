@@ -4,7 +4,7 @@ import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
 import { crewContext, contextText } from './_crew.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
-import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel } from './_social-inbox.js';
+import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage } from './_social-inbox.js';
 import { portalReady, portalPages, pickPage, pageText, portalUpdate, portalAddShow } from './_stopone.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
@@ -194,8 +194,8 @@ export default async function handler(req, res) {
     // Comments & DMs on Dev's desk: Lil's drafted replies wait here until the artist sends or skips them
     if (b.action === 'inbox') {
       if (b.draft) { try { const st = (await db('workspace_room_state?owner_id=eq.' + encodeURIComponent(owner) + '&select=state'))?.[0]?.state || {}; await draftReplies(owner, { artist: String(b.artist || st.artist || '').slice(0, 80), song: st.song, link: typeof b.link === 'string' && /^https:\/\/[^\s]+$/.test(b.link) ? b.link.slice(0, 300) : null }); } catch (e) { console.error('draft replies', e.message); } }
-      const [items, counts, fun] = await Promise.all([listInbox(owner), inboxCounts(owner), funnels(owner)]);
-      return res.json({ items: items || [], counts, funnels: fun.map(f => ({ platform: f.platform, keyword: f.keyword, message: f.message, status: f.status })) });
+      const [items, counts, fun, usage] = await Promise.all([listInbox(owner), inboxCounts(owner), funnels(owner), dmUsage(owner).catch(() => [])]);
+      return res.json({ items: items || [], counts, funnels: fun.map(f => ({ platform: f.platform, keyword: f.keyword, message: f.message, status: f.status })), usage: usage.map(u => ({ platform: u.platform, account: u.account, left: u.left, cap: u.cap })) });
     }
     // what the crew's autopilot proposed (Stop One page links, the release-day fan email), waiting on Lil's desk
     if (b.action === 'autopilot') return res.json({ proposals: (await pendingProposals(owner)).map(r => ({ kind: r.kind, ref: r.ref, ...r.detail.proposal })) });

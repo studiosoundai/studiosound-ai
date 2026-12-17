@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { db } from './_watch.js';
 import { channels, storedProfile, DESTINATIONS } from './_social.js';
 import { portalReady, portalPages, pickPage } from './_stopone.js';
+import { dmLimitLines } from './_social-inbox.js';
+import { thread, saveMessage, sendCrewEmail, markEmailed, crewEmailHtml, plainText } from './_crew.js';
 
 // The crew's autopilot: things that happen on their own every morning (cron-crew-updates), each at most once per
 // release, post or session (workspace_autopilot). Everything that would go public waits for the artist's approval:
@@ -240,5 +242,24 @@ export async function runAutopilot(owner, st, email, artist, ctx, deps) {
   await step('fan_email', () => fanEmail(owner, st, email, artist));
   await step('double_down', () => doubleDown(owner, st, artist));
   await step('sessions', () => sessions(owner, deps.todaysEvents));
+  await step('dm_limit', () => dmLimitLines(owner, mark));
   return { lines, needs, done };
+}
+
+// While DMs are going out (bundle.social tells us about every sent DM), check the allowance at most once an hour per
+// artist, so a post that blows up gets its "running low" warning the same day, in Lil's inbox and by email.
+export async function dmLimitAlert(owner) {
+  const hour = new Date().toISOString().slice(0, 13);
+  if (!(await mark(owner, 'dm_usage_check', hour))) return null;
+  const { lines, needs } = await dmLimitLines(owner, mark);
+  if (!lines.length && !needs.length) return null;
+  const t = await thread(owner);
+  const content = { title: needs.length ? 'Your DMs are running out' : 'DMs check-in', intro: '', sections: [{ who: 'Dev', lines }], needs };
+  const body = [content.title, ...lines, ...needs].join('\n\n');
+  const { row, fresh } = await saveMessage(owner, 'dm-limit-' + hour, 'assistant', 'app', body, 'alert');
+  if (fresh && row && t && t.email) {
+    const sent = await sendCrewEmail(t, { subject: 'Lil Stoppp: ' + (needs[0] || lines[0]).slice(0, 70), html: crewEmailHtml({ ...content, owner }), text: plainText(content), key: 'dm-limit-' + hour });
+    if (sent) await markEmailed(owner, row.id);
+  }
+  return { lines, needs };
 }

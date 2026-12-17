@@ -1021,6 +1021,8 @@ async function loadLilAuto(){
         skip.onclick=async()=>{skip.disabled=true;try{await teamRuntime.posts({action:'inbox_skip',release:deskScope(),id:item.id});row.remove();}catch(e){msg.textContent=e.message;skip.disabled=false;}};
         const btns=document.createElement('div');btns.className='crewLinks';btns.append(send,skip);
         row.append(head,body,ta,btns,msg);return row;}));
+      const use=(d.usage||[]).filter(u=>u.cap);
+      if(use.length)sum.textContent+=' · DMs left this month: '+use.map(u=>(PN[u.platform]||u.platform)+' '+u.left+' of '+u.cap).join(', ');
       const f=(d.funnels||[]).find(x=>x.status==='active');
       if(f){if(!$('funnelWord').value)$('funnelWord').value=f.keyword;if(!$('funnelText').value)$('funnelText').value=f.message;out.textContent='On: fans who comment “'+f.keyword+'” get your DM.';}
       $('funnelOff').hidden=!f;
