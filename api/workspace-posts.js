@@ -36,8 +36,8 @@ function ownClip(url, owner) {
 }
 const bad = (message, status = 400) => Object.assign(Error(message), { httpStatus: status });
 function visible(row) {
-  const { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id, clip_index } = row;
-  return { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id: series_id || null, clip_index: clip_index ?? null };
+  const { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id, clip_index, collaborators } = row;
+  return { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id: series_id || null, clip_index: clip_index ?? null, collaborators: collaborators || '' };
 }
 function values(b, owner) {
   if (!DESTINATIONS.includes(b.destination) || !PLATFORMS.includes(b.platform) || typeof b.caption !== 'string' || !b.caption.trim() || b.caption.length > 2200)
@@ -47,7 +47,14 @@ function values(b, owner) {
   if (b.due_at && !Number.isFinite(Date.parse(b.due_at))) throw bad('Choose a valid posting time.');
   const path = b.media_path || '';
   if (path && (typeof path !== 'string' || !path.startsWith(owner + '/') || !path.endsWith('.jpg') || !uuid.test(path.slice(owner.length + 1, -4)) || media)) throw bad('Attach your own cover or a public media link, not both.');
-  return { destination: b.destination, platform: b.platform, caption: b.caption.trim(), media_url: media, media_path: path, due_at: b.due_at ? new Date(b.due_at).toISOString() : null };
+  return { destination: b.destination, platform: b.platform, caption: b.caption.trim(), media_url: media, media_path: path, due_at: b.due_at ? new Date(b.due_at).toISOString() : null, collaborators: b.platform === 'instagram' ? collabs(b.collaborators) : '' };
+}
+// Instagram collab post: up to 3 @handles (Instagram's limit), stored as "a,b,c"
+function collabs(v) {
+  const list = (Array.isArray(v) ? v : String(v || '').split(/[\s,]+/)).map(h => String(h).trim().replace(/^@/, '').toLowerCase()).filter(Boolean);
+  for (const h of list) if (!/^[a-z0-9._]{1,30}$/.test(h)) throw bad('“' + h + '” isn’t an Instagram username.');
+  if (list.length > 3) throw bad('Instagram allows up to 3 collaborators.');
+  return [...new Set(list)].join(',');
 }
 // Kai's cover lives in private storage: hand the social service a signed link that lasts past the posting time.
 async function mediaLink(post) {
@@ -110,6 +117,7 @@ async function lilBrain({ note, artist, song, date, linked, media, kind, today, 
 What the crew can do right now:
 - Dev (social media) posts to the artist's CONNECTED accounts: ${JSON.stringify(linked)} ("artist_fan_page" = fan page, "artist_own_page" = the artist's own page). You can hand Dev a post: you write the caption, Dev puts a draft on each account, and the artist taps Approve on Dev's desk. Nothing posts without the artist's approval.
 - Instagram, TikTok and YouTube need a photo or video (YouTube needs a video). Facebook and Threads can post text alone. Threads captions max 500 characters.
+- Instagram posts can be Collab posts: if they say to collab with or add someone as collaborator (an @username, max 3), put them in "collaborators"; the other account accepts the invite in Instagram.
 - The artist attaches a photo, video or song with the "Photo, video or song" box right above the Ask button on your desk.${media ? ` They attached a ${kind || 'file'} this time.` : ' Nothing is attached this time.'}
 You run the crew. When the artist asks for something, you hand it to the right person and it gets done in the Workspace:
 - "design" = Kai: cover art, flyers, show posters, artwork (needs only a brief; runs right away)
@@ -127,7 +135,7 @@ ${page ? `- You can update their Stop One artist page (through the Stop One port
 What the crew knows right now:
 ${crew || 'Nothing loaded yet.'}
 Artist: ${artist || 'the artist'}. Current release: ${song || 'none'}${date ? ' out ' + date : ''}. Today (New York): ${today}.
-Reply ONLY with JSON: {"intent":"post"|"answer"|"crew"|"release_run"|"page","page":null or {"show":{"title":"","when":"YYYY-MM-DDTHH:MM New York time","venue":"","city":"","region":"state, optional","ticket_url":"https link or empty"}} or {"fields":{"song_title"|"release_type"|"short_description"|"spotify_link"|"apple_music_link"|"youtube_link"|"amazon_music_link"|"tidal_link"|"deezer_link"|"visualizer_youtube_link"|"instagram_link"|"tiktok_link"|"youtube_profile_link"|"facebook_link"|"x_link"|"album_cover"|"hero_image": "value (for album_cover or hero_image write ATTACHED to use their attached image)"}},"tasks":[{"crew":"design"|"release"|"ads"|"checklist"|"engineer"|"finance"|"merch"|"clips"|"youtube","brief":"what that crew member should make, specific, from the artist's words"}],"post_after_design":true|false,"reply":"what you say back, 1-4 sentences, plain words","caption":"the post caption if intent is post (write it in the artist's voice, with the key details from their message like date, city, venue, tickets; 1-3 short lines; up to 3 relevant hashtags at the end; no emojis)","platforms":["instagram"|"facebook"|"threads"|"tiktok"|"youtube"],"destination":"artist_fan_page"|"artist_own_page","when":"now" or "YYYY-MM-DDTHH:MM" in New York time if they said when}
+Reply ONLY with JSON: {"intent":"post"|"answer"|"crew"|"release_run"|"page","collaborators":["instagram usernames to add as Collab on the Instagram post, only if they asked (max 3)"],"page":null or {"show":{"title":"","when":"YYYY-MM-DDTHH:MM New York time","venue":"","city":"","region":"state, optional","ticket_url":"https link or empty"}} or {"fields":{"song_title"|"release_type"|"short_description"|"spotify_link"|"apple_music_link"|"youtube_link"|"amazon_music_link"|"tidal_link"|"deezer_link"|"visualizer_youtube_link"|"instagram_link"|"tiktok_link"|"youtube_profile_link"|"facebook_link"|"x_link"|"album_cover"|"hero_image": "value (for album_cover or hero_image write ATTACHED to use their attached image)"}},"tasks":[{"crew":"design"|"release"|"ads"|"checklist"|"engineer"|"finance"|"merch"|"clips"|"youtube","brief":"what that crew member should make, specific, from the artist's words"}],"post_after_design":true|false,"reply":"what you say back, 1-4 sentences, plain words","caption":"the post caption if intent is post (write it in the artist's voice, with the key details from their message like date, city, venue, tickets; 1-3 short lines; up to 3 relevant hashtags at the end; no emojis)","platforms":["instagram"|"facebook"|"threads"|"tiktok"|"youtube"],"destination":"artist_fan_page"|"artist_own_page","when":"now" or "YYYY-MM-DDTHH:MM" in New York time if they said when}
 Use intent "page" (with "page" filled) when they ask to add a show or change something on their Stop One page; only include what they actually gave you, never invent dates, venues or links. A show they also want posted: intent "post" with "page" filled too, so it goes on the socials and the Shows section together. Release types: Single, EP, Album, Mixtape, Video, New Project.
 Use intent "crew" when they ask for work a crew member does (one or several tasks). If they want something made AND posted (like "make a flyer for my show Friday and post it"), return intent "post" with a "design" task and "post_after_design": true: Kai makes it, then Dev drafts the post with it. Use "answer" only for questions. Your reply says who is on it ("Kai's on the flyer, then Dev will put it up for your approval").
 Use intent "post" whenever they ask you to post, share, put up or announce something on their socials. For "all my socials" use every connected platform. If they want to post but nothing is attached and they named Instagram, TikTok or YouTube (or all), still return intent "post"; the app will ask them to attach it.`;
@@ -299,7 +307,7 @@ export default async function handler(req, res) {
       const drafts = [];
       for (const platform of want) {
         const cap = platform === 'threads' && Array.from(caption).length > 500 ? Array.from(caption).slice(0, 497).join('') + '...' : caption;
-        const fields = values({ destination: dest, platform, caption: cap, media_url: platform === 'threads' && !media ? '' : media, due_at: due }, owner);
+        const fields = values({ destination: dest, platform, caption: cap, media_url: platform === 'threads' && !media ? '' : media, due_at: due, collaborators: platform === 'instagram' ? (Array.isArray(brain.collaborators) ? brain.collaborators.slice(0, 3) : []) : '' }, owner);
         const rows = await db(table, { method: 'POST', headers: returnRows, body: { ...fields, id: randomUUID(), owner_id: owner, release_key: key } });
         if (rows && rows[0]) drafts.push(visible(rows[0]));
       }

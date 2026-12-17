@@ -439,6 +439,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <label>Photo or video from this device<input id="postFile" type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime"></label>
     <label>Or paste a public link<input id="postMedia" type="url" placeholder="https://… (.jpg, .png or .mp4)" maxlength="2500"></label>
     <div class="crewLinks"><button type="button" id="useKaiArt" hidden>Attach Kai’s cover</button><button type="button" id="removeKaiArt" hidden>Remove cover</button><span id="postAttachment"></span></div>
+    <label id="postCollabWrap">Collab with <span class="help">(Instagram, up to 3 usernames; they accept the invite in Instagram)</span><input id="postCollab" placeholder="@stoponedistribution, @producer" maxlength="100"></label>
     <label>Posting time <span id="postZone"></span><input id="postTime" type="datetime-local"></label>
     <div class="crewLinks"><button type="button" id="postSave">Save draft</button><button type="button" id="postNew">New post</button></div>
     <p id="postMessage" role="status"></p><h4>Posting queue</h4><div id="postRows"></div>
@@ -1501,7 +1502,8 @@ const localPostsKey=()=>storageKey+'.dev-posts.'+deskScope();
 function postTimeLocal(iso){if(!iso)return '';const dt=new Date(iso);return new Date(dt.getTime()-dt.getTimezoneOffset()*60000).toISOString().slice(0,16);}
 function postFields(){
   const time=$('postTime').value;
-  return {destination:$('postAudience').value,platform:$('postPlatform').value,caption:$('postText').value.trim(),media_url:$('postMedia').value.trim(),media_path:attachedCover,due_at:time?new Date(time).toISOString():null};
+  const ig=$('postPlatform').value==='instagram';
+  return {destination:$('postAudience').value,platform:$('postPlatform').value,caption:$('postText').value.trim(),media_url:$('postMedia').value.trim(),media_path:attachedCover,due_at:time?new Date(time).toISOString():null,collaborators:ig?$('postCollab').value.split(/[\s,]+/).map(h=>h.replace(/^@/,'').toLowerCase()).filter(Boolean).join(','):''};
 }
 function setComposer(record=null){
   composerVersion++;attachedCover=record?.media_path||'';
@@ -1509,6 +1511,7 @@ function setComposer(record=null){
   $('postAudience').value=record?.destination||s.socialDestination||'artist_fan_page';
   $('postPlatform').value=record?.platform||'instagram';$('postText').value=record?.caption||'';
   $('postMedia').value=record?.media_url||'';$('postTime').value=postTimeLocal(record?.due_at);
+  $('postCollab').value=(record?.collaborators||'').split(',').filter(Boolean).map(h=>'@'+h).join(', ');
   $('postSave').textContent=record?'Save changes':'Save draft';
 }
 function suggestedCaption(){
@@ -1534,6 +1537,7 @@ function paintPosts(){
   for(const r of postRecords.filter(r=>!r.series_id)){
     const item=tag('div','','postItem'),destination=r.destination==='artist_fan_page'?'Fan page':'Artist page';
     item.append(tag('b',statusNames[r.status]||r.status),tag('p',r.caption),tag('small',[destination,r.platform,r.channel_label,r.due_at?new Date(r.due_at).toLocaleString():null].filter(Boolean).join(' · ')));
+    if(r.collaborators)item.append(tag('p','Collab with '+r.collaborators.split(',').map(h=>'@'+h).join(', ')));
     if(r.media_path)item.append(tag('p','Artwork · Kai’s cover'));
     if(r.media_url){const a=tag('a','View attached media');a.href=r.media_url;a.target='_blank';a.rel='noopener noreferrer';item.append(document.createElement('br'),a);}
     const acts=tag('div','','crewLinks');
@@ -1541,7 +1545,7 @@ function paintPosts(){
       const edit=action('Review draft',()=>{setComposer(r);void reloadPosts();$('postText').focus();});edit.disabled=postBusy;acts.append(edit);
       if(cloud&&postEdit?.id===r.id&&linked&&r.destination===selected.destination&&r.platform===selected.platform&&r.due_at){
         const approve=action('Approve & schedule to '+linked.label,()=>scheduleDraft(r,linked));
-        approve.disabled=postBusy||r.caption!==selected.caption||r.media_url!==selected.media_url||(r.media_path||'')!==selected.media_path||Date.parse(r.due_at)!==Date.parse(selected.due_at);acts.append(approve);
+        approve.disabled=postBusy||(r.collaborators||'')!==selected.collaborators||r.caption!==selected.caption||r.media_url!==selected.media_url||(r.media_path||'')!==selected.media_path||Date.parse(r.due_at)!==Date.parse(selected.due_at);acts.append(approve);
       }
     }else if(cloud&&['scheduled','unconfirmed','submitting','processing','provider_review','paused'].includes(r.status)){
       const check=action('Check delivery',()=>changePost({action:'check',id:r.id}));check.disabled=postBusy;acts.append(check);
@@ -1629,12 +1633,13 @@ async function changePost(payload){
 }
 async function scheduleDraft(r,channel){
   const fields=postFields();
-  if(postBusy||r.caption!==fields.caption||r.media_url!==fields.media_url||(r.media_path||'')!==fields.media_path||r.platform!==fields.platform||r.destination!==fields.destination||Date.parse(r.due_at)!==Date.parse(fields.due_at))return;
+  if(postBusy||(r.collaborators||'')!==fields.collaborators||r.caption!==fields.caption||r.media_url!==fields.media_url||(r.media_path||'')!==fields.media_path||r.platform!==fields.platform||r.destination!==fields.destination||Date.parse(r.due_at)!==Date.parse(fields.due_at))return;
   await changePost({action:'schedule',id:r.id,revision:r.revision,channel_id:channel.id,approved:true});
 }
 $('postNew').onclick=()=>{setComposer();$('postMessage').textContent='';void reloadPosts();};
 $('postAudience').onchange=()=>{postChannels=[];void reloadPosts();};
-$('postPlatform').onchange=paintPosts;
+$('postPlatform').onchange=()=>{$('postCollabWrap').hidden=$('postPlatform').value!=='instagram';paintPosts();};
+$('postCollab').addEventListener('input',paintPosts);
 for(const id of ['postText','postTime','postMedia'])$(id).addEventListener('input',paintPosts);
 $('postSuggest').onclick=()=>{$('postText').value=suggestedCaption();paintPosts();};
 $('postUseKit').onclick=()=>{const text=deskJobs.get('social')?.result?.report?.primary_text?.[0];if(text)$('postText').value=text;paintPosts();};
