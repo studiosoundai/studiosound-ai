@@ -166,7 +166,7 @@ export async function stopOneFill(owner, st, email, artist, ctx, deps) {
   return { line: `“${st.song}” is live on ${keys.filter(k => k !== 'visualizer_youtube_link').map(k => DSP_NAME[k]).join(', ') || 'YouTube'}. I can put the links on your Stop One page.`, need: 'Approve your Stop One page links on Lil’s desk.' };
 }
 
-// 4. Fan email on release day: Lil writes it; Approve opens the Stop One portal's Fans screen with it filled in
+// 4. Lil drafts the release-day fan email for the artist to review on his desk.
 export async function fanEmail(owner, st, email, artist) {
   if (!portalReady() || !email || !st.song || !/^\d{4}-\d{2}-\d{2}$/.test(st.date || '')) return null;
   const days = daysUntil(st.date);
@@ -174,14 +174,18 @@ export async function fanEmail(owner, st, email, artist) {
   const ref = st.song + '|' + st.date;
   if (await ran(owner, 'fan_email', ref)) return null;
   const page = pickPage(await portalPages(email), artist);
-  if (!page || !page.fanAudience) return null;
+  if (!page || page.fanAudience === 0) return null;
   const link = page.slug ? 'https://www.stoponeartists.com/release/' + page.slug : '';
   const llm = await llmJson(`You write a short email from the independent artist ${artist || page.name} to their fan list on the day their song "${st.song}" comes out. First person, warm, excited, 3 to 5 short sentences, thank them for rocking with them, tell them to stream it and share it. No hashtags, no made-up facts, no sign-off line with a fake name. Reply ONLY with JSON: {"subject":"under 60 characters","message":"..."}`, 'Write it.', 500);
   const subject = String((llm && llm.subject) || `“${st.song}” is out now`).slice(0, 100);
   const message = String((llm && llm.message) || `“${st.song}” is out now everywhere. Thank you for rocking with me. Go stream it, add it to your playlists and send it to somebody who needs it.`).slice(0, 2500);
+  const audience = Number.isInteger(page.fanAudience) && page.fanAudience > 0 ? page.fanAudience : null;
+  const summary = audience
+    ? `Email your ${audience} fan${audience === 1 ? '' : 's'} that “${st.song}” is out`
+    : `Fan email draft for “${st.song}”`;
   const open = 'https://portal.stoponelinks.com/?view=fans&fanSubject=' + enc(subject) + '&fanMessage=' + enc(message) + (link ? '&fanLink=' + enc(link) : '');
-  await mark(owner, 'fan_email', ref, { status: 'pending', proposal: { subject, message, link, audience: page.fanAudience, open, summary: `Email your ${page.fanAudience} fan${page.fanAudience === 1 ? '' : 's'} that “${st.song}” is out` } });
-  return { line: `I wrote the “${st.song} is out” email for your ${page.fanAudience} Stop One fan${page.fanAudience === 1 ? '' : 's'}.`, need: 'Review and send your fan email from Lil’s desk.' };
+  await mark(owner, 'fan_email', ref, { status: 'pending', proposal: { subject, message, link, audience, open, summary } });
+  return { line: `I drafted a fan email for “${st.song}.”`, need: 'Review the fan email on Lil’s desk.' };
 }
 
 // 5. Double down on what's working: a post that did 3x the artist's usual on that platform gets follow-ups drafted
