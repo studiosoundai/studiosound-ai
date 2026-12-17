@@ -48,10 +48,10 @@ export default async function handler(req, res) {
       const mp3 = await speak(text);
       return res.json(mp3 ? { audio: 'data:audio/mpeg;base64,' + mp3.toString('base64') } : { fallback: 'browser' });
     }
-    if (b.action === 'voices') return res.json({ current: process.env.VOICE_NAME || 'en-US-Chirp3-HD-Charon', voices: LIL_VOICES });
+    if (b.action === 'voices') return res.json({ current: process.env.VOICE_NAME || 'en-US-Chirp3-HD-Achird', voices: LIL_VOICES });
     if (b.action === 'preview') {   // hear a candidate voice for Lil
       if (!LIL_VOICES.includes(b.voice)) return res.status(400).json({ error: 'Pick one of the voices.' });
-      const mp3 = await speak('Yo, it’s Lil Stoppp. WAVE drops January third. Kai’s finishing the cover, Dev lined up your posts, and Jules has the whole plan. Let’s get it.', b.voice);
+      const mp3 = await speak('What’s good, it’s Lil Stoppp. So WAVE drops January third. Kai’s wrapping the cover, Dev’s got your posts lined up, and Jules has the plan. We’re in good shape. Anything you need, just say it.', b.voice);
       return mp3 ? res.json({ audio: 'data:audio/mpeg;base64,' + mp3.toString('base64') }) : res.status(503).json({ error: 'That voice isn’t available right now.' });
     }
     return res.status(400).json({ error: 'Unknown action.' });

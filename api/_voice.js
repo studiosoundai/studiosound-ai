@@ -3,11 +3,12 @@
 // January 6, 2027, so we don't build on them). Returns a Buffer, or null when voice isn't set up,
 // in which case the app falls back to the browser's own voice.
 // Env: GOOGLE_TTS_API_KEY (or GOOGLE_API_KEY with the Cloud Text-to-Speech API allowed),
-//      VOICE_NAME (optional, default en-US-Chirp3-HD-Charon)
+//      VOICE_NAME (optional, default en-US-Chirp3-HD-Achird: young, friendly, relaxed)
 
-const VOICES = () => [process.env.VOICE_NAME || 'en-US-Chirp3-HD-Charon', 'en-US-Neural2-D'];
+const VOICES = () => [process.env.VOICE_NAME || 'en-US-Chirp3-HD-Achird', 'en-US-Neural2-D'];
 // Voices to audition for Lil (Google Chirp 3 HD, US English, male): pick one, then set VOICE_NAME
-export const LIL_VOICES = ['Puck', 'Fenrir', 'Achird', 'Sadachbia', 'Iapetus', 'Umbriel', 'Orus', 'Algenib', 'Charon'].map(v => 'en-US-Chirp3-HD-' + v);
+// Shortlist for a younger, fun-but-chill Lil (Fenrir and Sadachbia run too hyped; Charon, Orus, Algenib sound older)
+export const LIL_VOICES = ['Achird', 'Zubenelgenubi', 'Puck', 'Umbriel', 'Iapetus'].map(v => 'en-US-Chirp3-HD-' + v);
 
 export async function speak(text, only) {
   const key = process.env.GOOGLE_TTS_API_KEY || process.env.GOOGLE_API_KEY;
@@ -16,7 +17,7 @@ export async function speak(text, only) {
     try {
       const r = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(key), {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20000),
-        body: JSON.stringify({ input: { text: String(text).slice(0, 4500) }, voice: { languageCode: name.slice(0, 5), name }, audioConfig: { audioEncoding: 'MP3', speakingRate: 1.04 } }),
+        body: JSON.stringify({ input: { text: String(text).slice(0, 4500) }, voice: { languageCode: name.slice(0, 5), name }, audioConfig: { audioEncoding: 'MP3', speakingRate: 1.07 } }),
       });
       const d = await r.json().catch(() => ({}));
       if (r.ok && d.audioContent) return Buffer.from(d.audioContent, 'base64');
