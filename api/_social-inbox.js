@@ -181,3 +181,55 @@ export async function dmLimitLines(owner, mark) {
   }
   return { lines, needs };
 }
+
+// Instagram collab invites: other accounts inviting the artist onto their post, reel or carousel. bundle.social can
+// list and answer them only for Instagram accounts connected through Facebook login. Invites from handles the artist
+// trusts (e.g. Stop One, their producer) are accepted on their own each morning; the rest wait on Dev's desk.
+export async function collabInvites(owner) {
+  const invites = []; let needsFacebook = false, instagram = false;
+  for (const destination of DESTINATIONS) {
+    const teamId = await storedProfile(owner, destination);
+    if (!teamId) continue;
+    if (!(await channels(teamId)).some(c => c.platform === 'instagram')) continue;
+    instagram = true;
+    try {
+      const d = await bs('misc/instagram/collab-invites?limit=50&teamId=' + enc(teamId));
+      for (const i of (d && d.items) || []) if (/^\d+$/.test(String(i.mediaId || ''))) invites.push({ team: teamId, media: String(i.mediaId), from: clip(i.ownerUsername, 60), caption: clip(i.caption, 300), image: /^https:\/\//.test(i.mediaUrl || '') ? clip(i.mediaUrl, 800) : null });
+    } catch (e) { if (e.httpStatus === 400 || e.rejected || /FACEBOOK|reconnect/i.test(e.message)) needsFacebook = true; else throw e; }
+  }
+  return { instagram, needsFacebook, invites };
+}
+export async function answerInvite(owner, team, media, accept) {
+  if (!/^\d{1,40}$/.test(String(media || ''))) throw fail('Pick an invite.');
+  const mine = await Promise.all(DESTINATIONS.map(d => storedProfile(owner, d)));
+  if (!mine.includes(team)) throw fail('That invite isn’t for your account.', 403);
+  await bs('misc/instagram/collab-invites', { method: 'POST', body: { teamId: team, mediaId: String(media), accept: !!accept } });
+}
+const TRUST = 'workspace_autopilot';
+export async function collabTrust(owner) {
+  const [row] = (await db(TRUST + '?owner_id=eq.' + enc(owner) + '&kind=eq.collab_trust&ref=eq.list&select=detail')) || [];
+  return (row && Array.isArray(row.detail.handles)) ? row.detail.handles : [];
+}
+export async function setCollabTrust(owner, handles) {
+  const list = [...new Set((Array.isArray(handles) ? handles : String(handles || '').split(/[\s,]+/)).map(h => String(h).trim().replace(/^@/, '').toLowerCase()).filter(Boolean))];
+  for (const h of list) if (!/^[a-z0-9._]{1,30}$/.test(h)) throw fail('“' + h + '” isn’t an Instagram username.');
+  if (list.length > 20) throw fail('Up to 20 accounts.');
+  await db(TRUST + '?on_conflict=owner_id,kind,ref', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { owner_id: owner, kind: 'collab_trust', ref: 'list', detail: { handles: list } } });
+  return list;
+}
+// morning run: accept invites from trusted accounts, tell the artist about the rest (once per invite)
+export async function collabMorning(owner, mark) {
+  const lines = [], needs = [];
+  let r; try { r = await collabInvites(owner); } catch (e) { return { lines, needs }; }
+  if (!r.invites.length) return { lines, needs };
+  const trusted = await collabTrust(owner);
+  for (const i of r.invites) {
+    const from = String(i.from || '').replace(/^@/, '').toLowerCase();
+    if (trusted.includes(from)) {
+      try { await answerInvite(owner, i.team, i.media, true); lines.push(`I accepted @${from}’s collab invite, so their post now shows on your profile too.`); } catch (e) {}
+    } else if (await mark(owner, 'collab_invite', i.media)) {
+      needs.push(`@${from || 'someone'} invited you to collab on their post. Accept or decline on Dev’s desk.`);
+    }
+  }
+  return { lines, needs };
+}

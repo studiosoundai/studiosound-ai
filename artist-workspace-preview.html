@@ -447,6 +447,12 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
       <p class="help" id="inboxSummary">New comments and DMs from your Instagram, Facebook and TikTok land here. Lil drafts a reply for each one; nothing goes out until you tap Send.</p>
       <div class="crewLinks"><button type="button" id="inboxDraft">Have Lil draft replies</button><button type="button" id="inboxRefresh">Refresh</button></div>
       <div id="inboxRows"></div>
+      <h4>Collab invites</h4>
+      <p class="help" id="collabNote">When another account invites you to collab on their Instagram post, it shows here.</p>
+      <div id="collabRows"></div>
+      <label>Always accept collabs from<input id="collabTrust" maxlength="400" placeholder="@stoponedistribution, @yourproducer"></label>
+      <div class="crewLinks"><button type="button" id="collabTrustSave">Save</button><button type="button" id="collabViaFb" hidden>Reconnect Instagram through Facebook</button></div>
+      <p id="collabOut" role="status"></p>
       <h4>Comment-to-DM</h4>
       <p class="help">When a fan comments your word on any Instagram or Facebook post, they get your message and link in a DM, and a “check your DMs” reply under their comment.</p>
       <label>Word fans comment<input id="funnelWord" maxlength="40" placeholder="WAVE"></label>
@@ -1030,7 +1036,30 @@ async function loadLilAuto(){
     }catch(e){sum.textContent=e.message||'Couldn’t load comments.';}
     finally{busy=false;}
   }
-  $('inboxDraft').onclick=()=>load(true);$('inboxRefresh').onclick=()=>load(false);
+  $('inboxDraft').onclick=()=>load(true);$('inboxRefresh').onclick=()=>{load(false);loadCollabs();};
+  // Collab invites (Instagram connected through Facebook)
+  async function loadCollabs(){
+    if(!teamRuntime?.posts)return;
+    try{const d=await teamRuntime.posts({action:'collabs',release:deskScope()});
+      if(!$('collabTrust').value&&d.trusted?.length)$('collabTrust').value=d.trusted.map(h=>'@'+h).join(', ');
+      $('collabViaFb').hidden=!d.needsFacebook;
+      $('collabNote').textContent=!d.instagram?'Connect Instagram to see collab invites.':d.needsFacebook?'To see and accept collab invites here, reconnect Instagram through Facebook (your Instagram has to be linked to a Facebook Page).':d.invites.length?d.invites.length+' collab invite'+(d.invites.length===1?'':'s')+' waiting.':'No collab invites right now. Invites from accounts you always accept get accepted each morning.';
+      $('collabRows').replaceChildren(...d.invites.map(i=>{
+        const row=document.createElement('div');row.style.cssText='display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)';
+        if(i.image){const img=document.createElement('img');img.src=i.image;img.alt='';img.style.cssText='width:56px;height:56px;object-fit:cover;border-radius:8px';row.append(img);}
+        const col=document.createElement('div');col.style.flex='1';const who=document.createElement('b');who.textContent='@'+(i.from||'someone');const cap=document.createElement('p');cap.style.cssText='margin:2px 0 6px;font-size:12px;opacity:.85';cap.textContent=i.caption||'';
+        const yes=document.createElement('button');yes.type='button';yes.textContent='Accept';const no=document.createElement('button');no.type='button';no.textContent='Decline';const m=document.createElement('span');m.style.fontSize='12px';
+        const answer=async accept=>{yes.disabled=no.disabled=true;try{await teamRuntime.posts({action:'collab_answer',release:deskScope(),team:i.team,media:i.media,accept});m.textContent=accept?' Accepted. It’s on your profile now.':' Declined.';}catch(e){m.textContent=' '+e.message;yes.disabled=no.disabled=false;}};
+        yes.onclick=()=>answer(true);no.onclick=()=>answer(false);
+        const b=document.createElement('div');b.className='crewLinks';b.append(yes,no,m);col.append(who,cap,b);row.append(col);return row;}));
+    }catch(e){$('collabNote').textContent=e.message||'Couldn’t load collab invites.';}
+  }
+  $('collabTrustSave').onclick=async()=>{try{const r=await teamRuntime.posts({action:'collab_trust',release:deskScope(),handles:$('collabTrust').value});$('collabOut').textContent=r.trusted.length?'Saved. Invites from '+r.trusted.map(h=>'@'+h).join(', ')+' get accepted automatically.':'Saved. Every invite waits for you.';}catch(e){$('collabOut').textContent=e.message;}};
+  $('collabViaFb').onclick=async()=>{
+    const tab=window.open('about:blank','_blank');if(!tab){$('collabOut').textContent='Allow a popup to reconnect Instagram.';return;}tab.opener=null;
+    try{const d=await teamRuntime.posts({action:'connect',release:deskScope(),destination:$('postAudience').value,platform:'instagram',via:'facebook',artist:s.artist});const u=new URL(d.url);
+      if(u.protocol!=='https:'||!['instagram.com','facebook.com','bundle.social'].some(h=>u.hostname===h||u.hostname.endsWith('.'+h)))throw Error('Unable to open Facebook login.');tab.location.replace(u.href);}
+    catch(e){tab.close();$('collabOut').textContent=e.message;}};
   const setFunnel=async on=>{out.textContent=on?'Setting it up…':'Turning it off…';
     try{const r=await teamRuntime.posts({action:'funnel',release:deskScope(),on,keyword:$('funnelWord').value,message:$('funnelText').value});
       const res=r.results||[];out.textContent=on?(res.filter(x=>x.ok).map(x=>(PN[x.platform]||x.platform)+(x.account?' '+x.account:'')).join(', ')||'Nothing')+' on.'+res.filter(x=>!x.ok).map(x=>' '+(PN[x.platform]||x.platform)+': '+x.error).join(''):'Comment-to-DM is off.';$('funnelOff').hidden=!on;}
@@ -1038,7 +1067,7 @@ async function loadLilAuto(){
   $('funnelOn').onclick=()=>setFunnel(true);$('funnelOff').onclick=()=>setFunnel(false);
   if(!$('funnelWord').value&&s.song)$('funnelWord').placeholder=String(s.song).toUpperCase().slice(0,40);
   // load when Dev's desk opens (and draft if anything new is waiting)
-  new MutationObserver(()=>{if(!$('devQueue').hidden)load(!loaded);}).observe($('devQueue'),{attributes:true,attributeFilter:['hidden']});
+  new MutationObserver(()=>{if(!$('devQueue').hidden){load(!loaded);loadCollabs();}}).observe($('devQueue'),{attributes:true,attributeFilter:['hidden']});
 })();
 // Spoken or typed commands from Lil's inbox run on his desk, the same as typing them there
 window.lilLooksLikeCommand=t=>!/^\s*(how|what|why|when|where|who|which|is|are|do|does|did|should|could)\b/i.test(t)&&/\b(post|share|announce|make|create|design|draw|build|master|add|put|update|change|swap|plan|schedule|clip|cut|upload|send|draft|run|handle|promote|book|list)\b/i.test(t);

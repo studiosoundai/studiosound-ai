@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from './_watch.js';
 import { channels, storedProfile, DESTINATIONS } from './_social.js';
 import { portalReady, portalPages, pickPage } from './_stopone.js';
-import { dmLimitLines } from './_social-inbox.js';
+import { dmLimitLines, collabMorning } from './_social-inbox.js';
 import { thread, saveMessage, sendCrewEmail, markEmailed, crewEmailHtml, plainText } from './_crew.js';
 
 // The crew's autopilot: things that happen on their own every morning (cron-crew-updates), each at most once per
@@ -243,6 +243,7 @@ export async function runAutopilot(owner, st, email, artist, ctx, deps) {
   await step('double_down', () => doubleDown(owner, st, artist));
   await step('sessions', () => sessions(owner, deps.todaysEvents));
   await step('dm_limit', () => dmLimitLines(owner, mark));
+  await step('collab_invites', () => collabMorning(owner, mark));
   return { lines, needs, done };
 }
 

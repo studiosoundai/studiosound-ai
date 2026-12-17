@@ -84,10 +84,11 @@ export async function connectUrl(teamId, platform, redirect, artistName) {
 // login and comes back to studiosound.ai/social-connected.html, which finishes the Page or channel pick in our own UI.
 const OAUTH_HOSTS = ['instagram.com', 'facebook.com', 'tiktok.com', 'accounts.google.com', 'threads.net', 'threads.com', 'bundle.social'];
 export const oauthHostOk = h => OAUTH_HOSTS.some(d => h === d || h.endsWith('.' + d));
-export async function connectDirect(teamId, platform, redirect) {
+export async function connectDirect(teamId, platform, redirect, { igViaFacebook = false } = {}) {
   if (!PLATFORMS.includes(platform)) throw fail('Choose Instagram, Facebook, Threads, YouTube or TikTok.', 400);
   const body = { type: TYPE[platform], teamId, redirectUrl: redirect,
-    ...(platform === 'instagram' ? { instagramConnectionMethod: 'INSTAGRAM' } : {}),
+    // Instagram through Facebook login unlocks collab invites (and needs the Instagram linked to a Facebook Page)
+    ...(platform === 'instagram' ? { instagramConnectionMethod: igViaFacebook ? 'FACEBOOK' : 'INSTAGRAM', ...(igViaFacebook ? { withBusinessScope: true, disableAutoLogin: true } : {}) } : {}),
     // Facebook: ask for Meta's business scopes too, so Pages owned through a business portfolio show up,
     // and don't silently reuse whichever Facebook account is already logged in on the phone
     ...(platform === 'facebook' ? { withBusinessScope: true, disableAutoLogin: true } : {}),

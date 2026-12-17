@@ -4,7 +4,7 @@ import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
 import { crewContext, contextText } from './_crew.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
-import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage } from './_social-inbox.js';
+import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage, collabInvites, answerInvite, collabTrust, setCollabTrust } from './_social-inbox.js';
 import { portalReady, portalPages, pickPage, pageText, portalUpdate, portalAddShow } from './_stopone.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
@@ -178,7 +178,7 @@ export default async function handler(req, res) {
       const platform = PLATFORMS.includes(b.platform) ? b.platform : 'instagram';
       // straight to the platform's own login, back to studiosound.ai (bundle.social's hosted page only as a fallback)
       const back = SITE + '/social-connected.html?dest=' + b.destination + '&platform=' + platform + (w.actingAs ? '&as=' + encodeURIComponent(owner) : '');
-      try { return res.json({ url: await connectDirect(profile, platform, back) }); }
+      try { return res.json({ url: await connectDirect(profile, platform, back, { igViaFacebook: b.via === 'facebook' }) }); }
       catch (e) { console.error('direct connect', platform, e.message); }
       return res.json({ url: await connectUrl(profile, platform, SITE + '/api/workspace-posts?connected=1', typeof b.artist === 'string' ? b.artist : '') });
     }
@@ -210,6 +210,10 @@ export default async function handler(req, res) {
     if (b.action === 'autopilot_close') { await closeProposal(owner, b.kind, b.ref, b.status); return res.json({ ok: true }); }
     if (b.action === 'inbox_send') { if (!uuid.test(b.id || '')) throw bad('Pick a message.'); return res.json(await sendReply(owner, b.id, b.text)); }
     if (b.action === 'inbox_skip') { if (!uuid.test(b.id || '')) throw bad('Pick a message.'); await skipItem(owner, b.id); return res.json({ ok: true }); }
+    // Instagram collab invites other accounts sent the artist (needs Instagram connected through Facebook)
+    if (b.action === 'collabs') return res.json({ ...(await collabInvites(owner)), trusted: await collabTrust(owner) });
+    if (b.action === 'collab_answer') { await answerInvite(owner, b.team, b.media, b.accept === true); return res.json({ ok: true }); }
+    if (b.action === 'collab_trust') return res.json({ trusted: await setCollabTrust(owner, b.handles) });
     if (b.action === 'funnel') return res.json({ results: await setFunnel(owner, { keyword: b.keyword, message: b.message, on: b.on !== false }) });
     if (b.action === 'clips' || b.action === 'stop') {
       if (!uuid.test(b.series || '')) throw bad('Invalid clip series.');
