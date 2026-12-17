@@ -7757,6 +7757,8 @@ function loadRecent(index) {
   #sa-intro{right:14px;bottom:70px;}
   #sa-panel{left:0;right:0;top:0;bottom:auto;width:100vw;max-width:100vw;height:100dvh;max-height:none;border-radius:0;}
   html.sa-open,html.sa-open body{overflow:hidden;overscroll-behavior:none;}
+  html.sa-open body{position:fixed;left:0;right:0;width:100%;}
+  #sa-msgs{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}
   #sa-panel .sa-input textarea{font-size:16px;}
 }
 </style>
@@ -7908,13 +7910,22 @@ function loadRecent(index) {
     const m = document.getElementById('sa-msgs'); if (m) m.scrollTop = m.scrollHeight;
   };
   if (window.visualViewport) { visualViewport.addEventListener('resize', saFit); visualViewport.addEventListener('scroll', saFit); }
-  window.saOpen = () => { document.getElementById('sa-panel').classList.add('open'); if (window.innerWidth < 600) document.documentElement.classList.add('sa-open'); saFit(); document.getElementById('sa-btn').classList.remove('show'); render(); setTimeout(() => document.getElementById('sa-text').focus(), 50); };
+  // iPhone keeps scrolling the page behind a fixed panel, so pin the page where it was and put it back on close
+  let saScrollY = 0;
+  const saLock = on => {
+    const html = document.documentElement, body = document.body;
+    if (on && !html.classList.contains('sa-open')) { saScrollY = window.scrollY; body.style.top = -saScrollY + 'px'; html.classList.add('sa-open'); }
+    else if (!on && html.classList.contains('sa-open')) { html.classList.remove('sa-open'); body.style.top = ''; window.scrollTo(0, saScrollY); }
+  };
+  // a swipe outside the chat list can't move anything
+  document.getElementById('sa-panel').addEventListener('touchmove', e => { if (window.innerWidth < 600 && !e.target.closest('#sa-msgs, #sa-text')) e.preventDefault(); }, { passive: false });
+  window.saOpen = () => { document.getElementById('sa-panel').classList.add('open'); if (window.innerWidth < 600) saLock(true); saFit(); document.getElementById('sa-btn').classList.remove('show'); render(); setTimeout(() => document.getElementById('sa-text').focus(), 50); };
   window.saAsk = () => {
     const box = document.getElementById('sa-hero-q'), q = (box.value || '').trim();
     saOpen();
     if (q) { document.getElementById('sa-text').value = q; box.value = ''; saSend(); }
   };
-  window.saClose = () => { try { saRec && saRec.stop(); saAudio && saAudio.pause(); speechSynthesis.cancel(); } catch (e) {} const p = document.getElementById('sa-panel'); p.classList.remove('open'); p.style.height = ''; p.style.top = ''; document.documentElement.classList.remove('sa-open'); document.getElementById('sa-btn').classList.add('show'); };
+  window.saClose = () => { try { saRec && saRec.stop(); saAudio && saAudio.pause(); speechSynthesis.cancel(); } catch (e) {} const p = document.getElementById('sa-panel'); p.classList.remove('open'); p.style.height = ''; p.style.top = ''; saLock(false); document.getElementById('sa-btn').classList.add('show'); };
   window.saReset = () => { msgs = []; save(); render(); };
   window.saGrow = el => { el.style.height = 'auto'; el.style.height = Math.min(120, el.scrollHeight) + 'px'; };
   window.saKey = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saSend(); } };
