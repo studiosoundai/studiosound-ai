@@ -3414,7 +3414,20 @@ draw();
  briefNow.onclick=async()=>{if(!teamRuntime?.inbox)return;briefNow.disabled=true;status.textContent='Lil is putting today’s brief together…';
   try{const r=await teamRuntime.inbox({action:'brief'});await refresh();status.textContent=r.emailed?'Today’s brief is in your email and here.':r.emailEnabled?'Today’s brief is here. The email didn’t go out, try again in a minute.':'Today’s brief is here. Tap “Email me my crew’s updates” to get it by email every morning.';}
   catch(e){status.textContent=e.message||'Couldn’t make the brief. Try again.';}finally{briefNow.disabled=false;}};
- const voiceRow=node('div','','voiceRow');voiceRow.append(talk,playLast,briefNow);form.append(label,send,voiceRow);inbox.append(header,meta,prefs,prefBox,list,form,status);
+ const voiceRow=node('div','','voiceRow');voiceRow.append(talk,playLast,briefNow);form.append(label,send,voiceRow);
+ // audition Lil's voice: each option says the same line
+ const voices=document.createElement('details');voices.style.margin='8px 0';const vs=document.createElement('summary');vs.textContent='Try Lil’s voices';vs.style.cursor='pointer';voices.append(vs);
+ const vrow=node('div','','voiceRow'),vmsg=node('p','');vmsg.style.fontSize='12px';voices.append(vrow,vmsg);
+ voices.addEventListener('toggle',async()=>{
+  if(!voices.open||vrow.childElementCount||!teamRuntime?.voice)return;
+  try{const d=await teamRuntime.voice({action:'voices'});
+   for(const v of d.voices){const b=node('button',v.split('-').pop()+(v===d.current?' (now)':''));b.type='button';
+    b.onclick=async()=>{b.disabled=true;vmsg.textContent='Loading '+v.split('-').pop()+'…';
+     try{const a=await teamRuntime.voice({action:'preview',voice:v});stopLil();lilPlayer=lilPlayer||new Audio();lilPlayer.src=a.audio;await lilPlayer.play();vmsg.textContent='That’s '+v.split('-').pop()+'. Tell Claude which one is Lil.';}
+     catch(e){vmsg.textContent=e.message;}finally{b.disabled=false;}};
+    vrow.append(b);}
+  }catch(e){vmsg.textContent=e.message;}});
+ inbox.append(header,meta,prefs,prefBox,list,form,voices,status);
  const previewKey=()=>storageKey+'.inbox.'+String(s.artistId||s.artist);
  function saved(){try{return JSON.parse(localStorage.getItem(previewKey())||'[]')}catch{return []}}
  let info={},sending=false,lastAttempt=null,loadSeq=0;

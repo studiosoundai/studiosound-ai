@@ -6,11 +6,13 @@
 //      VOICE_NAME (optional, default en-US-Chirp3-HD-Charon)
 
 const VOICES = () => [process.env.VOICE_NAME || 'en-US-Chirp3-HD-Charon', 'en-US-Neural2-D'];
+// Voices to audition for Lil (Google Chirp 3 HD, US English, male): pick one, then set VOICE_NAME
+export const LIL_VOICES = ['Puck', 'Fenrir', 'Achird', 'Sadachbia', 'Iapetus', 'Umbriel', 'Orus', 'Algenib', 'Charon'].map(v => 'en-US-Chirp3-HD-' + v);
 
-export async function speak(text) {
+export async function speak(text, only) {
   const key = process.env.GOOGLE_TTS_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key || !text) return null;
-  for (const name of [...new Set(VOICES())]) {
+  for (const name of only ? [only] : [...new Set(VOICES())]) {
     try {
       const r = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(key), {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20000),
