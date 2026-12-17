@@ -334,7 +334,10 @@ body{overflow:auto;height:auto;}
 .topbar{padding:10px 14px;}
 .topbar-title{font-size:14px;}
 .content{padding:14px;}
-.welcome{flex-direction:column;align-items:flex-start;padding:18px;}
+.welcome{flex-direction:column;align-items:stretch;padding:18px;}
+.welcome>div{min-width:0;width:100%;}
+.sa-hero{max-width:100%;box-sizing:border-box;}
+.sa-hero #sa-hero-q{font-size:16px;}
 .welcome-right{text-align:left;}
 .usage-bar{margin-left:0;}
 .generator{grid-template-columns:1fr;}
@@ -2014,7 +2017,24 @@ sbAuth.auth.getSession().then(async ({ data }) => {
   // first name, else the artist name or the Google account's name, before the generic fallback
   const first = meta.first_name || String(meta.artist_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] || 'Artist';
   document.getElementById('user-name').textContent = first + (meta.last_name ? ' ' + meta.last_name.charAt(0) + '.' : '');
-  document.getElementById('welcome-title').innerHTML = 'Welcome back, <span>' + first + '</span> 👋';
+  document.getElementById('welcome-title').innerHTML = first === 'Artist'
+    ? 'Welcome back 👋 <button type="button" id="ss-add-name" style="font:inherit;font-size:12px;font-weight:700;color:var(--L-ink,var(--neon));background:none;border:0.5px solid var(--neon);border-radius:20px;padding:4px 10px;cursor:pointer;vertical-align:middle;">Add your name</button>'
+    : 'Welcome back, <span>' + first.replace(/[<>&"]/g, '') + '</span> 👋';
+  const addName = document.getElementById('ss-add-name');
+  if (addName) addName.onclick = () => {
+    const t = document.getElementById('welcome-title');
+    t.innerHTML = '<form id="ss-name-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input id="ss-name-in" maxlength="40" placeholder="Your first or artist name" style="flex:1;min-width:0;font:inherit;font-size:16px;font-weight:600;background:var(--L-field,#0f0f1a);color:var(--L-text,#fff);border:0.5px solid var(--neon);border-radius:10px;padding:8px 12px;"><button style="font:inherit;font-size:13px;font-weight:800;background:var(--neon);color:#05050a;border:none;border-radius:10px;padding:9px 14px;cursor:pointer;">Save</button></form>';
+    document.getElementById('ss-name-in').focus();
+    document.getElementById('ss-name-form').onsubmit = async e => {
+      e.preventDefault();
+      const v = document.getElementById('ss-name-in').value.trim().replace(/\s+/g, ' ');
+      if (!v) return;
+      const { error } = await sbAuth.auth.updateUser({ data: { first_name: v.split(' ')[0], artist_name: v } });
+      const shown = v.split(' ')[0].replace(/[<>&"]/g, '');
+      t.innerHTML = error ? 'Welcome back 👋' : 'Welcome back, <span>' + shown + '</span> 👋';
+      if (!error) document.getElementById('user-name').textContent = shown;
+    };
+  };
 
   // managers: which account are we working in? (must be known before anything loads or saves)
   await mgInit();
