@@ -2011,7 +2011,8 @@ sbAuth.auth.getSession().then(async ({ data }) => {
     if (!localStorage.getItem(k) && !(currentUser.app_metadata || {}).welcomed) { localStorage.setItem(k, '1'); fetch('/api/welcome', { method: 'POST', headers: { Authorization: 'Bearer ' + data.session.access_token } }).catch(() => {}); }
   } catch (e) {}
   const meta = currentUser.user_metadata || {};
-  const first = meta.first_name || 'Artist';
+  // first name, else the artist name or the Google account's name, before the generic fallback
+  const first = meta.first_name || String(meta.artist_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] || 'Artist';
   document.getElementById('user-name').textContent = first + (meta.last_name ? ' ' + meta.last_name.charAt(0) + '.' : '');
   document.getElementById('welcome-title').innerHTML = 'Welcome back, <span>' + first + '</span> 👋';
 
@@ -7715,6 +7716,9 @@ function loadRecent(index) {
 .sa-input{display:flex;gap:8px;padding:12px;border-top:0.5px solid var(--L-raise2,#1f1f2e);align-items:flex-end;}
 .sa-input textarea{flex:1;resize:none;background:var(--L-field,#0f0f1a);border:0.5px solid var(--L-line,#2a2a3e);border-radius:10px;padding:10px 12px;color:var(--L-text,#fff);font-family:inherit;font-size:13px;max-height:120px;min-height:40px;outline:none;}
 .sa-input textarea:focus{border-color:var(--neon);}
+#sa-mic{flex-shrink:0;width:40px;height:40px;border-radius:10px;border:0.5px solid var(--L-line,#2a2a3e);background:var(--L-field,#0f0f1a);color:var(--L-ink,var(--neon));font-size:18px;cursor:pointer;}
+#sa-mic.live{background:#ff3b5c;border-color:#ff3b5c;color:#fff;animation:saPulse 1s infinite;}
+@keyframes saPulse{50%{opacity:.6}}
 .sa-input button{background:var(--neon);color:#05050a;border:none;border-radius:10px;width:42px;height:40px;cursor:pointer;font-size:18px;flex-shrink:0;}
 .sa-input button:disabled{opacity:0.4;cursor:default;}
 .sa-input .sa-song{background:var(--L-field,#0f0f1a);color:var(--L-ink,var(--neon));border:0.5px solid var(--L-line,#2a2a3e);font-size:18px;display:none;}
@@ -7751,7 +7755,9 @@ function loadRecent(index) {
   #sa-btn{right:14px;bottom:14px;padding:12px 14px;}
   #sa-btn span{display:inline;}
   #sa-intro{right:14px;bottom:70px;}
-  #sa-panel{right:0;bottom:0;width:100vw;max-width:100vw;height:100%;max-height:100%;border-radius:0;}
+  #sa-panel{left:0;right:0;top:0;bottom:auto;width:100vw;max-width:100vw;height:100dvh;max-height:none;border-radius:0;}
+  html.sa-open,html.sa-open body{overflow:hidden;overscroll-behavior:none;}
+  #sa-panel .sa-input textarea{font-size:16px;}
 }
 </style>
 <button id="sa-btn" type="button" onclick="saOpen()" aria-label="Ask the Studio Assistant" style="position:fixed;"><i class="ti ti-message-circle"></i><span>Ask the Studio</span></button>
@@ -7766,6 +7772,7 @@ function loadRecent(index) {
   <div class="sa-input">
     <button type="button" class="sa-song ar-btn" onclick="saPickSong()" aria-label="Get feedback on a song" title="Get feedback on a song">🎵</button>
     <input type="file" id="sa-song-file" accept=".wav,.aif,.aiff,.flac,.mp3,.m4a,audio/*" style="display:none;" onchange="saSongChosen(this.files)"/>
+    <button type="button" id="sa-mic" onclick="saTalk()" aria-label="Talk to the Studio" title="Talk to the Studio" style="display:none;"><i class="ti ti-microphone"></i></button>
     <textarea id="sa-text" rows="1" placeholder="Ask anything about your release..." onkeydown="saKey(event)" oninput="saGrow(this)"></textarea>
     <button id="sa-send" type="button" onclick="saSend()" aria-label="Send"><i class="ti ti-send"></i></button>
   </div>
@@ -7893,17 +7900,51 @@ function loadRecent(index) {
     document.getElementById('sa-send').disabled = busy;
   }
 
-  window.saOpen = () => { document.getElementById('sa-panel').classList.add('open'); document.getElementById('sa-btn').classList.remove('show'); render(); setTimeout(() => document.getElementById('sa-text').focus(), 50); };
+  // phones: keep the whole panel (header, chat and input) inside what's visible above the keyboard
+  const saFit = () => {
+    const p = document.getElementById('sa-panel'), v = window.visualViewport;
+    if (!p || !p.classList.contains('open') || window.innerWidth >= 600 || !v) { if (p) { p.style.height = ''; p.style.top = ''; } return; }
+    p.style.height = Math.round(v.height) + 'px'; p.style.top = Math.round(v.offsetTop) + 'px';
+    const m = document.getElementById('sa-msgs'); if (m) m.scrollTop = m.scrollHeight;
+  };
+  if (window.visualViewport) { visualViewport.addEventListener('resize', saFit); visualViewport.addEventListener('scroll', saFit); }
+  window.saOpen = () => { document.getElementById('sa-panel').classList.add('open'); if (window.innerWidth < 600) document.documentElement.classList.add('sa-open'); saFit(); document.getElementById('sa-btn').classList.remove('show'); render(); setTimeout(() => document.getElementById('sa-text').focus(), 50); };
   window.saAsk = () => {
     const box = document.getElementById('sa-hero-q'), q = (box.value || '').trim();
     saOpen();
     if (q) { document.getElementById('sa-text').value = q; box.value = ''; saSend(); }
   };
-  window.saClose = () => { document.getElementById('sa-panel').classList.remove('open'); document.getElementById('sa-btn').classList.add('show'); };
+  window.saClose = () => { try { saRec && saRec.stop(); saAudio && saAudio.pause(); speechSynthesis.cancel(); } catch (e) {} const p = document.getElementById('sa-panel'); p.classList.remove('open'); p.style.height = ''; p.style.top = ''; document.documentElement.classList.remove('sa-open'); document.getElementById('sa-btn').classList.add('show'); };
   window.saReset = () => { msgs = []; save(); render(); };
   window.saGrow = el => { el.style.height = 'auto'; el.style.height = Math.min(120, el.scrollHeight) + 'px'; };
   window.saKey = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saSend(); } };
 
+  // ---------- Voice: talk to the Studio, it answers out loud ----------
+  let saSpoken = false, saRec = null, saAudio = null;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) { const mic = document.getElementById('sa-mic'); if (mic) mic.style.display = ''; }
+  async function saSay(text) {
+    const clean = String(text || '').replace(/\*\*|__|[#>`]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').slice(0, 1400);
+    try {   // Lil Stoppp's voice when the account has the Workspace, the phone's own voice otherwise
+      const r = await fetch('/api/workspace-voice', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ action: 'speak', text: clean }) });
+      const d = r.ok ? await r.json() : {};
+      if (d.audio) { saAudio = saAudio || new Audio(); saAudio.src = d.audio; await saAudio.play(); return; }
+    } catch (e) {}
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(clean); u.lang = 'en-US'; u.rate = 1.03; speechSynthesis.speak(u); } catch (e) {}
+  }
+  window.saTalk = () => {
+    const mic = document.getElementById('sa-mic'), ta = document.getElementById('sa-text');
+    if (saRec) { saRec.stop(); return; }
+    try { saAudio && saAudio.pause(); speechSynthesis.cancel(); } catch (e) {}
+    if (!saAudio) { saAudio = new Audio(); saAudio.play().catch(() => {}); }   // unlocks playback on iPhone while we have the tap
+    saRec = new SR(); saRec.lang = 'en-US'; saRec.interimResults = true; saRec.continuous = false;
+    let heard = '';
+    saRec.onresult = e => { heard = Array.from(e.results).map(r => r[0].transcript).join(' '); ta.value = heard; saGrow(ta); };
+    saRec.onerror = e => { if (e.error === 'not-allowed') ta.placeholder = 'Allow the microphone to talk to the Studio.'; };
+    saRec.onend = () => { mic.classList.remove('live'); saRec = null; ta.placeholder = 'Ask anything about your release...'; if (heard.trim()) { saSpoken = true; saSend().finally(() => { saSpoken = false; }); } };
+    mic.classList.add('live'); ta.value = ''; ta.placeholder = 'Listening… tap the mic when you’re done';
+    try { saRec.start(); } catch (e) { mic.classList.remove('live'); saRec = null; }
+  };
   window.saSend = async () => {
     const ta = document.getElementById('sa-text');
     const text = ta.value.trim();
@@ -7918,7 +7959,7 @@ function loadRecent(index) {
       });
       const data = await res.json().catch(() => ({}));
       if (data.error === 'limit_reached') msgs.push({ role: 'assistant', err: true, content: 'You’ve used all your assistant messages for this month. They reset on the 1st, or upgrade at studiosound.ai/pricing.' });
-      else if (data.reply) msgs.push({ role: 'assistant', content: data.reply });
+      else if (data.reply) { msgs.push({ role: 'assistant', content: data.reply }); if (saSpoken) saSay(data.reply); }
       else msgs.push({ role: 'assistant', err: true, content: data.error && data.error !== 'not_enabled' ? data.error : 'Something went wrong. Try again in a moment.' });
     } catch (e) {
       msgs.push({ role: 'assistant', err: true, content: 'Couldn’t reach the assistant. Check your connection and try again.' });
@@ -8003,7 +8044,7 @@ function loadRecent(index) {
       if (data && data.enabled) {
         document.getElementById('sa-btn').classList.add('show');
         document.querySelectorAll('.sa-gate').forEach(el => { el.style.display = ''; });
-        if (window.innerWidth < 600) { const q = document.getElementById('sa-hero-q'); if (q) q.placeholder = 'Ask the Studio anything…'; }
+        if (window.innerWidth < 600) { const q = document.getElementById('sa-hero-q'); if (q) q.placeholder = 'Ask the Studio…'; }
         try {
           const ar = await (await fetch('/api/ar-check', { headers: await authHeaders() })).json();
           if (ar && ar.enabled) { arOn = true; document.querySelectorAll('.ar-btn').forEach(el => { el.classList.add('on'); el.style.display = ''; }); }
