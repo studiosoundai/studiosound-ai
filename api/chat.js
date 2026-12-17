@@ -104,8 +104,13 @@ export default async function handler(req, res) {
     const reply = String(data.choices[0].message.content || '').trim();
     logGeneration(gate.userId, 'chat', { message: history[history.length - 1].content, tool: tool || null }, { reply });
     let audio = null;
-    if (speak === true) { try { const mp3 = await speakStudio(reply); if (mp3) audio = 'data:audio/mpeg;base64,' + mp3.toString('base64'); } catch (e) { audio = null; } }
-    return res.status(200).json(audio ? { reply, audio } : { reply });
+    let voiceLimit = false;
+    if (speak === true) {   // spoken answers in the Studio's voice: free gets 5 a month, Pro and Premium every answer
+      const vg = await checkAndCount(req, 'studio_voice');
+      if (!vg.ok) voiceLimit = vg.error === 'limit_reached';
+      else { try { const mp3 = await speakStudio(reply); if (mp3) audio = 'data:audio/mpeg;base64,' + mp3.toString('base64'); } catch (e) { audio = null; } }
+    }
+    return res.status(200).json({ reply, ...(audio ? { audio } : {}), ...(voiceLimit ? { voiceLimit: true } : {}) });
   } catch (err) {
     console.error('Chat error:', err);
     return res.status(500).json({ error: 'The assistant is catching its breath. Try again in a moment.' });

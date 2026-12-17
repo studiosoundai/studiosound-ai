@@ -7992,11 +7992,16 @@ function loadRecent(index) {
       const res = await fetch('/api/chat', {
         method: 'POST', headers: await authHeaders(),
         body: JSON.stringify({ speak: saSpoken === true, tool: window.__ssTool || null, song: (msgs.slice().reverse().find(m => m.ar) || {}).summary || null,
-          messages: msgs.filter(m => !m.err).slice(-12).map(m => ({ role: m.role, content: m.ar ? 'I gave the artist this A&R check:\n' + m.summary : m.content })) })
+          messages: msgs.filter(m => !m.err && !m.note).slice(-12).map(m => ({ role: m.role, content: m.ar ? 'I gave the artist this A&R check:\n' + m.summary : m.content })) })
       });
       const data = await res.json().catch(() => ({}));
       if (data.error === 'limit_reached') msgs.push({ role: 'assistant', err: true, content: 'You’ve used all your assistant messages for this month. They reset on the 1st, or upgrade at studiosound.ai/pricing.' });
-      else if (data.reply) { msgs.push({ role: 'assistant', content: data.reply }); if (saSpoken) saSay(data.reply, data.audio); }
+      else if (data.reply) {
+        msgs.push({ role: 'assistant', content: data.reply });
+        if (saSpoken) saSay(data.reply, data.audio);
+        if (data.voiceLimit) { let shown = false; try { shown = sessionStorage.getItem('ssVoiceNote') === '1'; sessionStorage.setItem('ssVoiceNote', '1'); } catch (e) {}
+          if (!shown) msgs.push({ role: 'assistant', note: true, content: 'You’ve heard all 5 of this month’s answers in the Studio’s voice, so your phone is reading them for now. Pro gets the Studio’s voice on every answer: studiosound.ai/pricing' }); }
+      }
       else msgs.push({ role: 'assistant', err: true, content: data.error && data.error !== 'not_enabled' ? data.error : 'Something went wrong. Try again in a moment.' });
     } catch (e) {
       msgs.push({ role: 'assistant', err: true, content: 'Couldn’t reach the assistant. Check your connection and try again.' });
