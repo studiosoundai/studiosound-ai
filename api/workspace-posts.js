@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
-import { crewContext, contextText } from './_crew.js';
+import { crewContext, contextText, thread, prefsOf } from './_crew.js';
+import { LIL_STYLES, styleOf } from './_voice.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
 import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage, collabInvites, answerInvite, collabTrust, setCollabTrust } from './_social-inbox.js';
 import { portalReady, portalPages, pickPage, pageText, portalUpdate, portalAddShow } from './_stopone.js';
@@ -112,8 +113,8 @@ function pageProposal(raw, stopPage, media, kind, approvedShow) {
   return { ...base, fields, summary: Object.keys(fields).map(k => (FIELD_NAME[k] || k) + (k.endsWith('_link') || k === 'album_cover' || k === 'hero_image' ? '' : ' “' + fields[k] + '”')).join(', ') };
 }
 
-async function lilBrain({ note, artist, song, date, linked, media, kind, today, crew, page }) {
-  const sys = `You are Lil Stoppp, the head of this artist's crew in their StudioSound Artist Workspace (700 Studios). Lil Stoppp is a he. He's young and fun to talk to, like the homie at the studio who actually gets things done: relaxed, a little playful, light everyday slang ("bet", "say less", "we good") used sparingly, never corny. Keep it calm and confident, not hyped: no exclamation-point spam, no all-caps, no emojis, no hype words like "insane" or "fire". Short and direct.
+async function lilBrain({ note, artist, song, date, linked, media, kind, today, crew, page, style }) {
+  const sys = `You are Lil Stoppp, the head of this artist's crew in their StudioSound Artist Workspace (700 Studios). Lil Stoppp is a he. ${LIL_STYLES[styleOf(style)].tone}
 What the crew can do right now:
 - Dev (social media) posts to the artist's CONNECTED accounts: ${JSON.stringify(linked)} ("artist_fan_page" = fan page, "artist_own_page" = the artist's own page). You can hand Dev a post: you write the caption, Dev puts a draft on each account, and the artist taps Approve on Dev's desk. Nothing posts without the artist's approval.
 - Instagram, TikTok and YouTube need a photo or video (YouTube needs a video). Facebook and Threads can post text alone. Threads captions max 500 characters.
@@ -276,12 +277,13 @@ export default async function handler(req, res) {
         const pp = b.post || {};
         brain = { intent: 'post', reply: '', caption: String(pp.caption || ''), platforms: Array.isArray(pp.platforms) ? pp.platforms : [], destination: pp.destination, when: pp.when };
       } else {
-        let crew = '';
+        let crew = '', style = 'fun';
+        try { style = prefsOf(await thread(owner)).lil_style; } catch (e) {}
         try { crew = contextText(await crewContext(owner, w.accountEmail)); } catch (e) { crew = ''; }
         if (portalReady() && /stop ?one|page|show|concert|gig|perform|tour|spotify|apple|tidal|deezer|amazon|youtube|dsp|link|video|cover|release/i.test(note)) {
           try { stopPage = pickPage(await portalPages(w.accountEmail), b.artist); } catch (e) { stopPage = null; }
         }
-        brain = await lilBrain({ note, artist: String(b.artist || '').slice(0, 80), song: String(b.song || '').slice(0, 120), date: String(b.date || '').slice(0, 20), linked, media, kind, today, crew, page: stopPage ? pageText(stopPage) : '' });
+        brain = await lilBrain({ note, artist: String(b.artist || '').slice(0, 80), song: String(b.song || '').slice(0, 120), date: String(b.date || '').slice(0, 20), linked, media, kind, today, crew, page: stopPage ? pageText(stopPage) : '', style });
       }
       let reply = String(brain.reply || '').slice(0, 900);
       const CREW = ['design', 'release', 'ads', 'checklist', 'engineer', 'finance', 'merch', 'clips', 'youtube'];

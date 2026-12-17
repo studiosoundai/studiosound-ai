@@ -3438,6 +3438,16 @@ draw();
  const kinds=[['daily','Daily brief every morning (yesterday’s numbers, today’s posts)'],['weekly','Monday crew update'],['release','Release-week daily moves'],['alerts','Alerts when something moves'],['voice','Voice note from Lil in my Monday email']];
  const boxes={};for(const [k,label] of kinds){const l=node('label','');const c=document.createElement('input');c.type='checkbox';boxes[k]=c;l.append(c,document.createTextNode(' '+label));prefBox.append(l);
   c.onchange=async()=>{c.disabled=true;try{info={...info,...await teamRuntime.inbox({action:'preferences',prefs:{[k]:c.checked}})};status.textContent=label+(c.checked?' on.':' off.')}catch(e){status.textContent='Could not change that setting.';c.checked=!c.checked}finally{c.disabled=false}}}
+ // Lil's style: laid-back or young professional (voice, pace and how he writes)
+ const styleBox=node('div','','voiceRow');styleBox.style.margin='10px 0 4px';styleBox.append(node('strong','Lil’s style: '));
+ const styleBtns={};
+ const paintStyle=()=>{const cur=info.prefs?.lil_style==='pro'?'pro':'fun';for(const k in styleBtns){styleBtns[k].className=k===cur?'primary':'';styleBtns[k].setAttribute('aria-pressed',k===cur?'true':'false');}};
+ for(const [k,lab] of [['fun','Laid-back'],['pro','Young professional']]){const b=node('button',lab);b.type='button';styleBtns[k]=b;styleBox.append(b);
+  b.onclick=async()=>{if(!teamRuntime?.inbox)return;b.disabled=true;status.textContent='Switching Lil to '+lab.toLowerCase()+'…';
+   try{info={...info,...await teamRuntime.inbox({action:'preferences',prefs:{lil_style:k}})};paintStyle();status.textContent='Lil is '+lab.toLowerCase()+' now. Here’s how he sounds.';
+    try{const a=await teamRuntime.voice({action:'style_preview',style:k});stopLil();lilPlayer=lilPlayer||new Audio();lilPlayer.src=a.audio;await lilPlayer.play();}catch(e){}}
+   catch(e){status.textContent='Couldn’t switch his style. Try again.';}finally{b.disabled=false;}};}
+ prefBox.append(styleBox);
  prefBox.append(prefHint);
  status.setAttribute('role','status');list.setAttribute('aria-label','Conversation history');
  const form=node('form',''),label=node('label','Message Lil Stoppp'),input=node('textarea',''),send=node('button','Send message','primary');
@@ -3470,7 +3480,7 @@ draw();
   if(!rows.length)list.append(node('p','Ask me what’s due for your release this week.','muted'));
   meta.textContent=sample?'Preview conversation · saved on this device':'Artist conversation · latest 100 messages';
   briefNow.hidden=sample;prefs.hidden=sample;prefs.disabled=!info.emailEnabled&&!info.mailReady;prefs.textContent=info.emailEnabled?'Turn off crew emails':info.mailReady?'Email me my crew’s updates':'Email setup pending';
-  prefBox.hidden=sample;for(const [k] of kinds){boxes[k].checked=k==='daily'?info.prefs?.daily===true:info.prefs?.[k]!==false;}
+  prefBox.hidden=sample;for(const [k] of kinds){boxes[k].checked=k==='daily'?info.prefs?.daily===true:info.prefs?.[k]!==false;}paintStyle();
   prefHint.replaceChildren(info.emailEnabled?'Emails go to '+info.email+'.'+(info.replyReady?' Reply to any crew email to ask Lil Stoppp.':''):'These always show here. Turn on crew emails to get them by email too.');
   if(info.lilAddress){const box=node('span','','lilAddr'),addr=node('b',info.lilAddress),copy=btn('Copy',async()=>{try{await navigator.clipboard.writeText(info.lilAddress);copy.textContent='Copied';}catch{copy.textContent='Select and copy it';}setTimeout(()=>copy.textContent='Copy',2500);});
    box.append(node('span','Email Lil Stoppp anytime, from '+info.email+': '),addr,copy);prefHint.append(document.createElement('br'),box);}

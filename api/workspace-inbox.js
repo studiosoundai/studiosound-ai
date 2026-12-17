@@ -58,6 +58,7 @@ export default async function handler(req, res) {
       if (b.prefs && typeof b.prefs === 'object') {
         const p = prefsOf(t);
         for (const k of ['daily', 'weekly', 'release', 'alerts', 'voice']) if (typeof b.prefs[k] === 'boolean') p[k] = b.prefs[k];
+        if (b.prefs.lil_style === 'fun' || b.prefs.lil_style === 'pro') p.lil_style = b.prefs.lil_style;
         patch.prefs = p;
       }
       if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to change.' });

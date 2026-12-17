@@ -1,5 +1,6 @@
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
-import { speak, LIL_VOICES } from './_voice.js';
+import { speak, LIL_VOICES, LIL_STYLES, styleOf } from './_voice.js';
+import { thread, prefsOf } from './_crew.js';
 
 // Voice for the Artist Workspace: talk to Lil Stoppp and hear him answer, and play the briefing aloud.
 // POST { action:'listen', audio: dataURL }  -> { text }   (speech to text, up to about a minute)
@@ -45,10 +46,17 @@ export default async function handler(req, res) {
     if (b.action === 'speak') {
       const text = String(b.text || '').trim();
       if (!text || text.length > 1500) return res.status(400).json({ error: 'Nothing to read out.' });
-      const mp3 = await speak(text);
+      let style = 'fun';
+      try { style = prefsOf(await thread(w.accountId)).lil_style; } catch (e) {}
+      const mp3 = await speak(text, null, style);
       return res.json(mp3 ? { audio: 'data:audio/mpeg;base64,' + mp3.toString('base64') } : { fallback: 'browser' });
     }
     if (b.action === 'voices') return res.json({ current: process.env.VOICE_NAME || 'en-US-Chirp3-HD-Achird', voices: LIL_VOICES });
+    if (b.action === 'style_preview') {   // hear Lil in one of his two styles
+      const st = styleOf(b.style), S = LIL_STYLES[st];
+      const mp3 = await speak(S.sample, null, st);
+      return mp3 ? res.json({ audio: 'data:audio/mpeg;base64,' + mp3.toString('base64') }) : res.status(503).json({ error: 'Voice isn’t available right now.' });
+    }
     if (b.action === 'preview') {   // hear a candidate voice for Lil
       if (!LIL_VOICES.includes(b.voice)) return res.status(400).json({ error: 'Pick one of the voices.' });
       const mp3 = await speak('What’s good, it’s Lil Stoppp. So WAVE drops January third. Kai’s wrapping the cover, Dev’s got your posts lined up, and Jules has the plan. We’re in good shape. Anything you need, just say it.', b.voice);

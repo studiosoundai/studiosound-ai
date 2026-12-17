@@ -103,7 +103,7 @@ export default async function handler(req, res) {
           if (d.sections.some(s => s.lines.length) || d.needs.length) {
             let voiceUrl = null;
             if (prefs.voice && t.email) {   // a one-minute voice note from Lil, linked in the email
-              try { voiceUrl = await saveVoiceNote(t.owner_id, 'weekly-' + day, await speak(spokenWeekly('', st.song, d.sections, d.needs))); } catch (e) { voiceUrl = null; }
+              try { voiceUrl = await saveVoiceNote(t.owner_id, 'weekly-' + day, await speak(spokenWeekly('', st.song, d.sections, d.needs, prefsOf(t).lil_style), null, prefsOf(t).lil_style)); } catch (e) { voiceUrl = null; }
             }
             const r = await post(t, 'weekly-' + day, 'weekly', { title: 'Your crew’s week', intro: st.song ? `Here’s where “${st.song}” stands.` : 'Here’s what your crew is seeing.', sections: d.sections, needs: d.needs, voiceUrl }, `Your crew’s week${st.song ? ' · ' + st.song : ''}`);
             if (r.saved) report.weekly++; if (r.emailed) report.emailed++;
