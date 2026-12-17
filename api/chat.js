@@ -1,7 +1,9 @@
 import { checkAndCount, logGeneration, hasEarlyAccess } from './_usage.js';
 import { buildKnowledge, TOOL_NAMES } from './_knowledge.js';
+import { speakStudio } from './_voice.js';
 
-// POST /api/chat  { messages: [{role, content}], tool }  -> { reply }
+// POST /api/chat  { messages: [{role, content}], tool, speak? }  -> { reply, audio? }
+//   speak: true when the artist asked by voice; the reply comes back read aloud in the Studio's own voice
 // GET  /api/chat                                          -> { enabled }
 // Rollout: only founder accounts (FOUNDER_EMAILS) see the assistant until the
 // Vercel env var CHAT_PUBLIC is set to "true". Then every signed-in artist gets it.
@@ -63,7 +65,7 @@ export default async function handler(req, res) {
   if (!user) return res.status(401).json({ error: 'Please sign in to use the assistant.' });
   if (!(await chatEnabledFor(user))) return res.status(403).json({ error: 'not_enabled' });
 
-  const { messages, tool, song } = req.body || {};
+  const { messages, tool, song, speak } = req.body || {};
   if (!Array.isArray(messages) || !messages.length) return res.status(400).json({ error: 'No message' });
 
   const history = messages.slice(-12).map(m => ({
@@ -101,7 +103,9 @@ export default async function handler(req, res) {
 
     const reply = String(data.choices[0].message.content || '').trim();
     logGeneration(gate.userId, 'chat', { message: history[history.length - 1].content, tool: tool || null }, { reply });
-    return res.status(200).json({ reply });
+    let audio = null;
+    if (speak === true) { try { const mp3 = await speakStudio(reply); if (mp3) audio = 'data:audio/mpeg;base64,' + mp3.toString('base64'); } catch (e) { audio = null; } }
+    return res.status(200).json(audio ? { reply, audio } : { reply });
   } catch (err) {
     console.error('Chat error:', err);
     return res.status(500).json({ error: 'The assistant is catching its breath. Try again in a moment.' });

@@ -26,10 +26,10 @@ const VOICES = style => [LIL_STYLES[styleOf(style)].voice(), 'en-US-Neural2-D'];
 // Shortlist for a younger, fun-but-chill Lil (Fenrir and Sadachbia run too hyped; Charon, Orus, Algenib sound older)
 export const LIL_VOICES = ['Achird', 'Zubenelgenubi', 'Puck', 'Umbriel', 'Iapetus'].map(v => 'en-US-Chirp3-HD-' + v);
 
-export async function speak(text, only, style) {
+export async function speak(text, only, style, rateOverride) {
   const key = process.env.GOOGLE_TTS_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key || !text) return null;
-  const rate = LIL_STYLES[styleOf(style)].rate;
+  const rate = rateOverride || LIL_STYLES[styleOf(style)].rate;
   for (const name of only ? [only] : [...new Set(VOICES(style))]) {
     try {
       const r = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(key), {
@@ -43,6 +43,18 @@ export async function speak(text, only, style) {
     } catch (e) { console.error('voice speak', name, e && e.message); }
   }
   return null;
+}
+
+// The Studio Assistant has its own voice, different from Lil's: warm, clear, a woman's voice.
+// STUDIO_VOICE overrides the English voice (default Sulafat); Spanish replies use the same voice in US Spanish.
+const SPANISH = /\b(que|qué|para|como|cómo|tu|tus|canción|está|puedes|también|porque|pero|muy|lanzamiento)\b/gi;
+export async function speakStudio(text) {
+  const clean = String(text || '').replace(/\*\*|__|[#>`]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*(-|\d+\.)\s+/gm, '').replace(/\s+/g, ' ').trim().slice(0, 1400);
+  if (!clean) return null;
+  const words = clean.split(' ').length, es = (clean.match(SPANISH) || []).length;
+  const en = process.env.STUDIO_VOICE || 'en-US-Chirp3-HD-Sulafat';
+  const name = es >= 3 && es / words > 0.08 ? 'es-US-Chirp3-HD-' + en.split('-').pop() : en;
+  return (await speak(clean, name, null, 1.03)) || (name !== en ? await speak(clean, en, null, 1.03) : null);
 }
 
 // The weekly update as something Lil can say in about a minute.

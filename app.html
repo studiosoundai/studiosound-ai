@@ -7963,13 +7963,10 @@ function loadRecent(index) {
   let saSpoken = false, saRec = null, saAudio = null;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (SR) { const mic = document.getElementById('sa-mic'); if (mic) mic.style.display = ''; }
-  async function saSay(text) {
+  async function saSay(text, audio) {
     const clean = String(text || '').replace(/\*\*|__|[#>`]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').slice(0, 1400);
-    try {   // Lil Stoppp's voice when the account has the Workspace, the phone's own voice otherwise
-      const r = await fetch('/api/workspace-voice', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ action: 'speak', text: clean }) });
-      const d = r.ok ? await r.json() : {};
-      if (d.audio) { saAudio = saAudio || new Audio(); saAudio.src = d.audio; await saAudio.play(); return; }
-    } catch (e) {}
+    // The Studio's own voice comes back with the answer; the phone's voice only if that didn't work
+    if (audio) { try { saAudio = saAudio || new Audio(); saAudio.src = audio; await saAudio.play(); return; } catch (e) {} }
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(clean); u.lang = 'en-US'; u.rate = 1.03; speechSynthesis.speak(u); } catch (e) {}
   }
   window.saTalk = () => {
@@ -7994,12 +7991,12 @@ function loadRecent(index) {
     try {
       const res = await fetch('/api/chat', {
         method: 'POST', headers: await authHeaders(),
-        body: JSON.stringify({ tool: window.__ssTool || null, song: (msgs.slice().reverse().find(m => m.ar) || {}).summary || null,
+        body: JSON.stringify({ speak: saSpoken === true, tool: window.__ssTool || null, song: (msgs.slice().reverse().find(m => m.ar) || {}).summary || null,
           messages: msgs.filter(m => !m.err).slice(-12).map(m => ({ role: m.role, content: m.ar ? 'I gave the artist this A&R check:\n' + m.summary : m.content })) })
       });
       const data = await res.json().catch(() => ({}));
       if (data.error === 'limit_reached') msgs.push({ role: 'assistant', err: true, content: 'You’ve used all your assistant messages for this month. They reset on the 1st, or upgrade at studiosound.ai/pricing.' });
-      else if (data.reply) { msgs.push({ role: 'assistant', content: data.reply }); if (saSpoken) saSay(data.reply); }
+      else if (data.reply) { msgs.push({ role: 'assistant', content: data.reply }); if (saSpoken) saSay(data.reply, data.audio); }
       else msgs.push({ role: 'assistant', err: true, content: data.error && data.error !== 'not_enabled' ? data.error : 'Something went wrong. Try again in a moment.' });
     } catch (e) {
       msgs.push({ role: 'assistant', err: true, content: 'Couldn’t reach the assistant. Check your connection and try again.' });
