@@ -2704,7 +2704,7 @@ async function wsEnterStudio() {
   f.title = 'Studio Sound Artist Workspace';
   f.name = 'ss-artist-workspace-' + accountId;   // the room scopes its saved state to this name
   f.src = '/artist-workspace-preview.html#my-studio';
-  f.setAttribute('allow', 'fullscreen'); f.setAttribute('allowfullscreen', '');
+  f.setAttribute('allow', 'fullscreen; microphone; autoplay'); f.setAttribute('allowfullscreen', '');   // microphone: Talk to Lil
   f.addEventListener('load', () => {
     if (wsFrame !== f) return;
     try {

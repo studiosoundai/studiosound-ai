@@ -411,7 +411,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <p id="moneyStatus" role="status"></p>
     <label class="single">Monthly royalties in USD, one month per line<textarea id="deskMoney" rows="5" placeholder="2026-09, 120.00&#10;2026-10, 145.00"></textarea></label></div>
     <label class="single" id="deskPlatformWrap">Campaign platform<select id="deskPlatform"><option value="meta">Instagram and Facebook</option><option value="tiktok">TikTok</option></select></label>
-  </div><div class="crewLinks"><button id="deskRun" class="primary" type="submit"></button><a id="deskNative" target="_blank" rel="noopener noreferrer"></a></div></form>
+  </div><div class="crewLinks"><button id="deskRun" class="primary" type="submit"></button><button id="deskMic" type="button" hidden>🎙 Talk to Lil</button><a id="deskNative" target="_blank" rel="noopener noreferrer"></a></div></form>
   <p id="deskState" role="status"></p><div id="deskResult"></div>
   <button type="button" id="retryArchive" hidden>Retry saving result</button>
   <section class="deskExtra" id="lilAuto" hidden><h3>Ready for your OK</h3><p class="help" id="lilAutoNote">Things the crew set up on its own. Nothing goes out until you approve it.</p><div id="lilAutoRows"></div></section>
@@ -851,7 +851,7 @@ function drawDesk(){
   $('deskInputs').hidden=!live;$('deskNoteWrap').hidden=!d[3];$('deskNote').placeholder=d[3];
   $('deskAudioWrap').hidden=deskId!=='engineer'||!!job.job;$('deskMoneyWrap').hidden=deskId!=='finance';
   $('deskPlatformWrap').hidden=deskId!=='social';$('deskGenreWrap').hidden=deskId!=='release';
-  $('deskMediaWrap').hidden=deskId!=='lil'||!teamRuntime?.posts;
+  $('deskMediaWrap').hidden=deskId!=='lil'||!teamRuntime?.posts;$('deskMic').hidden=deskId!=='lil'||!teamRuntime?.voice;
   $('deskState').textContent=job.status||(live?'':"Open this tool in Studio Sound. Running it inside the room requires the signed-in workspace.");
   $('retryArchive').hidden=!job.unsaved;
   if(job.unsaved)$('deskState').textContent+=' · Saved only in this session.';
@@ -1069,6 +1069,39 @@ async function loadLilAuto(){
   // load when Dev's desk opens (and draft if anything new is waiting)
   new MutationObserver(()=>{if(!$('devQueue').hidden){load(!loaded);loadCollabs();}}).observe($('devQueue'),{attributes:true,attributeFilter:['hidden']});
 })();
+// Record one spoken message and turn it into text (Lil's desk and his inbox)
+async function recordVoice(btn,say){
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('This browser can’t record. Type it instead.');
+  let stream;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}
+  catch(e){throw Error(e&&e.name==='NotAllowedError'?'The microphone is blocked. On iPhone: Settings → Safari (or Chrome) → Microphone → Allow, then reload.':'Couldn’t open the microphone. Type it instead.');}
+  const type=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(t=>MediaRecorder.isTypeSupported?.(t))||'';
+  const rec=new MediaRecorder(stream,type?{mimeType:type,audioBitsPerSecond:32000}:undefined),chunks=[],started=Date.now(),label=btn.textContent;
+  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  const blob=await new Promise(done=>{
+    const tick=setInterval(()=>{const sec=Math.round((Date.now()-started)/1000);btn.textContent='■ Send · 0:'+String(sec).padStart(2,'0');if(sec>=60&&rec.state==='recording')rec.stop();},500);
+    btn.onclick=()=>{if(rec.state==='recording')rec.stop();};
+    rec.onstop=()=>{clearInterval(tick);stream.getTracks().forEach(t=>t.stop());btn.textContent=label;done(new Blob(chunks,{type:(rec.mimeType||type||'audio/webm').split(';')[0]}));};
+    rec.start(250);say('Recording… tap again to send.');
+  });
+  if(blob.size<800)throw Error('Tap, talk, then tap again to send.');
+  say('Listening…');
+  const audio=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(blob);});
+  const {text}=await teamRuntime.voice({action:'listen',audio});
+  if(!text)throw Error('I didn’t catch that. Try again.');
+  return text;
+}
+// Lil's desk: talk instead of typing; he does it and answers out loud
+$('deskMic').onclick=async function start(){
+  const btn=$('deskMic');unlockVoice();btn.onclick=null;
+  try{
+    const text=await recordVoice(btn,t=>{$('deskState').textContent=t;});
+    btn.disabled=true;$('deskState').textContent='“'+text+'”';
+    const said=await window.lilCommand(text);
+    if(said)lilSpeak(said);
+  }catch(e){$('deskState').textContent=e.message||'Voice didn’t go through. Type it instead.';}
+  finally{btn.disabled=false;btn.onclick=start;}
+};
 // Spoken or typed commands from Lil's inbox run on his desk, the same as typing them there
 window.lilLooksLikeCommand=t=>!/^\s*(how|what|why|when|where|who|which|is|are|do|does|did|should|could)\b/i.test(t)&&/\b(post|share|announce|make|create|design|draw|build|master|add|put|update|change|swap|plan|schedule|clip|cut|upload|send|draft|run|handle|promote|book|list)\b/i.test(t);
 window.lilCommand=async text=>{
