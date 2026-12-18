@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { db } from './_watch.js';
 import { channels, storedProfile, DESTINATIONS } from './_social.js';
 import { portalReady, portalPages, pickPage } from './_stopone.js';
@@ -217,17 +217,19 @@ export async function doubleDown(owner, st, artist) {
 
 // 6. Studio sessions become content: the morning of a session, a reminder to film; the morning after, ask for the clips
 const SESSION = /studio|session|record|recording|booth|mix|vocal|700|room [abc123]|tracking|lock ?in/i;
+// Calendar events are remembered only as a one-way fingerprint, so no event titles are stored
+const evRef = e => createHash('sha256').update(String(e.id)).digest('hex').slice(0, 32);
 export async function sessions(owner, todaysEvents) {
   const out = { lines: [], needs: [] };
   let today = [], yesterday = [];
   try { today = (await todaysEvents(owner, ZONE, 0)) || []; yesterday = (await todaysEvents(owner, ZONE, -1)) || []; } catch (e) { return out; }
   const pick = list => list.filter(e => e.time !== 'All day' && SESSION.test(e.title + ' ' + (e.room || '')));
   for (const e of pick(today).slice(0, 2)) {
-    if (!(await mark(owner, 'session_before', e.id))) continue;
+    if (!(await mark(owner, 'session_before', evRef(e)))) continue;
     out.lines.push(`Studio today ${e.time}${e.room ? ' (' + e.room + ')' : ''}: film 3 things for Dev. A 10-second vocal take, a reaction to the playback, and the room setup. Vertical, phone on a stand.`);
   }
   for (const e of pick(yesterday).slice(0, 2)) {
-    if (!(await mark(owner, 'session_after', e.id))) continue;
+    if (!(await mark(owner, 'session_after', evRef(e)))) continue;
     out.needs.push(`Drop yesterday’s session clips (“${e.title}”) on Dev’s clip desk and he’ll turn them into posts.`);
   }
   return out;

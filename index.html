@@ -215,6 +215,17 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 .label-line b{color:#fff;}
 .label-line a{color:var(--neon);font-weight:700;text-decoration:none;white-space:nowrap;}
 
+/* GOOGLE DATA */
+.gd-lede{color:var(--muted);font-size:16px;line-height:1.6;margin-top:12px;max-width:70ch;}
+.gd-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:26px;}
+.gd{border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--surface);}
+.gd h3{font-size:16px;color:#fff;}
+.gd-scope{font-size:12px;color:var(--neon);margin-top:6px;font-family:ui-monospace,Menlo,monospace;}
+.gd p{color:var(--muted);font-size:14px;line-height:1.55;margin-top:10px;}
+.gd-foot{color:var(--dim);font-size:13.5px;line-height:1.6;margin-top:20px;max-width:90ch;}
+.gd-foot a{color:var(--neon);}
+@media(max-width:860px){.gd-grid{grid-template-columns:1fr;}}
+
 /* FAQ */
 .faq-grid{display:grid;grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr);gap:56px;}
 .faq details{border-bottom:1px solid var(--line);}
@@ -720,6 +731,20 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 </section>
 
 <!-- FAQ -->
+<!-- How StudioSound uses Google data: public, before any sign-in -->
+<section id="google-data" style="border-top:1px solid var(--line);">
+  <div class="wrap">
+    <h2>How StudioSound.ai uses your Google account.</h2>
+    <p class="gd-lede">You sign up for StudioSound.ai with your email. Connecting Google is optional, and you choose each permission on Google's own screen. Here is exactly what each one does:</p>
+    <div class="gd-grid">
+      <div class="gd"><h3>YouTube channel stats</h3><p class="gd-scope">Read-only: youtube.readonly, yt-analytics.readonly</p><p>Shows your channel's views, watch time, subscribers and top videos in the Studio, writes your Song Report Card, and lets Lil Stoppp answer questions about your numbers.</p></div>
+      <div class="gd"><h3>YouTube uploads</h3><p class="gd-scope">Optional: youtube.upload</p><p>Uploads a video to your channel only when you choose the file, write the title and description, pick who can see it and press Approve and upload. We never upload, edit or delete videos on our own.</p></div>
+      <div class="gd"><h3>Google Calendar</h3><p class="gd-scope">Optional: calendar.events</p><p>Shows your schedule, like studio sessions, in your Artist Workspace, and adds your release dates as calendar events when you press Add release dates. We never change or delete your other events.</p></div>
+    </div>
+    <p class="gd-foot">We never sell Google data, use it for advertising, or use it to train AI models. Disconnect anytime in the Studio or at myaccount.google.com/permissions, and we delete what we stored. StudioSound.ai's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Full details in our <a href="/privacy#youtube">Privacy Policy</a>.</p>
+  </div>
+</section>
+
 <section style="border-top:1px solid var(--line);">
   <div class="wrap faq-grid">
     <h2>Questions artists ask first.</h2>
@@ -809,7 +834,8 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
     </div>
     <div>
       <div class="footer-col-title">Legal</div>
-      <a class="footer-link" href="privacy.html">Privacy Policy</a>
+      <a class="footer-link" href="/privacy">Privacy Policy</a>
+      <a class="footer-link" href="#google-data">Google data use</a>
       <a class="footer-link" href="terms.html">Terms of Use</a>
       <a class="footer-link" href="privacy.html#cookies">Cookie Policy</a>
       <a class="footer-link" href="terms.html#ownership">Content Rights</a>
@@ -819,7 +845,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
   <div class="footer-bottom">
     <span class="footer-copy">© 2026 StudioSound.ai. All rights reserved.</span>
     <div class="footer-bottom-links">
-      <a class="footer-bottom-link" href="privacy.html">Privacy</a>
+      <a class="footer-bottom-link" href="/privacy">Privacy Policy</a>
       <a class="footer-bottom-link" href="terms.html">Terms</a>
       <a class="footer-bottom-link" href="contact.html">Contact</a>
     </div>
