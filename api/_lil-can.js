@@ -12,7 +12,7 @@ export const LIL_CAN = `THINGS YOU CAN DO (when the artist asks, these run for r
 - Check if they could get an advance from their Earnings Forecast, and send their advance request to Stop One.
 - Request a session at 700 Studios (day, time, hours).
 - Make merch from the cover (Kai designs, Blixy lists it in their Zliing store).
-- Boost their best Instagram post with ads (when ads are switched on).
+- Boost their best Instagram post with ads: coming soon, not switched on yet (only offer it if a DONE line says boosting is ready).
 - Invite a producer, engineer, manager or artist friend to StudioSound by email.
 - Write a split sheet and send it to everyone on the song to agree (on your desk, so they can check it before it goes out).
 - Plus everything the crew does: flyers and cover art (Kai), posting to every social (Dev), release plans (Jules), mastering (Nova), earnings (Carmen), the release checklist (Blixy), the Stop One artist page and shows.`;
