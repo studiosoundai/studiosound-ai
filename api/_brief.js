@@ -57,3 +57,47 @@ export async function sendBrief(t, content, key, { force = false } = {}) {
   if (sent) await markEmailed(t.owner_id, row.id);
   return { saved: fresh, emailed: sent };
 }
+
+// "Lil, email me my numbers from this week": the artist asked, so it goes out now.
+// Crew emails off? It still goes to the account email, because they asked for this one.
+// Asking twice within 10 minutes doesn't send a second copy.
+export const asksForNumbersEmail = q => {
+  const s = String(q || '');
+  return /\b(e-?mail|mail|send)\b[\s\S]{0,80}\b(brief|numbers|stats|update|report|recap|summary|week|weekly|streams|analytics)\b/i.test(s)
+      || /\b(brief|numbers|stats|recap|summary|report|analytics)\b[\s\S]{0,60}\b(e-?mail|to my email|in my inbox)\b/i.test(s);
+};
+export async function emailNumbers(owner, accountEmail) {
+  const { thread, crewContext } = await import('./_crew.js');
+  const t = await thread(owner);
+  const to = (t && t.email) || accountEmail;
+  if (!to) return { sent: false, reason: 'no_email' };
+  const ctx = await crewContext(owner, accountEmail || to), st = ctx.state || {};
+  const names = { lil: st.agent || 'Lil Stoppp', release: 'Jules', social: 'Dev', fox: 'Blixy', finance: 'Carmen' };
+  const d = crewDigest(ctx, names);
+  try {
+    const { inboxCounts } = await import('./_social-inbox.js');
+    const f = await inboxCounts(owner, new Date(Date.now() - 7 * 864e5).toISOString());
+    if (f && (f.comments || f.dms)) {
+      const line = `${f.comments} new comment${f.comments === 1 ? '' : 's'} and ${f.dms} DM${f.dms === 1 ? '' : 's'} this week.`;
+      const dev = d.sections.find(x => x.who === names.social);
+      if (dev) dev.lines.push(line); else d.sections.push({ who: names.social, lines: [line] });
+    }
+  } catch (e) {}
+  const filled = d.sections.filter(s => s.lines.length);
+  const content = {
+    title: 'Your numbers this week',
+    intro: st.song ? `Here’s where you stand${d.days > 0 ? `, ${d.days} day${d.days === 1 ? '' : 's'} out from “${st.song}”` : d.days === 0 ? ` on release day for “${st.song}”` : ` with “${st.song}”`}.` : 'Here’s what your crew is seeing this week.',
+    sections: filled.length ? filled : [{ who: names.lil, lines: ['No numbers have come in yet. Connect YouTube in the Song Report Card and your socials on Dev’s desk, and they’ll show up here every week.'] }],
+    needs: d.needs,
+  };
+  const bucket = Math.floor(Date.now() / 6e5);
+  const r = await sendBrief({ ...t, email: to }, content, 'numbers-' + bucket);
+  return { sent: !!r.emailed, already: !r.saved && !r.emailed, to, hasNumbers: filled.length > 0 };
+}
+export function numbersEmailNote(r) {
+  if (!r) return '';
+  if (r.sent) return `DONE JUST NOW: you emailed the artist “Your numbers this week” at ${r.to}${r.hasNumbers ? '' : ' (it says no numbers have come in yet and how to connect them)'}. Confirm it’s on the way and mention it’s also saved in their inbox here.`;
+  if (r.already) return `DONE A FEW MINUTES AGO: “Your numbers this week” was already emailed to ${r.to}. Say it’s already in their email and inbox.`;
+  if (r.reason === 'no_email') return 'COULD NOT EMAIL: there’s no email address on this account. Say the numbers are in My Studio and that they can turn on crew emails in Lil’s inbox.';
+  return 'COULD NOT EMAIL: the email didn’t go out just now. Say the numbers are saved in their inbox here and to ask again in a minute.';
+}
