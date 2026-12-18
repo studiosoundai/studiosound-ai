@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://studiosound.ai/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://studiosound.ai/pricing</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://studiosound.ai/features</loc><priority>0.8</priority></url>
+  <url><loc>https://studiosound.ai/forecast</loc><priority>0.8</priority></url>
+  <url><loc>https://studiosound.ai/tools</loc><priority>0.8</priority></url>
+  <url><loc>https://studiosound.ai/cover-resizer</loc><priority>0.6</priority></url>
+  <url><loc>https://studiosound.ai/mp3-to-wav</loc><priority>0.6</priority></url>
+  <url><loc>https://studiosound.ai/audio-trimmer</loc><priority>0.6</priority></url>
+  <url><loc>https://studiosound.ai/split-sheet</loc><priority>0.6</priority></url>
+  <url><loc>https://studiosound.ai/distribution</loc><priority>0.7</priority></url>
+  <url><loc>https://studiosound.ai/blog</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://studiosound.ai/community</loc><priority>0.5</priority></url>
+  <url><loc>https://studiosound.ai/contact</loc><priority>0.4</priority></url>
+  <url><loc>https://studiosound.ai/privacy</loc><priority>0.3</priority></url>
+  <url><loc>https://studiosound.ai/terms</loc><priority>0.3</priority></url>
+</urlset>
