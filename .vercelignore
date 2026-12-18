@@ -1,0 +1,6 @@
+# Never upload these to the live site (they're for us, not visitors)
+sql
+README.md
+*.md
+cron-secret.txt
+.git

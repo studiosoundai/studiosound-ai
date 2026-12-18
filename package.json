@@ -2,8 +2,13 @@
   "name": "studiosound-ai",
   "private": true,
   "description": "StudioSound.ai: static pages + Vercel functions. Only server-side packages live here.",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "framer-api": "5.2.0"
+  },
+  "devDependencies": {
+    "terser": "^5.51.4"
   }
 }
