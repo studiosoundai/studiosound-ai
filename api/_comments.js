@@ -21,11 +21,11 @@ async function yt(path) {
 export async function youtubeComments(owner, max = 8) {
   const [link] = (await db(`youtube_links?user_id=eq.${enc(owner)}&select=channel_id,channel_title`).catch(() => null)) || [];
   if (!link || !link.channel_id) return { connected: false, items: [] };
-  const d = await yt(`commentThreads?part=snippet&allThreadsRelatedToChannelId=${enc(link.channel_id)}&order=time&textFormat=plainText&maxResults=${max}`);
+  const d = await yt(`commentThreads?part=snippet&allThreadsRelatedToChannelId=${enc(link.channel_id)}&order=time&textFormat=plainText&maxResults=${Math.min(100, max)}`);
   if (!d) return { connected: true, channel: link.channel_title, error: true, items: [] };
   const items = (d.items || []).map(x => {
     const top = x.snippet && x.snippet.topLevelComment && x.snippet.topLevelComment.snippet || {};
-    return { platform: 'YouTube', author: clip(top.authorDisplayName, 60), text: clip(top.textDisplay || top.textOriginal), at: top.publishedAt, videoId: top.videoId || x.snippet.videoId, likes: top.likeCount || 0, replies: x.snippet.totalReplyCount || 0 };
+    return { platform: 'YouTube', own: !!(top.authorChannelId && top.authorChannelId.value === link.channel_id), author: clip(top.authorDisplayName, 60), text: clip(top.textDisplay || top.textOriginal), at: top.publishedAt, videoId: top.videoId || x.snippet.videoId, likes: top.likeCount || 0, replies: x.snippet.totalReplyCount || 0 };
   }).filter(c => c.text);
   const ids = [...new Set(items.map(c => c.videoId).filter(Boolean))];
   if (ids.length) {

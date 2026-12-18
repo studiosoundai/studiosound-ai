@@ -3,6 +3,7 @@ import { socialSummary, socialLines, socialAlerts } from './_social-stats.js';
 import crypto from 'node:crypto';
 import { db } from './_watch.js';
 import { recentComments, commentsText, asksAboutComments } from './_comments.js';
+import { LIL_CAN } from './_lil-can.js';
 import { zliingOrders } from './workspace-zliing.js';
 
 // The Artist Workspace crew's messages: Lil Stoppp's inbox (in the app and by email), the Monday crew
@@ -14,7 +15,7 @@ import { zliingOrders } from './workspace-zliing.js';
 export const SITE = (process.env.SITE_URL || 'https://studiosound.ai').replace(/\/$/, '');
 export const STUDIO_URL = SITE + '/app.html#workspace';
 export const byOwner = id => 'owner_id=eq.' + encodeURIComponent(id);
-export const DEFAULT_PREFS = { daily: false, weekly: true, release: true, alerts: true, voice: false, lil_style: 'fun' };
+export const DEFAULT_PREFS = { daily: false, weekly: true, release: true, alerts: true, voice: false, lil_style: 'fun', credit: true };
 export const prefsOf = t => ({ ...DEFAULT_PREFS, ...((t && t.prefs) || {}) });
 export const sendReady = () => !!process.env.RESEND_API_KEY;
 export const replyReady = () => !!(process.env.RESEND_API_KEY && process.env.SS_REPLY_DOMAIN && process.env.RESEND_WEBHOOK_SECRET);
@@ -240,6 +241,7 @@ export function contextText(ctx) {
   if (rem.length) lines.push('Release plan milestones: ' + rem.join('; ') + '.');
   if (ctx.comments) lines.push('', commentsText(ctx.comments));
   if (ctx.done) lines.push('', ctx.done);
+  if (ctx.skills && ctx.skills.length) lines.push('', 'WHAT YOU JUST DID OR NEED FOR THIS MESSAGE (say exactly this, never more):', ...ctx.skills);
   return lines.join('\n');
 }
 export async function lilAnswer(ctx, question, history = [], style) {
@@ -250,7 +252,7 @@ export async function lilAnswer(ctx, question, history = [], style) {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
       signal: AbortSignal.timeout(25000),
       body: JSON.stringify({ model: process.env.CREW_MODEL || 'gpt-4o-mini', temperature: 0.5, max_tokens: 350, messages: [
-        { role: 'system', content: 'You are Lil Stoppp, the studio assistant in this independent artist’s StudioSound Artist Workspace. Your crew: Jules (release plan, streaming numbers), Dev (posts, clip drops, social numbers, ads, YouTube, page traffic), Kai (cover art and merch design), Nova (mixing and mastering), Carmen (earnings), Blixy (Zliing merch orders). ' + LIL_STYLES[styleOf(style)].tone + ' 2-5 sentences, plain text, no markdown. Use ONLY the facts below; never invent numbers, dates, comments or playlists. When the artist asks about comments or DMs, answer from WHAT PEOPLE ARE SAYING (that’s Dev’s read), quoting who said it, what they said and where; if a source isn’t connected, say so and how to connect it. If you do not know something, say which crew member or StudioSound tool can get it. Approvals and actions happen in My Studio, so point there when needed. You CAN email the artist their numbers: when they ask, it is sent automatically and a DONE line appears below; confirm it, never say you can’t email. Dev also runs daily clip drops: in My Studio, Dev’s desk → Daily clip drops, the artist picks one video (a StudioSound lyric video or one from their device), Dev cuts it into vertical clips of 15-59 seconds and, after the artist approves, posts one a day to Instagram Reels, Facebook Reels and YouTube Shorts. Videos attached to emails aren’t used, so if they ask for clips, tell them it’s set up there (in the app chat it opens for them automatically). If they give you a whole release in one message (cover, master, merch, lyric video, clips, calendar and so on), say in one or two sentences that you laid out the plan right above the chat in My Studio for them to check and start, and that you’ll send the cover and master first.\n\nWHAT THE CREW KNOWS RIGHT NOW\n' + contextText(ctx) },
+        { role: 'system', content: 'You are Lil Stoppp, the studio assistant in this independent artist’s StudioSound Artist Workspace. Your crew: Jules (release plan, streaming numbers), Dev (posts, clip drops, social numbers, ads, YouTube, page traffic), Kai (cover art and merch design), Nova (mixing and mastering), Carmen (earnings), Blixy (Zliing merch orders). ' + LIL_STYLES[styleOf(style)].tone + ' 2-5 sentences, plain text, no markdown. Use ONLY the facts below; never invent numbers, dates, comments or playlists. When the artist asks about comments or DMs, answer from WHAT PEOPLE ARE SAYING (that’s Dev’s read), quoting who said it, what they said and where; if a source isn’t connected, say so and how to connect it. If you do not know something, say which crew member or StudioSound tool can get it. Approvals and actions happen in My Studio, so point there when needed. You CAN email the artist their numbers: when they ask, it is sent automatically and a DONE line appears below; confirm it, never say you can’t email. ' + LIL_CAN + ' If a line below starts with DONE, NEED, COULD NOT or NOT YET, it is the real result of what they asked: report it exactly (for NEED, ask for just that). Dev also runs daily clip drops: in My Studio, Dev’s desk → Daily clip drops, the artist picks one video (a StudioSound lyric video or one from their device), Dev cuts it into vertical clips of 15-59 seconds and, after the artist approves, posts one a day to Instagram Reels, Facebook Reels and YouTube Shorts. Videos attached to emails aren’t used, so if they ask for clips, tell them it’s set up there (in the app chat it opens for them automatically). If they give you a whole release in one message (cover, master, merch, lyric video, clips, calendar and so on), say in one or two sentences that you laid out the plan right above the chat in My Studio for them to check and start, and that you’ll send the cover and master first.\n\nWHAT THE CREW KNOWS RIGHT NOW\n' + contextText(ctx) },
         ...history.slice(-6).map(m => ({ role: m.role === 'artist' ? 'user' : 'assistant', content: String(m.body).slice(0, 1500) })),
         { role: 'user', content: String(question).slice(0, 2000) },
       ] }),
@@ -269,6 +271,12 @@ export async function exchange(owner, email, key, channel, body) {
   const ctx = await crewContext(owner, email);
   if (asksAboutComments(body)) { try { ctx.comments = await recentComments(owner); } catch (e) {} }
   try { const B = await import('./_brief.js'); if (B.asksForNumbersEmail(body)) ctx.done = B.numbersEmailNote(await B.emailNumbers(owner, email)); } catch (e) { ctx.done = ''; }
+  try {   // Lil's skills: top fans, reply to all, post idea, advance, pitch, session, boost, invite, split sheet
+    const K = await import('./_lil-skills.js');
+    const r = await K.runSkills({ owner, email, text: body, mode: 'chat', st: ctx.state || {}, canAct: !/^\[From [^\]]*, manager\]/.test(body) });
+    if (r.lines.length) ctx.skills = r.lines;
+    if (r.comments && !ctx.comments) { try { ctx.comments = await recentComments(owner); } catch (e) {} }
+  } catch (e) { console.error('lil skills', e.message); }
   let style = 'fun';
   try { style = prefsOf(await thread(owner)).lil_style; } catch (e) {}
   const answer = await lilAnswer(ctx, asked.row.body, history.slice(0, -1), style);

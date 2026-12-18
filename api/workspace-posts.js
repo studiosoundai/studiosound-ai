@@ -5,6 +5,7 @@ import { refreshSocial, socialSummary } from './_social-stats.js';
 import { crewContext, contextText, thread, prefsOf } from './_crew.js';
 import { recentComments, asksAboutComments } from './_comments.js';
 import { asksForNumbersEmail, emailNumbers, numbersEmailNote } from './_brief.js';
+import { runSkills, sendSplit, LIL_CAN } from './_lil-skills.js';
 import { LIL_STYLES, styleOf } from './_voice.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
 import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage, collabInvites, answerInvite, collabTrust, setCollabTrust } from './_social-inbox.js';
@@ -140,7 +141,8 @@ ${crew || 'Nothing loaded yet.'}
 Artist: ${artist || 'the artist'}. Current release: ${song || 'none'}${date ? ' out ' + date : ''}. Today (New York): ${today}.
 Reply ONLY with JSON: {"intent":"post"|"answer"|"crew"|"release_run"|"page","collaborators":["instagram usernames to add as Collab on the Instagram post, only if they asked (max 3)"],"page":null or {"show":{"title":"","when":"YYYY-MM-DDTHH:MM New York time","venue":"","city":"","region":"state, optional","ticket_url":"https link or empty"}} or {"fields":{"song_title"|"release_type"|"short_description"|"spotify_link"|"apple_music_link"|"youtube_link"|"amazon_music_link"|"tidal_link"|"deezer_link"|"visualizer_youtube_link"|"instagram_link"|"tiktok_link"|"youtube_profile_link"|"facebook_link"|"x_link"|"album_cover"|"hero_image": "value (for album_cover or hero_image write ATTACHED to use their attached image)"}},"tasks":[{"crew":"design"|"release"|"ads"|"checklist"|"engineer"|"finance"|"merch"|"clips"|"youtube","brief":"what that crew member should make, specific, from the artist's words"}],"post_after_design":true|false,"reply":"what you say back, 1-4 sentences, plain words","caption":"the post caption if intent is post (write it in the artist's voice, with the key details from their message like date, city, venue, tickets; 1-3 short lines; up to 3 relevant hashtags at the end; no emojis)","platforms":["instagram"|"facebook"|"threads"|"tiktok"|"youtube"],"destination":"artist_fan_page"|"artist_own_page","when":"now" or "YYYY-MM-DDTHH:MM" in New York time if they said when}
 Use intent "page" (with "page" filled) when they ask to add a show or change something on their Stop One page; only include what they actually gave you, never invent dates, venues or links. A show they also want posted: intent "post" with "page" filled too, so it goes on the socials and the Shows section together. Release types: Single, EP, Album, Mixtape, Video, New Project.
-Use intent "crew" when they ask for work a crew member does (one or several tasks). If they want something made AND posted (like "make a flyer for my show Friday and post it"), return intent "post" with a "design" task and "post_after_design": true: Kai makes it, then Dev drafts the post with it. Use "answer" only for questions. If the facts above contain a DONE or COULD NOT EMAIL line, they asked for an email of their numbers: use intent "answer" and confirm exactly what that line says (never say you can't email). Questions about comments, DMs or what fans are saying ("what was my last comment on YouTube?", "ask Dev what people said") are answers, not crew tasks: answer from WHAT PEOPLE ARE SAYING above as Dev's read ("Dev says the last one was from ... on ...: '...'"), and never claim you can't check a platform that is listed there. If a platform says it isn't connected, tell them how to connect it. Your reply says who is on it ("Kai's on the flyer, then Dev will put it up for your approval").
+Use intent "crew" when they ask for work a crew member does (one or several tasks). If they want something made AND posted (like "make a flyer for my show Friday and post it"), return intent "post" with a "design" task and "post_after_design": true: Kai makes it, then Dev drafts the post with it. Use "answer" only for questions. ${LIL_CAN}
+If the facts above have a WHAT YOU JUST DID OR NEED section, those are real results of what they asked: use intent "answer" (unless they also asked to post something) and say exactly what it says; for NEED, ask for just that. If the facts above contain a DONE or COULD NOT EMAIL line, they asked for an email of their numbers: use intent "answer" and confirm exactly what that line says (never say you can't email). Questions about comments, DMs or what fans are saying ("what was my last comment on YouTube?", "ask Dev what people said") are answers, not crew tasks: answer from WHAT PEOPLE ARE SAYING above as Dev's read ("Dev says the last one was from ... on ...: '...'"), and never claim you can't check a platform that is listed there. If a platform says it isn't connected, tell them how to connect it. Your reply says who is on it ("Kai's on the flyer, then Dev will put it up for your approval").
 Use intent "post" whenever they ask you to post, share, put up or announce something on their socials. For "all my socials" use every connected platform. If they want to post but nothing is attached and they named Instagram, TikTok or YouTube (or all), still return intent "post"; the app will ask them to attach it.`;
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
@@ -263,6 +265,18 @@ export default async function handler(req, res) {
       });
       return res.json({ posts: ((await db(series + '&order=clip_index.asc')) || []).map(visible) });
     }
+    if (b.action === 'lil_suggest') {   // extra "Try asking" buttons on Lil's desk, like a fresh follower milestone
+      const asks = [];
+      try { const t = await thread(owner), m = t && t.alert_state && t.alert_state.milestone; if (m && m.text && Date.now() - Date.parse(m.at) < 10 * 864e5) asks.push(m.text); } catch (e) {}
+      return res.json({ asks });
+    }
+    if (b.action === 'lil_split_send') {   // the artist checked Lil's split sheet and tapped Send
+      if (!canAct(w)) return res.status(403).json({ error: managerDenied });
+      const r = await sendSplit(owner, w.accountEmail, String(b.artist || '').slice(0, 80), b.split || {});
+      if (r.missing) return res.status(400).json({ error: 'Fix the split sheet first: ' + r.missing.join(', ') + '.' });
+      if (!r.sent) return res.status(502).json({ error: 'The split sheet didn’t send. Try again in a minute.' });
+      return res.json({ sent: true, to: r.to, song: r.song });
+    }
     if (b.action === 'lil' || b.action === 'lil_post') {
       const note = String(b.note || '').trim().slice(0, 1500);
       if (!note && b.action === 'lil') throw bad('Tell Lil what you need.');
@@ -274,7 +288,7 @@ export default async function handler(req, res) {
         try { const p = await storedProfile(owner, d); linked[d] = p ? [...new Set((await channels(p)).map(c => c.platform))] : []; } catch (e) { linked[d] = []; }
       }
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
-      let brain, stopPage = null;
+      let brain, stopPage = null, skills = { lines: [], go: [], split: null, comments: false };
       if (b.action === 'lil_post') {   // Kai finished the flyer Lil asked for: Dev drafts the post Lil already wrote
         const pp = b.post || {};
         brain = { intent: 'post', reply: '', caption: String(pp.caption || ''), platforms: Array.isArray(pp.platforms) ? pp.platforms : [], destination: pp.destination, when: pp.when };
@@ -282,9 +296,15 @@ export default async function handler(req, res) {
         let crew = '', style = 'fun';
         try { style = prefsOf(await thread(owner)).lil_style; } catch (e) {}
         try { const cx = await crewContext(owner, w.accountEmail); if (asksAboutComments(note)) { try { cx.comments = await recentComments(owner); } catch (e) {} } if (b.action === 'lil' && canAct(w) && asksForNumbersEmail(note)) { try { cx.done = numbersEmailNote(await emailNumbers(owner, w.accountEmail)); } catch (e) { cx.done = numbersEmailNote({}); } } crew = contextText(cx); } catch (e) { crew = ''; }
-        if (portalReady() && /stop ?one|page|show|concert|gig|perform|tour|spotify|apple|tidal|deezer|amazon|youtube|dsp|link|video|cover|release/i.test(note)) {
+        if (portalReady() && /stop ?one|page|show|concert|gig|perform|tour|spotify|apple|tidal|deezer|amazon|youtube|dsp|link|video|cover|release|pitch|playlist/i.test(note)) {
           try { stopPage = pickPage(await portalPages(w.accountEmail), b.artist); } catch (e) { stopPage = null; }
         }
+        try {
+          skills = await runSkills({ owner, email: w.accountEmail, artist: String(b.artist || ''), text: note, mode: 'desk', canAct: canAct(w),
+            st: { artist: String(b.artist || ''), song: String(b.song || ''), date: String(b.date || '') }, stopPage: stopPage && stopPage.page });
+          if (skills.lines.length) crew += '\n\nWHAT YOU JUST DID OR NEED FOR THIS MESSAGE (say exactly this, never more):\n' + skills.lines.join('\n');
+          if (skills.comments && !/WHAT PEOPLE ARE SAYING/.test(crew)) { try { const cx = await crewContext(owner, w.accountEmail); cx.comments = await recentComments(owner); const t2 = contextText(cx); crew = t2 + crew.slice(crew.indexOf('\n\nWHAT YOU JUST DID')); } catch (e) {} }
+        } catch (e) { console.error('lil skills', e.message); }
         brain = await lilBrain({ note, artist: String(b.artist || '').slice(0, 80), song: String(b.song || '').slice(0, 120), date: String(b.date || '').slice(0, 20), linked, media, kind, today, crew, page: stopPage ? pageText(stopPage) : '', style });
       }
       let reply = String(brain.reply || '').slice(0, 900);
@@ -293,7 +313,7 @@ export default async function handler(req, res) {
       if (brain.intent === 'release_run') return res.json({ reply, drafts: [], release_run: true });
       const page = stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null;
       if (brain.intent === 'page' && !page && stopPage) reply = reply || 'Tell me the date, time, venue and city and I’ll put it on your Stop One page.';
-      if (brain.intent !== 'post') return res.json({ reply, drafts: [], tasks, page });
+      if (brain.intent !== 'post') return res.json({ reply, drafts: [], tasks, page, go: skills ? skills.go : [], split: skills ? skills.split : null });
       if (!media && brain.post_after_design && tasks.some(t => t.crew === 'design')) {   // post once Kai's artwork is ready
         return res.json({ reply, drafts: [], tasks, page: stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null, post_after: { caption: String(brain.caption || '').slice(0, 2200), platforms: brain.platforms, destination: brain.destination, when: brain.when } });
       }

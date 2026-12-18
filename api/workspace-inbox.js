@@ -57,7 +57,7 @@ export default async function handler(req, res) {
       } else if (b.enabled === false) { patch.email = null; patch.reply_key = randomUUID(); }
       if (b.prefs && typeof b.prefs === 'object') {
         const p = prefsOf(t);
-        for (const k of ['daily', 'weekly', 'release', 'alerts', 'voice']) if (typeof b.prefs[k] === 'boolean') p[k] = b.prefs[k];
+        for (const k of ['daily', 'weekly', 'release', 'alerts', 'voice', 'credit']) if (typeof b.prefs[k] === 'boolean') p[k] = b.prefs[k];
         if (b.prefs.lil_style === 'fun' || b.prefs.lil_style === 'pro') p.lil_style = b.prefs.lil_style;
         patch.prefs = p;
       }

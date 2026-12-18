@@ -179,5 +179,16 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal,actAs=
     const a=(data||[])[0];if(!a?.data?.metrics)return null;
     return {name:String(a.name||'Song Report Card'),when:String(a.created_at||'').slice(0,10),metrics:a.data.metrics};
   }
-  return {orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),posts:body=>api('workspace-posts',body),ads:body=>api('ads',body),clips,files,master,command,lyricVideo,voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
+  // A&R Check on a song dropped on Lil's desk: upload to the private mastering folder, then the same four steps the Studio Assistant runs
+  async function arCheck(file,meta={},progress=()=>{}){
+    const ext=(file.name.match(/\.(wav|aiff?|flac|mp3|m4a)$/i)||[,'mp3'])[1].toLowerCase();
+    progress('Uploading your song for the A&R Check…');const {path}=await store('mastering',file,{ext});
+    progress('Listening (about a minute)…');const a=await api('ar-check',{action:'analyze',path,title:meta.title||'',artist:meta.artist||''});
+    const ly=await api('ar-check',{action:'lyrics',token:a.token}).catch(()=>({}));
+    progress('Checking the lane and the hook…');const li=await api('ar-check',{action:'listen',token:a.token}).catch(()=>({}));
+    progress('Writing your notes…');
+    const rv=await api('ar-check',{action:'review',token:a.token,metrics:a.metrics,lyrics:{text:ly.text||'',first_vocal:ly.first_vocal},vibe:li.vibe||null,scene:li.scene||null,genreScene:li.genreScene||null,title:meta.title||'',artist:meta.artist||''});
+    return rv.review||{};
+  }
+  return {arCheck,orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),posts:body=>api('workspace-posts',body),ads:body=>api('ads',body),clips,files,master,command,lyricVideo,voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
 }

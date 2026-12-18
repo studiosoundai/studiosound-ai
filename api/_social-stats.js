@@ -122,6 +122,17 @@ export function socialAlerts(s, seen = {}) {
     if (a.followers_change != null && a.followers_change >= 50 && a.followers && a.followers_change >= 0.15 * (a.followers - a.followers_change) && seen[k] !== a.day)
       { out.push(a.name + ' jumped ' + num(a.followers_change) + ' followers this week (now ' + num(a.followers) + ').'); next[k] = a.day; }
   }
+  const STEPS = [1e3, 5e3, 1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6, 25e5, 5e6, 1e7];
+  for (const a of s.accounts) {
+    if (a.followers == null) continue;
+    const k = 'm_' + a.destination + '_' + a.platform, top = STEPS.filter(x => a.followers >= x).pop() || 0;
+    if (seen[k] == null) { next[k] = top; continue; }   // first look: just remember where they are
+    if (top > seen[k]) {
+      const label = top >= 1e6 ? (top / 1e6) + 'M' : (top / 1e3) + 'K';
+      out.push(`${a.name} passed ${label} followers (now ${num(a.followers)}). Want Kai to make a thank-you graphic for it? Ask me on my desk.`);
+      next[k] = top; next.milestone = { text: `Make a thank-you graphic for my ${label} ${a.name} followers and post it`, at: new Date().toISOString() };
+    }
+  }
   const hits = new Set(seen.socialHits || []);
   for (const p of s.top) {
     const k = p.platform + '|' + p.day + '|' + (p.clip || p.caption.slice(0, 20));
