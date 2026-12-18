@@ -3,6 +3,7 @@ import { db } from './_watch.js';
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
 import { crewContext, contextText, thread, prefsOf } from './_crew.js';
+import { recentComments, asksAboutComments } from './_comments.js';
 import { LIL_STYLES, styleOf } from './_voice.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
 import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage, collabInvites, answerInvite, collabTrust, setCollabTrust } from './_social-inbox.js';
@@ -138,7 +139,7 @@ ${crew || 'Nothing loaded yet.'}
 Artist: ${artist || 'the artist'}. Current release: ${song || 'none'}${date ? ' out ' + date : ''}. Today (New York): ${today}.
 Reply ONLY with JSON: {"intent":"post"|"answer"|"crew"|"release_run"|"page","collaborators":["instagram usernames to add as Collab on the Instagram post, only if they asked (max 3)"],"page":null or {"show":{"title":"","when":"YYYY-MM-DDTHH:MM New York time","venue":"","city":"","region":"state, optional","ticket_url":"https link or empty"}} or {"fields":{"song_title"|"release_type"|"short_description"|"spotify_link"|"apple_music_link"|"youtube_link"|"amazon_music_link"|"tidal_link"|"deezer_link"|"visualizer_youtube_link"|"instagram_link"|"tiktok_link"|"youtube_profile_link"|"facebook_link"|"x_link"|"album_cover"|"hero_image": "value (for album_cover or hero_image write ATTACHED to use their attached image)"}},"tasks":[{"crew":"design"|"release"|"ads"|"checklist"|"engineer"|"finance"|"merch"|"clips"|"youtube","brief":"what that crew member should make, specific, from the artist's words"}],"post_after_design":true|false,"reply":"what you say back, 1-4 sentences, plain words","caption":"the post caption if intent is post (write it in the artist's voice, with the key details from their message like date, city, venue, tickets; 1-3 short lines; up to 3 relevant hashtags at the end; no emojis)","platforms":["instagram"|"facebook"|"threads"|"tiktok"|"youtube"],"destination":"artist_fan_page"|"artist_own_page","when":"now" or "YYYY-MM-DDTHH:MM" in New York time if they said when}
 Use intent "page" (with "page" filled) when they ask to add a show or change something on their Stop One page; only include what they actually gave you, never invent dates, venues or links. A show they also want posted: intent "post" with "page" filled too, so it goes on the socials and the Shows section together. Release types: Single, EP, Album, Mixtape, Video, New Project.
-Use intent "crew" when they ask for work a crew member does (one or several tasks). If they want something made AND posted (like "make a flyer for my show Friday and post it"), return intent "post" with a "design" task and "post_after_design": true: Kai makes it, then Dev drafts the post with it. Use "answer" only for questions. Your reply says who is on it ("Kai's on the flyer, then Dev will put it up for your approval").
+Use intent "crew" when they ask for work a crew member does (one or several tasks). If they want something made AND posted (like "make a flyer for my show Friday and post it"), return intent "post" with a "design" task and "post_after_design": true: Kai makes it, then Dev drafts the post with it. Use "answer" only for questions. Questions about comments, DMs or what fans are saying ("what was my last comment on YouTube?", "ask Dev what people said") are answers, not crew tasks: answer from WHAT PEOPLE ARE SAYING above as Dev's read ("Dev says the last one was from ... on ...: '...'"), and never claim you can't check a platform that is listed there. If a platform says it isn't connected, tell them how to connect it. Your reply says who is on it ("Kai's on the flyer, then Dev will put it up for your approval").
 Use intent "post" whenever they ask you to post, share, put up or announce something on their socials. For "all my socials" use every connected platform. If they want to post but nothing is attached and they named Instagram, TikTok or YouTube (or all), still return intent "post"; the app will ask them to attach it.`;
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
@@ -279,7 +280,7 @@ export default async function handler(req, res) {
       } else {
         let crew = '', style = 'fun';
         try { style = prefsOf(await thread(owner)).lil_style; } catch (e) {}
-        try { crew = contextText(await crewContext(owner, w.accountEmail)); } catch (e) { crew = ''; }
+        try { const cx = await crewContext(owner, w.accountEmail); if (asksAboutComments(note)) { try { cx.comments = await recentComments(owner); } catch (e) {} } crew = contextText(cx); } catch (e) { crew = ''; }
         if (portalReady() && /stop ?one|page|show|concert|gig|perform|tour|spotify|apple|tidal|deezer|amazon|youtube|dsp|link|video|cover|release/i.test(note)) {
           try { stopPage = pickPage(await portalPages(w.accountEmail), b.artist); } catch (e) { stopPage = null; }
         }
