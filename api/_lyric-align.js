@@ -83,16 +83,28 @@ export function alignLyrics({ words, pasted, heardText, duration }) {
   const target = heardText && tokens(heardText).length >= Math.min(6, sung.length) ? tokens(heardText) : sung.map(w => ({ raw: w.raw, n: w.n }));
   const times = timesFor(target, sung, alignTokens(target, sung), duration);
   if (!times) return [];
-  // break into lines at pauses, sentence ends, or 8 words
-  const lines = [];
-  let cur = null;
+  // break into lines where a new phrase starts: a capitalised word (the transcript capitalises phrase starts),
+  // a sentence end, a long breath, or 9 words. Then fold 1-2 word scraps into the phrase they belong to.
+  const pronounI = w => /^I(['’](m|ll|d|ve))?$/i.test(w.replace(/[^\p{L}'’]/gu, ''));
+  let lines = [], cur = null;
   for (let i = 0; i < target.length; i++) {
-    const gap = i ? times[i] - times[i - 1] : 0;
-    const prevRaw = i ? target[i - 1].raw : '';
-    if (!cur || gap > 0.7 || /[.!?…]$/.test(prevRaw) || cur.words.length >= 8 || (cur.words.length >= 5 && /[,;:]$/.test(prevRaw))) {
-      cur = { t: times[i], words: [] }; lines.push(cur);
+    const raw = target[i].raw, gap = i ? times[i] - times[i - 1] : 0, prevRaw = i ? target[i - 1].raw : '', n = cur ? cur.words.length : 0;
+    const capital = /^[\p{Lu}¿¡]/u.test(raw) && !pronounI(raw);
+    const lower = /^\p{Ll}/u.test(raw);   // a lowercase word after a breath usually finishes the phrase
+    const brk = !cur || gap > 3 || (gap > 1.4 && !(lower && n < 5)) || (/[.!?…]$/.test(prevRaw) && n >= 2) || (capital && n >= 3 && gap > 0.12)
+      || (pronounI(raw) && n >= 5 && gap > 0.3) || (gap > 0.75 && n >= 4 && !lower) || n >= 9 || (n >= 6 && /[,;:]$/.test(prevRaw));
+    if (brk) { cur = { t: times[i], end: times[i], words: [] }; lines.push(cur); }
+    cur.words.push(raw); cur.end = times[i];
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i], next = lines[i + 1], prev = out[out.length - 1];
+      if (l.words.length <= 2 && next && next.t - l.end < 2 && l.words.length + next.words.length <= 10) { next.t = l.t; next.words = l.words.concat(next.words); continue; }
+      if (l.words.length <= 2 && prev && l.t - prev.end < 2 && prev.words.length + l.words.length <= 10) { prev.words.push(...l.words); prev.end = l.end; continue; }
+      out.push(l);
     }
-    cur.words.push(target[i].raw);
+    lines = out;
   }
   return lines.map(l => ({ t: round(l.t), text: l.words.join(' ').replace(/\s+([,.!?;:])/g, '$1').trim() })).filter(l => l.text.length > 1);
 }
