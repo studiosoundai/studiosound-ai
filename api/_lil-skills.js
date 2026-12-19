@@ -14,6 +14,8 @@ import { draftReplies } from './_social-inbox.js';
 import { socialSummary, socialLines } from './_social-stats.js';
 import { adsReady, quote, FEE_PCT } from './_ads.js';
 import { resend } from './_crew.js';
+import { addEvents } from './workspace-calendar.js';
+import { flagNotify } from './_post-notify.js';
 
 const enc = encodeURIComponent;
 const clip = (s, n = 200) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
@@ -37,8 +39,15 @@ export const TESTS = {
   boost: /\bboost\b|\brun (an |some )?ads?\b|\bads? (for|on|behind)\b|\b(put|spend) \$?\d+[\w\s]{0,20}\b(on|behind)\b/i,
   invite: /\binvite\b(?![\w\s']{0,25}\bcollab)(?=[\s\S]*(@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b(producer|engineer|manager|friend|artist|singer|rapper|dj|to studiosound|to the workspace)\b))/i,
   split: /\bsplit ?sheets?\b|\b(do|make|send|write) (the |my |our )?splits?\b|\bsplits? (with|for)\b/i,
+  calendar_add: /\b(add|put|schedule|set|save|block|book|mark|create)\b[\s\S]{0,60}\b(on|in|to|into)\b (my |the |our )?(google )?calendar\b|\bcalendar\b[\s\S]{0,20}\b(add|put|save)\b|\bremind me\b/i,
+  email_link: /\b(e-?mail|send|text)\b[\w\s']{0,12}\bme\b[\s\S]{0,40}\b(link|links|url|video|post|cover|flyer|artwork|file|result|it|that|them)\b/i,
+  notify: /\b(notify|let me know|tell me|e-?mail me|text me|ping me|alert me|send me)\b[\s\S]{0,50}\b(when|once|after|as soon as)\b[\s\S]{0,40}\b(post(ed|s)?|live|up|out|upload(ed)?|done|ready|finished)\b/i,
 };
-export const wantsSkill = t => Object.keys(TESTS).filter(k => TESTS[k].test(String(t || '')));
+export const wantsSkill = t => {
+  const s = String(t || ''), out = Object.keys(TESTS).filter(k => TESTS[k].test(s));
+  const numbers = /\b(numbers|stats|brief|recap|analytics|streams)\b/i.test(s);
+  return out.filter(k => !(k === 'email_link' && (numbers || out.includes('notify'))));
+};
 
 function mail(html) {
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#111;line-height:1.6;font-size:15px;">${html}
@@ -260,5 +269,62 @@ export async function runSkills(o) {
       else { split = { song: c.song, people: c.people, total: c.total }; lines.push(`DONE: drafted the split sheet for “${c.song}”: ${c.people.map(x => `${x.name} ${x.share}%${x.role ? ' (' + x.role + ')' : ''}`).join(', ')}. It’s right below for them to check; when they tap Send, everyone with an email gets it to reply “I agree”.`); }
     }
   }
+  if (want.includes('calendar_add')) {
+    if (!o.canAct) lines.push('COULD NOT: only the artist can add to their calendar.');
+    else {
+      const p = await llmJson('Pull calendar events out of the message. Today is ' + todayNY() + ' (New York). Reply JSON {"events":[{"title":"short event name","date":"YYYY-MM-DD","time":"HH:MM 24h or null for all-day","hours":number or null,"location":"or null","note":"or null"}]}. Resolve words like tomorrow or Friday from today. Never invent a date or time that wasn’t said; if no date was given, return an empty list. Max 10 events.', String(o.text).slice(0, 1500), 500) || {};
+      const evs = (Array.isArray(p.events) ? p.events : []).filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') && clip(e.title, 120)).slice(0, 10)
+        .map(e => ({ key: 'lil-' + e.date + '-' + clip(e.title, 60).toLowerCase().replace(/[^a-z0-9]+/g, '-') + (/^\d{2}:\d{2}$/.test(e.time || '') ? '-' + e.time.replace(':', '') : ''),
+          title: clip(e.title, 120), date: e.date, time: /^\d{2}:\d{2}$/.test(e.time || '') ? e.time : undefined, hours: Number(e.hours) > 0 ? Math.min(24, Number(e.hours)) : undefined, location: clip(e.location, 120) || undefined, note: clip(e.note, 300) }));
+      if (!evs.length) lines.push('NEED: what to put on their Google Calendar and the date (and time, if it isn’t all day).');
+      else {
+        const r = await addEvents(o.owner, evs).catch(e => ({ error: 'failed' }));
+        const what = evs.map(e => `“${e.title}” on ${new Date(e.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}${e.time ? ' at ' + new Date('2000-01-01T' + e.time + ':00Z').toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }) : ' (all day)'}`).join(', ');
+        if (r.error === 'not_connected') lines.push('NEED: Google Calendar isn’t connected yet. Tell them to tap Connect Google Calendar in Inbox & calendar on your desk (one time), then ask again. Never send them to the Stop One portal for this.');
+        else if (r.error === 'reconnect') lines.push('NEED: their Google Calendar connection expired. Tell them to reconnect it in Inbox & calendar on your desk, then ask again.');
+        else if (r.error) lines.push('COULD NOT: Google Calendar didn’t answer just now; say to ask again in a minute.');
+        else lines.push(`DONE: added to their Google Calendar: ${what}${evs.some(e => e.time) ? ' (with a reminder an hour before)' : ''}.`);
+      }
+    }
+  }
+
+  if (want.includes('notify')) {
+    if (!o.canAct) lines.push('COULD NOT: managers can’t set notifications for the artist.');
+    else {
+      await flagNotify(o.owner).catch(() => {});
+      lines.push(`DONE: you’ll email them the link${/\b(posts|them|all|everything)\b/i.test(o.text) ? 's' : ''} at ${o.email} the moment it goes live (posts are checked every 10 minutes, YouTube uploads right away), and drop the same note in their inbox here. This works for the next 3 days.`);
+    }
+  }
+
+  if (want.includes('email_link')) {
+    const r = await emailLatest(o).catch(e => ({ error: e.message }));
+    if (r.sent) lines.push(`DONE: emailed them ${r.count} link${r.count === 1 ? '' : 's'} at ${o.email}: ${r.what}. If something they wanted isn’t made yet, say you’ll email it when it’s live only if they ask for that.`);
+    else if (r.none) lines.push('NEED: nothing has been posted or saved in the last 3 days to send yet. If they meant something that’s still being made, offer to email the link the moment it’s posted (they can say “email me the link when it’s posted”).');
+    else lines.push('COULD NOT: the email didn’t send just now; say to ask again in a minute.');
+  }
   return { lines, go, split, comments };
+}
+
+// "Email me the link": the newest live posts, YouTube uploads and files in My Assets from the last 3 days
+async function emailLatest(o) {
+  const since = new Date(Date.now() - 3 * 864e5).toISOString(), items = [];
+  const posts = (await db(`workspace_social_posts?owner_id=eq.${enc(o.owner)}&created_at=gte.${since}&order=created_at.desc&limit=8&select=platform,status,public_url,caption`).catch(() => null)) || [];
+  for (const p of posts) if (p.status === 'published' && p.public_url) items.push({ label: (p.platform[0].toUpperCase() + p.platform.slice(1)) + ' post: “' + clip(p.caption, 50) + '”', url: p.public_url });
+  const yt = (await db(`workspace_youtube_uploads?owner_id=eq.${enc(o.owner)}&video_id=not.is.null&order=created_at.desc&limit=3&select=video_id,payload,privacy`).catch(() => null)) || [];
+  for (const v of yt) items.push({ label: 'YouTube: “' + clip(v.payload && v.payload.snippet && v.payload.snippet.title, 60) + '”' + (v.privacy && v.privacy !== 'public' ? ' (' + v.privacy + ')' : ''), url: 'https://youtu.be/' + v.video_id });
+  try {   // newest finished files in My Assets (lyric videos, flyers, covers)
+    const r = await fetch(process.env.SUPABASE_URL + '/storage/v1/object/list/assets', { method: 'POST', headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefix: o.owner + '/', limit: 30, sortBy: { column: 'created_at', order: 'desc' } }), signal: AbortSignal.timeout(8000) });
+    const files = r.ok ? await r.json() : [];
+    for (const f of files) {
+      if (!f || !f.name || (f.created_at && f.created_at < since) || !/\.(mp4|webm|mov|jpg|jpeg|png)$/i.test(f.name) || /^transcribe-/.test(f.name)) continue;
+      const kind = /\.(mp4|webm|mov)$/i.test(f.name) ? (/lyric/i.test(f.name) ? 'Lyric video' : 'Video') : (/^post-/.test(f.name) ? 'Post image' : 'Image');
+      items.push({ label: kind + ' (' + f.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) + ')', url: process.env.SUPABASE_URL + '/storage/v1/object/public/assets/' + o.owner + '/' + f.name });
+      if (items.length >= 10) break;
+    }
+  } catch (e) {}
+  if (!items.length) return { none: true };
+  const ok = await send({ to: o.email, key: 'links-' + o.owner + '-' + Math.floor(Date.now() / 6e5), subject: 'Your links from Lil Stoppp',
+    html: `<p>Here’s what you asked for:</p><ul style="padding-left:18px;">${items.map(i => `<li style="margin:6px 0;">${esc(i.label)}: <a href="${esc(i.url)}">${esc(i.url)}</a></li>`).join('')}</ul><p>Everything is also in My Studio: <a href="https://studiosound.ai/app.html#workspace">studiosound.ai</a></p>` });
+  return ok ? { sent: true, count: items.length, what: items.slice(0, 4).map(i => i.label).join('; ') } : { error: 'send' };
 }

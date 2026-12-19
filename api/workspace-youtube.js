@@ -1,3 +1,4 @@
+import { youtubeLive } from './_post-notify.js';
 import {randomBytes,createHash} from 'node:crypto';
 import {workspaceAccess,canAct} from './workspace.js';
 import {db} from './_watch.js';
@@ -109,6 +110,7 @@ async function upload(req,res,uid,link) {
   if (!/^[\w-]{11}$/.test(video.id) || video.snippet?.channelId!==link.channel_id) fail('YouTube has not confirmed the video on this channel yet.',502);
   const body={video_id:video.id,privacy:video.status?.privacyStatus||null,publish_at:video.status?.publishAt||null,session_secret:null};
   await db(target,{method:'PATCH',body});
+  try { await youtubeLive(uid, video.id, row.payload.snippet.title, body.privacy); } catch (e) {}   // "email me the link when it's up"
   return res.json(receipt({...row,...body}));
 }
 export default async function handler(req,res) {

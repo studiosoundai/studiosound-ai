@@ -43,9 +43,16 @@ export async function writeReleaseEvents(token, items, request = fetch) {
   let added = 0, updated = 0;
   for (const it of items) {
     const ssKey = String(it.key).slice(0, 120);
+    // all-day (release milestones) or timed (sessions, shows, meetings Lil adds): it.time 'HH:MM', it.hours, it.zone
+    const timed = /^\d{2}:\d{2}$/.test(it.time || '');
+    const zone = it.zone || 'America/New_York';
+    const endTime = timed ? (() => { const [h, m] = it.time.split(':').map(Number), mins = h * 60 + m + Math.round((Number(it.hours) > 0 ? Number(it.hours) : 1) * 60);
+      const d2 = mins >= 1440 ? nextDay(it.date) : it.date, mm = mins % 1440; return d2 + 'T' + String(Math.floor(mm / 60)).padStart(2, '0') + ':' + String(mm % 60).padStart(2, '0') + ':00'; })() : null;
     const body = { summary: it.title, description: (it.note ? it.note + '\n\n' : '') + 'From your StudioSound Artist Workspace · studiosound.ai/app.html#workspace',
-      start: { date: it.date }, end: { date: nextDay(it.date) }, transparency: 'transparent',
-      reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 9 * 60 }] },   // 9am-ish the day before (all-day events count back from midnight)
+      ...(timed ? { start: { dateTime: it.date + 'T' + it.time + ':00', timeZone: zone }, end: { dateTime: endTime, timeZone: zone }, ...(it.location ? { location: it.location } : {}),
+          reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 60 }] } }
+        : { start: { date: it.date }, end: { date: nextDay(it.date) }, transparency: 'transparent',
+          reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 9 * 60 }] } }),   // all-day: 9am-ish the day before
       extendedProperties: { private: { ssKey } } };
     const find = await request(API + '?' + new URLSearchParams({ privateExtendedProperty: 'ssKey=' + ssKey, maxResults: '1', showDeleted: 'false', fields: 'items(id)' }),
       { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(9000) });

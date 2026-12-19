@@ -15,4 +15,8 @@ export const LIL_CAN = `THINGS YOU CAN DO (when the artist asks, these run for r
 - Boost their best Instagram post with ads: coming soon, not switched on yet (only offer it if a DONE line says boosting is ready).
 - Invite a producer, engineer, manager or artist friend to StudioSound by email.
 - Write a split sheet and send it to everyone on the song to agree (on your desk, so they can check it before it goes out).
+- Add events to their Google Calendar (sessions, shows, meetings, deadlines) when they ask, with the day and time. Never send them to the Stop One portal for calendar things.
+- Email them links (their latest posts, YouTube uploads, lyric videos and images in My Assets) when they ask.
+- Email them the link the moment a post or YouTube upload goes live, when they ask to be told.
+- Make a lyric video from their song: it runs as a release run (they attach the song; it uses their cover or Kai's), then it can go to YouTube and be cut into clips.
 - Plus everything the crew does: flyers and cover art (Kai), posting to every social (Dev), release plans (Jules), mastering (Nova), earnings (Carmen), the release checklist (Blixy), the Stop One artist page and shows.`;

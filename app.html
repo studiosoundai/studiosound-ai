@@ -7028,11 +7028,14 @@ async function lvAutoLyrics() {
     if(upErr) throw upErr;
     const audioUrl = sbAuth.storage.from('assets').getPublicUrl(path).data.publicUrl;
 
-    status.textContent = 'AI is listening to your song... (30-60 seconds)';
+    // lyrics the artist typed or pasted (not ones Auto-Lyrics filled in before) get timed exactly as written
+    const typed = document.getElementById('lv-lyrics').value.trim();
+    const own = typed && typed !== (window._lvAutoText || '') && typed.split('\n').filter(l => l.trim()).length >= 2 ? typed : '';
+    status.textContent = own ? 'Timing your lyrics to the song... (30-60 seconds)' : 'AI is listening to your song... (30-60 seconds)';
     const res = await fetch('/api/transcribe-lyrics', {
       method: 'POST',
       headers: await authHeaders(),
-      body: JSON.stringify({ audioUrl: audioUrl })
+      body: JSON.stringify(own ? { audioUrl: audioUrl, lyrics: own } : { audioUrl: audioUrl })
     });
     let data;
     try {
@@ -7049,8 +7052,10 @@ async function lvAutoLyrics() {
     if(!data.lines) throw new Error(data.error || 'No lyrics detected');
 
     lvRawLines = data.lines;
-    const merged = lvMergeLines(data.lines, document.getElementById('lv-pacing').value);
+    // the artist's own lines stay exactly as they wrote them; heard lyrics get paced
+    const merged = data.source === 'pasted' ? data.lines.map(l => ({ t: l.t, text: l.text })) : lvMergeLines(data.lines, document.getElementById('lv-pacing').value);
     document.getElementById('lv-lyrics').value = merged.map(l => l.text).join('\n');
+    window._lvAutoText = data.source === 'pasted' ? '' : document.getElementById('lv-lyrics').value;
     lvTimes = merged.map(l => l.t);
     status.innerHTML = '✓ <strong style="color:var(--L-ink,var(--neon));">' + merged.length + ' lines pulled from your song, timed and paced.</strong> Fix any misheard words below — timing stays locked. Then just add your cover and export.';
     document.getElementById('lv-sync-status').textContent = data.estimated
@@ -7589,17 +7594,28 @@ async function lvRun(record) {
 }
 
 function lvPreview() {
-  if(!lvBuffer) { alert('Upload your song first'); return; }
-  if(!lvBgImg) { alert('Upload a background image first'); return; }
-  if(!lvLines().length) { alert('Paste your lyrics first'); return; }
+  const st = document.getElementById('lv-export-status');
+  if(!lvBuffer) { st.textContent = 'Upload your song first, then press Preview.'; return; }
+  if(!lvLines().length) { st.textContent = 'Add lyrics first: use Auto-Lyrics or paste them, then press Preview.'; return; }
+  // stop if it's already playing
+  if (lvAnim && !(lvRecorder && lvRecorder.state === 'recording')) { lvStopAll(); lvPreviewBtn(false); return; }
+  if (!lvBgImg) st.textContent = 'Previewing without a cover. Upload your cover art to see the real look.';
   lvRun(false);
+  lvPreviewBtn(true);
+  // phones: the preview sits below the settings, bring it into view
+  const cv = document.getElementById('lv-canvas'), r = cv.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > innerHeight) cv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function lvPreviewBtn(on) {
+  const b = document.querySelector('button[onclick="lvPreview()"]'); if (!b) return;
+  b.innerHTML = on ? '<i class="ti ti-player-stop"></i> Stop preview' : '<i class="ti ti-player-play"></i> Preview';
 }
 
 function lvStopPreview() { lvStopAll(); }
 
 function lvExport() {
   if(!lvBuffer) { alert('Upload your song first'); return; }
-  if(!lvBgImg) { alert('Upload a background image first'); return; }
+  if(!lvBgImg && !confirm('No cover art uploaded. Export with a plain background?')) return;
   if(!lvLines().length) { alert('Paste your lyrics first'); return; }
   const lines = lvLines();
   if(lvTimes.length && lvTimes.length < lines.length) {
@@ -7609,6 +7625,7 @@ function lvExport() {
 }
 
 function lvStopAll() {
+  if (typeof lvPreviewBtn === 'function') lvPreviewBtn(false);
   clearTimeout(window._lvSafety);
   window._lvRunId = (window._lvRunId || 0) + 1;      // any older run's timers become no-ops
   if (lvAC) { const old = lvAC; setTimeout(() => { try { old.close(); } catch (e) {} }, 0); }

@@ -949,7 +949,7 @@ $('deskForm').onsubmit=async e=>{
       log(crewName('lil')+' · A&R Check on '+lilFile.name);persist();
       return;
     }
-    if(isSong){
+    if(isSong&&!/\b(lyric|video|visuali[sz]er|release run|run the release|post|youtube|clip)/i.test(input.note)){
       deskJobs.set(id,{status:'Sent '+lilFile.name+' to '+crewName('engineer')+' for mastering'});
       const dt=new DataTransfer();dt.items.add(lilFile);$('deskMedia').value='';
       openCrewTool('engineer');$('deskAudio').files=dt.files;$('deskNote').value=input.note;
@@ -976,12 +976,15 @@ $('deskForm').onsubmit=async e=>{
 // Lil's desk: Workspace-aware answers, and "post this" hands Dev a draft for every connected account (artist approves each)
 async function lilDesk(input,update){
   const rt=teamRuntime,file=$('deskMedia').files[0];let media_url='';
-  if(file){update('Uploading your '+(file.type.startsWith('video')?'video':'photo')+'…');media_url=await rt.clips.media(file);}
+  const isAudio=file&&(/^audio\//.test(file.type||'')||/\.(wav|aiff?|flac|mp3|m4a)$/i.test(file.name));
+  if(file&&!isAudio){update('Uploading your '+(file.type.startsWith('video')?'video':'photo')+'…');media_url=await rt.clips.media(file);}
   update(crewName('lil')+' is on it…');
   const d=await rt.posts({action:'lil',release:deskScope(),note:input.note,media_url,artist:s.artist,song:s.song,date:s.date});
   if(d.drafts?.length){$('deskMedia').value='';document.dispatchEvent(new Event('studio-social-changed'));}
   // a whole release: Lil's release run (the plan card on the floor; the artist checks it, then the crew works through it)
-  if(d.release_run&&window.lilReleaseRun){setTimeout(()=>{deskDialog.close();window.lilReleaseRun(input.note);},900);return {text:(d.reply||'On it.')+' I’m laying out the release run now. Check the plan and tap Start.'};}
+  if(d.release_run&&window.lilReleaseRun){const files={song:isAudio?file:null,cover:file&&/^image\//.test(file.type||'')?file:null};$('deskMedia').value='';
+    setTimeout(()=>{deskDialog.close();window.lilReleaseRun(input.note,files);},900);
+    return {text:(d.reply||'On it.')+' I’m laying out the release run now'+(files.song?' with '+file.name:'')+(files.cover?' and your cover':'')+'. Check the plan and tap Start.'};}
   const MAP={design:'design',release:'release',ads:'social',checklist:'fox',engineer:'engineer',finance:'finance',merch:'design',clips:'social',youtube:'social'};
   const AUTO=['design','release','ads','checklist'],go=[];
   const ANCHOR={merch:'kaiMerch',clips:'clipDrops',youtube:'ytWork'};
@@ -3859,7 +3862,7 @@ draw();
  // ---------- card ----------
  const card=mk('section','','card lilRun');card.hidden=true;
  const conv=document.querySelector('.conversation');conv.before(card);
- let draft=null,run=null,working=false,audioFile=null,mem={},pollTimer=null,statusLine='';
+ let draft=null,run=null,working=false,audioFile=null,coverFile=null,mem={},pollTimer=null,statusLine='';
  const say=t=>{statusLine=t;const p=card.querySelector('.runStatus');if(p)p.textContent=t;};
  function paint(){
   card.replaceChildren();card.hidden=!draft&&!run;if(card.hidden)return;
@@ -3888,11 +3891,13 @@ draw();
    card.append(list);
    const needsAudio=p.master||p.lyric_video;
    if(needsAudio){const a=mk('input');a.type='file';a.accept='audio/*,.wav,.aif,.aiff,.flac,.mp3,.m4a';a.onchange=()=>{audioFile=a.files[0]||null;paint();};const l=mk('label',audioFile?'Song attached: '+audioFile.name:'Attach the song (WAV, AIFF, FLAC, MP3 or M4A)');l.append(a);card.append(l);}
+   const needsCover=p.lyric_video&&!p.cover;   // "use my cover art": the lyric video needs the artist's own cover
+   if(needsCover){const c=mk('input');c.type='file';c.accept='image/jpeg,image/png,image/webp';c.onchange=()=>{coverFile=c.files[0]||null;mem.coverFile=coverFile;paint();};const l=mk('label',coverFile?'Cover attached: '+coverFile.name:'Attach your cover art (JPG or PNG) for the lyric video');l.append(c);card.append(l);}
    const go=mk('button','Start the release run','primary');go.type='button';
-   go.disabled=!p.song||!p.release_date||(needsAudio&&!audioFile)||working;
+   go.disabled=!p.song||!p.release_date||(needsAudio&&!audioFile)||(needsCover&&!coverFile)||working;
    go.onclick=start;const no=mk('button','Not now');no.type='button';no.onclick=()=>{draft=null;paint();};
    const acts=mk('div','','actions');acts.append(go,no);card.append(acts);
-   card.append(mk('p',!p.song?'Give the song a title.':!p.release_date?'Pick the release day.':needsAudio&&!audioFile?'Attach the song so Nova can master it.':'Keep this tab open while the crew works. Rendering video happens in real time (about 15–25 minutes in all).','help runStatus'));
+   card.append(mk('p',!p.song?'Give the song a title.':!p.release_date?'Pick the release day.':needsAudio&&!audioFile?(p.master?'Attach the song so Nova can master it.':'Attach the song for the lyric video.'):needsCover&&!coverFile?'Attach your cover art, or turn on Make the cover.':'Keep this tab open while the crew works. Rendering video happens in real time (about 15–25 minutes in all).','help runStatus'));
    return;
   }
   const p=run.plan;
@@ -4090,8 +4095,8 @@ draw();
   async stop_one(){return {note:'Lil switches it on release morning, or reminds you if Stop One isn’t connected yet'};},
  };
  async function lyric(shape){
-  const sq=run.steps.cover?.out?.square;if(!sq)throw Error('Make the cover first.');
-  const song=await songForVideo(),cover=mem.coverFile||(mem.coverFile=await fileFrom(sq,'cover.jpg'));
+  const sq=run.steps.cover?.out?.square;if(!sq&&!mem.coverFile&&!coverFile)throw Error('Attach your cover art on this run to make the lyric video.');
+  const song=await songForVideo(),cover=mem.coverFile||coverFile||(mem.coverFile=await fileFrom(sq,'cover.jpg'));
   const r=await rt().lyricVideo({audio:song,cover,title:run.plan.song+' - '+s.artist,shape,onStatus:m=>say('Dev · '+m)});
   mem[shape]=new File([r.blob],'lyric-'+shape+'.'+r.ext,{type:r.blob.type});
   return {note:Math.round(r.seconds)+'s, saved to My Assets',out:{url:r.videoUrl}};
@@ -4124,7 +4129,8 @@ draw();
   if(!window.isReleaseCommand(text)||!rt()?.command||run&&['running','waiting','approved'].includes(run.status))return;
   window.lilReleaseRun(text);
  },true);
- window.lilReleaseRun=text=>{
+ window.lilReleaseRun=(text,files)=>{
+  if(files?.song)audioFile=files.song;if(files?.cover){coverFile=files.cover;mem.coverFile=files.cover;}
   if(!rt()?.command||run&&['running','waiting','approved'].includes(run.status)){if(run)card.scrollIntoView({block:'start',behavior:'smooth'});return;}
   const cmd=String(text).trim();
   setTimeout(async()=>{try{say('Lil is reading your plan…');const r=await api({action:'plan',text:cmd,today:todayLocal(),song:s.song,direction:s.direction});

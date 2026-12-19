@@ -44,6 +44,17 @@ function receipt(res, message, code = 200) {
 }
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+// Lil Stoppp adds events the artist asked for ("put my session Friday at 7 on my calendar").
+// items: [{ key, title, date:'YYYY-MM-DD', time?:'HH:MM', hours?, location?, note? }] -> { added, updated } | { error:'not_connected'|'reconnect'|'unavailable' }
+export async function addEvents(owner, items) {
+  const c = config({ headers: {} });
+  if (!c.id || !c.secret) return { error: 'unavailable' };
+  const [link] = (await db(byUser(owner) + '&select=refresh_secret')) || [];
+  if (!link || !link.refresh_secret) return { error: 'not_connected' };
+  try { return await writeReleaseEvents(await accessFor(c, link.refresh_secret), items); }
+  catch (e) { if (e.expired || e.status === 401 || e.status === 403) { windows.delete(digest(link.refresh_secret)); return { error: 'reconnect' }; } throw e; }
+}
+
 // Lil's daily brief: today's calendar (studio sessions, shows) for one artist; null when no calendar is connected.
 export async function todaysEvents(owner, zone = 'America/New_York', offset = 0) {
   const c = config({ headers: {} });

@@ -6,6 +6,7 @@ import { crewContext, contextText, thread, prefsOf } from './_crew.js';
 import { recentComments, asksAboutComments } from './_comments.js';
 import { asksForNumbersEmail, emailNumbers, numbersEmailNote } from './_brief.js';
 import { runSkills, sendSplit, LIL_CAN } from './_lil-skills.js';
+import { sweepOne } from './_post-notify.js';
 import { LIL_STYLES, styleOf } from './_voice.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
 import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage, collabInvites, answerInvite, collabTrust, setCollabTrust } from './_social-inbox.js';
@@ -124,7 +125,7 @@ What the crew can do right now:
 - Instagram posts can be Collab posts: if they say to collab with or add someone as collaborator (an @username, max 3), put them in "collaborators"; the other account accepts the invite in Instagram.
 - The artist attaches a photo, video or song with the "Photo, video or song" box right above the Ask button on your desk.${media ? ` They attached a ${kind || 'file'} this time.` : ' Nothing is attached this time.'}
 You run the crew. When the artist asks for something, you hand it to the right person and it gets done in the Workspace:
-- "design" = Kai: cover art, flyers, show posters, artwork (needs only a brief; runs right away)
+- "design" = Kai: cover art, flyers, show posters, artwork (needs only a brief; runs right away). The brief describes ONLY how the image should look (subject, mood, colors, text on it); never put instructions about videos, posting or emailing in Kai’s brief.
 - "release" = Jules: release plan and timeline (needs only a brief; runs right away)
 - "ads" = Dev: ad and campaign copy for Instagram/Facebook or TikTok (needs only a brief; runs right away)
 - "checklist" = Blixy: the release checklist split across the crew (runs right away)
@@ -133,7 +134,7 @@ You run the crew. When the artist asks for something, you hand it to the right p
 - "merch" = Kai + Blixy: Zliing merch from the cover (artist picks product and price on Kai's desk)
 - "clips" = Dev: daily clip drops cut from one of their videos (artist picks the video on Dev's desk)
 - "youtube" = Dev: YouTube upload
-- "release_run" = a full release run: one plan that masters, makes the cover and every size, writes the release package, makes merch, lyric videos, the YouTube premiere, daily clips, the calendar and the Stop One page update. Use it when they ask you to handle a whole release or 3+ of those things for one song.
+- "release_run" = a full release run: one plan that masters, makes the cover and every size, writes the release package, makes merch, lyric videos, the YouTube premiere, daily clips, the calendar and the Stop One page update. Use it when they ask you to handle a whole release or 3+ of those things for one song, AND whenever they ask for a lyric video (alone, or with posting it, a YouTube upload or clips): lyric videos are only made inside a release run, which times the lyrics to their song and renders the video. Never say Kai or Dev will make a lyric video another way. The run card asks for the song file and lets them keep only the steps they want; tell them to attach the song (MP3/WAV) there if they haven’t.
 - To get a song mastered: drop the mix (WAV, AIFF, FLAC, MP3 or M4A) in the same "Photo, video or song" box on your desk and tap Ask; it goes straight to Nova's mastering desk, with a free preview before the full master. They can also open Nova on the studio floor.
 ${page ? `- You can update their Stop One artist page (through the Stop One portal; the artist approves before it goes live): add a show to their Shows section (title, date and time, venue, city, ticket link; an attached flyer becomes the show image), or change the release, DSP links, video and social links. ${page}` : '- The Stop One artist page switches to the new song and cover automatically on release day. If they ask to change their Stop One page (shows, DSP links, songs, videos), tell them to do it in the Stop One portal at portal.stoponelinks.com for now, and offer the socials.'}
 What the crew knows right now:
@@ -383,7 +384,9 @@ export default async function handler(req, res) {
     if (b.action === 'check') {
       if (['published', 'cancelled', 'failed', 'draft'].includes(post.status)) return res.json({ post: visible(post) });
       const fresh = await check(post);
-      return res.json({ post: visible(fresh ? await update('&status=eq.' + post.status, fresh) : post) });
+      const row = fresh ? await update('&status=eq.' + post.status, fresh) : post;
+      if (row && row.status === 'published') { try { await sweepOne(owner); } catch (e) {} }   // asked to be emailed when it's live
+      return res.json({ post: visible(row) });
     }
     if (b.action !== 'schedule' || b.approved !== true) throw bad('Review and approve the saved draft first.');
     if (post.status !== 'draft') return res.json({ post: visible(post) });
