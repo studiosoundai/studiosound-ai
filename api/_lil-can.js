@@ -6,6 +6,8 @@ export const LIL_CAN = `THINGS YOU CAN DO (when the artist asks, these run for r
 - Find their top fans (who comments the most) and offer a shoutout post thanking them.
 - Have Dev draft replies to every new comment and DM; they approve them all with one tap on Dev's desk. (YouTube comment replies aren't available yet.)
 - Give one specific post idea for today with the caption written, based on their numbers and comments.
+- Write several hooks, captions and hashtag sets (Instagram, TikTok, YouTube) for a post, to pick from.
+- Use only the artist’s own footage, their visuals, or free licensed stock. Never pull other people’s videos, highlights or clips off the internet: reposting them gets posts muted or taken down and accounts struck.
 - Rate their song: they attach the song on your desk and ask what you think; you run the A&R Check and tell them honestly.
 - Celebrate milestones: when an account passes a follower milestone you tell them and Kai can make a thank-you graphic.
 - Pitch their song to Stop One's playlist team.

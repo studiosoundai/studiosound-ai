@@ -436,7 +436,8 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <label>Platform<select id="postPlatform"><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="threads">Threads</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option></select></label></div>
     <p id="socialIdentity" role="status"></p><button type="button" id="linkSocial" hidden>Connect social account</button>
     <label>Caption<textarea id="postText" rows="3" maxlength="2200"></textarea></label>
-    <div class="crewLinks"><button type="button" id="postSuggest">Use release-day caption</button><button type="button" id="postUseKit" hidden>Use Dev’s campaign copy</button></div>
+    <div class="crewLinks"><button type="button" id="postSuggest">Use release-day caption</button><button type="button" id="postHooks">Hooks &amp; hashtags</button><button type="button" id="postUseKit" hidden>Use Dev’s campaign copy</button></div>
+    <div id="postHookPack"></div>
     <label>Photo or video from this device<input id="postFile" type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime"></label>
     <label>Or paste a public link<input id="postMedia" type="url" placeholder="https://… (.jpg, .png or .mp4)" maxlength="2500"></label>
     <div class="crewLinks"><button type="button" id="useKaiArt" hidden>Attach Kai’s cover</button><button type="button" id="removeKaiArt" hidden>Remove cover</button><span id="postAttachment"></span></div>
@@ -877,6 +878,9 @@ function drawDesk(){
       box.append(ok);}
     result.append(box);
   }
+  if(deskId==='lil'&&r.hooks?.hooks?.length){   // hooks, captions and hashtags: copy, or send straight to a post on Dev's desk
+    result.append(hookPackView(r.hooks,{use:part=>{openCrewTool('social');setTimeout(()=>{useInCaption(part);$('postText').scrollIntoView({behavior:'smooth',block:'center'});},300);}}));
+  }
   if(deskId==='lil'&&r.split){   // Lil's split sheet: the artist checks it, then everyone on the song gets it
     const sp=r.split,box=tag('div','','lilPage');box.style.cssText='margin:12px 0;padding:12px 14px;border:1px solid #00ffd1;border-radius:12px;background:rgba(0,255,209,.06)';
     box.append(tag('b','Split sheet · “'+sp.song+'”'));
@@ -1001,7 +1005,7 @@ async function lilDesk(input,update){
   if(designJob&&d.post_after)void designJob.then(r=>r&&lilPostArtwork(r.image,d.post_after)).catch(e=>notice(crewName('social')+' couldn’t set up the post: '+(e.message||'try again')+'.'));
   for(const g of d.go||[])if(g&&g.desk&&g.label)go.push(g);
   const page=d.page?{...d.page,flyer:d.page.show&&file&&file.type.startsWith('image')?media_url:(d.page.show?.flyerUrl||'')}:null;
-  return {text:d.reply||'Done.',drafts:d.drafts||[],go,page,split:d.split||null};
+  return {text:d.reply||'Done.',drafts:d.drafts||[],go,page,split:d.split||null,hooks:d.hooks||null};
 }
 // Lil reads an A&R Check out loud: honest, encouraging, short enough to say in under a minute
 function arSpoken(r){
@@ -1780,6 +1784,34 @@ $('postPlatform').onchange=()=>{$('postCollabWrap').hidden=$('postPlatform').val
 $('postCollab').addEventListener('input',paintPosts);
 for(const id of ['postText','postTime','postMedia'])$(id).addEventListener('input',paintPosts);
 $('postSuggest').onclick=()=>{$('postText').value=suggestedCaption();paintPosts();};
+// Hooks, captions and hashtags to pick from (tap to use in the caption)
+function hookPackView(pack,{use}={}){
+  const box=document.createElement('div');box.style.cssText='margin:10px 0;padding:12px 14px;border:1px solid rgba(0,255,209,.45);border-radius:12px;background:rgba(0,255,209,.05);display:grid;gap:8px';
+  const el=(t,txt,css)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(css)e.style.cssText=css;return e;};
+  const chip=(text,label,onUse)=>{const row=el('div',null,'display:flex;gap:8px;align-items:flex-start;justify-content:space-between');const t=el('span',text,'font-size:13px;line-height:1.45');
+    const acts=el('span',null,'display:flex;gap:6px;flex-shrink:0');const c=el('button','Copy','font-size:11px;padding:3px 8px');c.type='button';c.onclick=async()=>{try{await navigator.clipboard.writeText(text);c.textContent='Copied';setTimeout(()=>c.textContent='Copy',1200);}catch(e){}};
+    acts.append(c);if(onUse){const u=el('button',label||'Use','font-size:11px;padding:3px 8px');u.type='button';u.onclick=()=>onUse(text);acts.append(u);}row.append(t,acts);return row;};
+  if(pack.hooks?.length){box.append(el('b','Hooks (first 2 seconds)','font-size:13px'));pack.hooks.forEach(h=>box.append(chip(h.hook+(h.angle?'  · '+h.angle:''),'Use',use&&(()=>use({hook:h.hook})))));}
+  if(pack.captions?.length){box.append(el('b','Captions','font-size:13px'));pack.captions.forEach(c=>box.append(chip(c,'Use',use&&(()=>use({caption:c})))));}
+  const H=pack.hashtags||{};const names={instagram:'Instagram',tiktok:'TikTok',youtube:'YouTube'};
+  if(Object.values(H).some(a=>a?.length)){box.append(el('b','Hashtags','font-size:13px'));for(const k of ['instagram','tiktok','youtube'])if(H[k]?.length)box.append(chip(names[k]+': '+H[k].join(' '),'Add',use&&(()=>use({tags:H[k].join(' ')}))));}
+  box.append(el('span','Hashtags follow what works now: a few relevant tags beat 30 generic ones. There’s no live trend feed, so swap in a trending sound or tag you’re seeing.','font-size:11px;color:var(--muted,#8f8fa3)'));
+  return box;
+}
+function useInCaption(part){   // hook on top, caption in the middle, hashtags last; whatever the artist typed stays as the caption
+  const t=$('postText'),d=t.dataset;
+  if(d.composed!==t.value){d.body=t.value.trim();d.hook='';d.tags='';}
+  if(part.hook)d.hook=part.hook;if(part.caption)d.body=part.caption;if(part.tags)d.tags=part.tags;
+  t.value=[d.hook,d.body,d.tags].filter(Boolean).join('\n\n').slice(0,2200);d.composed=t.value;paintPosts();t.focus();
+}
+$('postHooks').onclick=async()=>{
+  const b=$('postHooks'),out=$('postHookPack');if(!teamRuntime?.posts)return;
+  b.disabled=true;b.textContent='Writing hooks…';
+  try{const pack=await teamRuntime.posts({action:'hooks',release:deskScope(),about:$('postText').value.trim(),artist:s.artist,song:s.song});
+    out.replaceChildren(hookPackView(pack,{use:useInCaption}));}
+  catch(e){out.replaceChildren(Object.assign(document.createElement('p'),{textContent:e.message||'Try again.'}));}
+  finally{b.disabled=false;b.textContent='Hooks & hashtags';}
+};
 $('postUseKit').onclick=()=>{const text=deskJobs.get('social')?.result?.report?.primary_text?.[0];if(text)$('postText').value=text;paintPosts();};
 $('postSave').onclick=()=>{
   const b=postFields();

@@ -5,7 +5,7 @@ import { refreshSocial, socialSummary } from './_social-stats.js';
 import { crewContext, contextText, thread, prefsOf } from './_crew.js';
 import { recentComments, asksAboutComments } from './_comments.js';
 import { asksForNumbersEmail, emailNumbers, numbersEmailNote } from './_brief.js';
-import { runSkills, sendSplit, LIL_CAN } from './_lil-skills.js';
+import { runSkills, sendSplit, hookPack, LIL_CAN } from './_lil-skills.js';
 import { sweepOne } from './_post-notify.js';
 import { LIL_STYLES, styleOf } from './_voice.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
@@ -271,6 +271,11 @@ export default async function handler(req, res) {
       try { const t = await thread(owner), m = t && t.alert_state && t.alert_state.milestone; if (m && m.text && Date.now() - Date.parse(m.at) < 10 * 864e5) asks.push(m.text); } catch (e) {}
       return res.json({ asks });
     }
+    if (b.action === 'hooks') {   // Dev's composer: hooks, captions and hashtags for the post being written
+      const r = await hookPack({ owner, artist: String(b.artist || '').slice(0, 80), song: String(b.song || '').slice(0, 120), about: String(b.about || '').slice(0, 600) });
+      if (!r.hooks.length) return res.status(502).json({ error: 'The hooks didn’t come through. Try again.' });
+      return res.json(r);
+    }
     if (b.action === 'lil_split_send') {   // the artist checked Lil's split sheet and tapped Send
       if (!canAct(w)) return res.status(403).json({ error: managerDenied });
       const r = await sendSplit(owner, w.accountEmail, String(b.artist || '').slice(0, 80), b.split || {});
@@ -314,7 +319,7 @@ export default async function handler(req, res) {
       if (brain.intent === 'release_run') return res.json({ reply, drafts: [], release_run: true });
       const page = stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null;
       if (brain.intent === 'page' && !page && stopPage) reply = reply || 'Tell me the date, time, venue and city and I’ll put it on your Stop One page.';
-      if (brain.intent !== 'post') return res.json({ reply: String(reply).replace(/^\s*(DONE( EARLIER| JUST NOW)?|NEED( for the split sheet)?|COULD NOT( EMAIL)?|NOT YET)\s*:\s*/i, ''), drafts: [], tasks, page, go: skills ? skills.go : [], split: skills ? skills.split : null });
+      if (brain.intent !== 'post') return res.json({ hooks: skills ? skills.hooks : null, reply: String(reply).replace(/^\s*(DONE( EARLIER| JUST NOW)?|NEED( for the split sheet)?|COULD NOT( EMAIL)?|NOT YET)\s*:\s*/i, ''), drafts: [], tasks, page, go: skills ? skills.go : [], split: skills ? skills.split : null });
       if (!media && brain.post_after_design && tasks.some(t => t.crew === 'design')) {   // post once Kai's artwork is ready
         return res.json({ reply, drafts: [], tasks, page: stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null, post_after: { caption: String(brain.caption || '').slice(0, 2200), platforms: brain.platforms, destination: brain.destination, when: brain.when } });
       }

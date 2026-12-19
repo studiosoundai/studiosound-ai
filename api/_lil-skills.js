@@ -39,6 +39,7 @@ export const TESTS = {
   boost: /\bboost\b|\brun (an |some )?ads?\b|\bads? (for|on|behind)\b|\b(put|spend) \$?\d+[\w\s]{0,20}\b(on|behind)\b/i,
   invite: /\binvite\b(?![\w\s']{0,25}\bcollab)(?=[\s\S]*(@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b(producer|engineer|manager|friend|artist|singer|rapper|dj|to studiosound|to the workspace)\b))/i,
   split: /\bsplit ?sheets?\b|\b(do|make|send|write) (the |my |our )?splits?\b|\bsplits? (with|for)\b/i,
+  hooks: /\bhash ?tags?\b|\b(hooks?|captions?)\b[\s\S]{0,40}\b(post|posts|posting|tiktoks?|reels?|instagram|ig|shorts?|videos?|content|socials?|clips?)\b|\b(post|posts|tiktoks?|reels?|instagram|shorts?|videos?|socials?|clips?)\b[\s\S]{0,40}\b(hooks?|captions?)\b/i,
   calendar_add: /\b(add|put|schedule|set|save|block|book|mark|create)\b[\s\S]{0,60}\b(on|in|to|into)\b (my |the |our )?(google )?calendar\b|\bcalendar\b[\s\S]{0,20}\b(add|put|save)\b|\bremind me\b/i,
   email_link: /\b(e-?mail|send|text)\b[\w\s']{0,12}\bme\b[\s\S]{0,40}\b(link|links|url|video|post|cover|flyer|artwork|file|result|it|that|them)\b/i,
   notify: /\b(notify|let me know|tell me|e-?mail me|text me|ping me|alert me|send me)\b[\s\S]{0,50}\b(when|once|after|as soon as)\b[\s\S]{0,40}\b(post(ed|s)?|live|up|out|upload(ed)?|done|ready|finished)\b/i,
@@ -150,7 +151,7 @@ export async function sendSplit(owner, artistEmail, artistName, sp) {
 export async function runSkills(o) {
   const want = wantsSkill(o.text), lines = [], go = [];
   let split = null, comments = false;
-  if (!want.length) return { lines, go, split, comments };
+  if (!want.length) return { lines, go, split, comments, hooks: null };
   const st = o.st || {}, who = o.artist || st.artist || '';
 
   if (want.includes('capabilities')) lines.push('THEY ASKED WHAT YOU CAN DO: give them a quick, fun rundown of 6-8 of the things below in your own words, and suggest one to try right now.');
@@ -269,6 +270,16 @@ export async function runSkills(o) {
       else { split = { song: c.song, people: c.people, total: c.total }; lines.push(`DONE: drafted the split sheet for “${c.song}”: ${c.people.map(x => `${x.name} ${x.share}%${x.role ? ' (' + x.role + ')' : ''}`).join(', ')}. It’s right below for them to check; when they tap Send, everyone with an email gets it to reply “I agree”.`); }
     }
   }
+  let hooks = null;
+  if (want.includes('hooks')) {
+    try {
+      hooks = await hookPack({ owner: o.owner, artist: who, song: st.song, about: o.text, genre: st.genre });
+      if (!hooks.hooks.length) { hooks = null; lines.push('COULD NOT: the hooks didn’t come through just now; say to ask again in a minute.'); }
+      else if (o.mode === 'desk') lines.push(`DONE: wrote ${hooks.hooks.length} hooks, ${hooks.captions.length} captions and hashtag sets for Instagram, TikTok and YouTube; they’re right below with copy buttons and “Use in a post”. In one or two sentences, say which hook you’d lead with and why. Don’t list them all again.`);
+      else lines.push('DONE: here are the options to give them, in a short list: HOOKS: ' + hooks.hooks.map((h, i) => `${i + 1}) “${h.hook}” (${h.angle})`).join(' ') + ' CAPTIONS: ' + hooks.captions.map((c, i) => `${i + 1}) ${c}`).join(' ') + ` HASHTAGS: Instagram ${hooks.hashtags.instagram.join(' ')} | TikTok ${hooks.hashtags.tiktok.join(' ')} | YouTube ${hooks.hashtags.youtube.join(' ')}. Show all of them (you may use up to 14 short lines) and say which hook you’d lead with.`);
+    } catch (e) { lines.push('COULD NOT: the hooks didn’t come through just now; say to ask again in a minute.'); }
+  }
+
   if (want.includes('calendar_add')) {
     if (!o.canAct) lines.push('COULD NOT: only the artist can add to their calendar.');
     else {
@@ -302,7 +313,29 @@ export async function runSkills(o) {
     else if (r.none) lines.push('NEED: nothing has been posted or saved in the last 3 days to send yet. If they meant something that’s still being made, offer to email the link the moment it’s posted (they can say “email me the link when it’s posted”).');
     else lines.push('COULD NOT: the email didn’t send just now; say to ask again in a minute.');
   }
-  return { lines, go, split, comments };
+  return { lines, go, split, comments, hooks };
+}
+
+// Hooks, captions and hashtags for a post: several options to pick from, tuned per platform.
+// Built from the song, the artist's own words about the post, and what's been working on their accounts.
+// Hashtags follow current best practice (a few relevant tags beat 30 generic ones); there's no live trend feed.
+export async function hookPack({ owner, artist, song, about, genre }) {
+  let working = '';
+  try { const sm = await socialSummary(owner); if (sm.top.length) working = 'Their best recent posts: ' + sm.top.slice(0, 3).map(p => `${p.name}: “${p.caption}” (${p.views} views)`).join('; ') + '.'; } catch (e) {}
+  const p = await llmJson(`You write social media hooks for independent music artists. Reply JSON:
+{"hooks":[{"hook":"on-screen text or first spoken line for the first 2 seconds, max 12 words","angle":"2-4 words, e.g. curiosity, relatable, flex, behind the scenes, challenge"}] (exactly 6, all different angles),
+ "captions":[ "ready-to-paste caption, 1-3 short lines, no hashtags, may end with a call to action" ] (exactly 3),
+ "hashtags":{"instagram":["5 tags"],"tiktok":["4 tags"],"youtube":["3 tags, include #Shorts"]}}
+Rules: hooks stop the scroll (curiosity gaps, bold claims, relatable moments, questions), sound like a real artist, never corny, no emojis in hooks.
+Hashtags: start with #, no spaces, mix 1-2 broad music tags, 2 genre or scene tags, and 1 branded tag from the song or artist name; nothing banned or spammy (#follow4follow, #like4like). Use only what you know; don't invent stats.`,
+    `Artist: ${artist || 'unknown'}\nSong: ${song || 'unknown'}\nGenre/sound: ${genre || 'unknown'}\nWhat the post is about: ${String(about || '').slice(0, 600) || 'promoting the song'}\n${working}`, 900) || {};
+  const tag = t => '#' + String(t || '').replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 40);
+  const tags = a => [...new Set((Array.isArray(a) ? a : []).map(tag).filter(t => t.length > 2))].slice(0, 8);
+  return {
+    hooks: (Array.isArray(p.hooks) ? p.hooks : []).map(h => ({ hook: clip(h && h.hook, 120), angle: clip(h && h.angle, 30) })).filter(h => h.hook).slice(0, 8),
+    captions: (Array.isArray(p.captions) ? p.captions : []).map(c => clip(c, 400)).filter(Boolean).slice(0, 4),
+    hashtags: { instagram: tags(p.hashtags && p.hashtags.instagram), tiktok: tags(p.hashtags && p.hashtags.tiktok), youtube: tags(p.hashtags && p.hashtags.youtube) },
+  };
 }
 
 // "Email me the link": the newest live posts, YouTube uploads and files in My Assets from the last 3 days
