@@ -7512,7 +7512,7 @@ function lvCurrentLine(t) {
   if (idx >= 0) {
     const wt = lvWordsFor(idx, times, lvLines());
     const next = times[idx + 1];
-    if (wt && t > wt.end + 1.5 && (next == null || next - t > 1.2)) return -1;
+    if (wt && t > wt.end + 1.5 && (next == null || next - wt.end > 3)) return -1;   // only real breaks, not quick breaths
   }
   return idx;
 }
