@@ -319,6 +319,11 @@ export default async function handler(req, res) {
       if (brain.intent === 'release_run') return res.json({ reply, drafts: [], release_run: true });
       const page = stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null;
       if (brain.intent === 'page' && !page && stopPage) reply = reply || 'Tell me the date, time, venue and city and I’ll put it on your Stop One page.';
+      if (skills && skills.hooks && skills.hooks.hooks.length && brain.intent !== 'post') {   // the card shows them all; Lil just points at his pick
+        const hk = skills.hooks;
+        return res.json({ hooks: hk, drafts: [], tasks: [], page: null, go: [], split: null,
+          reply: `Here are ${hk.hooks.length} hooks, ${hk.captions.length} captions and hashtags for Instagram, TikTok and YouTube. I’d lead with “${hk.hooks[0].hook}”. Tap Use on any of them to drop it into a post on Dev’s desk.` });
+      }
       if (brain.intent !== 'post') return res.json({ hooks: skills ? skills.hooks : null, reply: String(reply).replace(/^\s*(DONE( EARLIER| JUST NOW)?|NEED( for the split sheet)?|COULD NOT( EMAIL)?|NOT YET)\s*:\s*/i, ''), drafts: [], tasks, page, go: skills ? skills.go : [], split: skills ? skills.split : null });
       if (!media && brain.post_after_design && tasks.some(t => t.crew === 'design')) {   // post once Kai's artwork is ready
         return res.json({ reply, drafts: [], tasks, page: stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null, post_after: { caption: String(brain.caption || '').slice(0, 2200), platforms: brain.platforms, destination: brain.destination, when: brain.when } });

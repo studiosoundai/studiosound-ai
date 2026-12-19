@@ -326,15 +326,17 @@ export async function hookPack({ owner, artist, song, about, genre }) {
 {"hooks":[{"hook":"on-screen text or first spoken line for the first 2 seconds, max 12 words","angle":"2-4 words, e.g. curiosity, relatable, flex, behind the scenes, challenge"}] (exactly 6, all different angles),
  "captions":[ "ready-to-paste caption, 1-3 short lines, no hashtags, may end with a call to action" ] (exactly 3),
  "hashtags":{"instagram":["5 tags"],"tiktok":["4 tags"],"youtube":["3 tags, include #Shorts"]}}
-Rules: hooks stop the scroll (curiosity gaps, bold claims, relatable moments, questions), sound like a real artist, never corny, no emojis in hooks.
+Rules: hooks stop the scroll (curiosity gaps, bold claims, relatable moments, POV, a story in one line), sound like a real artist talking, specific to this song and post, never corny, no emojis in hooks. Strong styles to learn from (don't copy): "POV: you just found your new favorite song", "I almost didn't put this one out", "Made this at 3am after the worst day of my year", "If you're going through it right now, this one's for you", "Tell me this isn't the hardest intro you've heard this year". Banned clichés: hits different, vibes, energy, fire, banger, crazy, wait for it, game changer.
 Hashtags: start with #, no spaces, mix 1-2 broad music tags, 2 genre or scene tags, and 1 branded tag from the song or artist name; nothing banned or spammy (#follow4follow, #like4like). Use only what you know; don't invent stats.`,
     `Artist: ${artist || 'unknown'}\nSong: ${song || 'unknown'}\nGenre/sound: ${genre || 'unknown'}\nWhat the post is about: ${String(about || '').slice(0, 600) || 'promoting the song'}\n${working}`, 900) || {};
   const tag = t => '#' + String(t || '').replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 40);
   const tags = a => [...new Set((Array.isArray(a) ? a : []).map(tag).filter(t => t.length > 2))].slice(0, 8);
+  const yt = tags(p.hashtags && p.hashtags.youtube);
+  if (!yt.some(t => /^#shorts$/i.test(t))) yt.unshift('#Shorts');
   return {
     hooks: (Array.isArray(p.hooks) ? p.hooks : []).map(h => ({ hook: clip(h && h.hook, 120), angle: clip(h && h.angle, 30) })).filter(h => h.hook).slice(0, 8),
     captions: (Array.isArray(p.captions) ? p.captions : []).map(c => clip(c, 400)).filter(Boolean).slice(0, 4),
-    hashtags: { instagram: tags(p.hashtags && p.hashtags.instagram), tiktok: tags(p.hashtags && p.hashtags.tiktok), youtube: tags(p.hashtags && p.hashtags.youtube) },
+    hashtags: { instagram: tags(p.hashtags && p.hashtags.instagram), tiktok: tags(p.hashtags && p.hashtags.tiktok), youtube: yt.slice(0, 4) },
   };
 }
 
