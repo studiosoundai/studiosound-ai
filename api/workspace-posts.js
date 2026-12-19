@@ -314,7 +314,7 @@ export default async function handler(req, res) {
       if (brain.intent === 'release_run') return res.json({ reply, drafts: [], release_run: true });
       const page = stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null;
       if (brain.intent === 'page' && !page && stopPage) reply = reply || 'Tell me the date, time, venue and city and I’ll put it on your Stop One page.';
-      if (brain.intent !== 'post') return res.json({ reply, drafts: [], tasks, page, go: skills ? skills.go : [], split: skills ? skills.split : null });
+      if (brain.intent !== 'post') return res.json({ reply: String(reply).replace(/^\s*(DONE( EARLIER| JUST NOW)?|NEED( for the split sheet)?|COULD NOT( EMAIL)?|NOT YET)\s*:\s*/i, ''), drafts: [], tasks, page, go: skills ? skills.go : [], split: skills ? skills.split : null });
       if (!media && brain.post_after_design && tasks.some(t => t.crew === 'design')) {   // post once Kai's artwork is ready
         return res.json({ reply, drafts: [], tasks, page: stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null, post_after: { caption: String(brain.caption || '').slice(0, 2200), platforms: brain.platforms, destination: brain.destination, when: brain.when } });
       }

@@ -279,6 +279,6 @@ export async function exchange(owner, email, key, channel, body) {
   } catch (e) { console.error('lil skills', e.message); }
   let style = 'fun';
   try { style = prefsOf(await thread(owner)).lil_style; } catch (e) {}
-  const answer = await lilAnswer(ctx, asked.row.body, history.slice(0, -1), style);
+  const answer = String(await lilAnswer(ctx, asked.row.body, history.slice(0, -1), style) || '').replace(/^\s*(DONE( EARLIER| JUST NOW)?|NEED( for the split sheet)?|COULD NOT( EMAIL)?|NOT YET)\s*:\s*/i, '');
   return (await saveMessage(owner, key, 'assistant', channel, answer)).row;
 }

@@ -316,13 +316,15 @@ async function emailLatest(o) {
     const r = await fetch(process.env.SUPABASE_URL + '/storage/v1/object/list/assets', { method: 'POST', headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ prefix: o.owner + '/', limit: 30, sortBy: { column: 'created_at', order: 'desc' } }), signal: AbortSignal.timeout(8000) });
     const files = r.ok ? await r.json() : [];
+    if (!r.ok) console.error('lil links: assets list', r.status, (await r.text().catch(() => '')).slice(0, 200));
+    console.log('lil links', { posts: posts.length, yt: yt.length, files: Array.isArray(files) ? files.length : 'x', since });
     for (const f of files) {
       if (!f || !f.name || (f.created_at && f.created_at < since) || !/\.(mp4|webm|mov|jpg|jpeg|png)$/i.test(f.name) || /^transcribe-/.test(f.name)) continue;
       const kind = /\.(mp4|webm|mov)$/i.test(f.name) ? (/lyric/i.test(f.name) ? 'Lyric video' : 'Video') : (/^post-/.test(f.name) ? 'Post image' : 'Image');
       items.push({ label: kind + ' (' + f.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) + ')', url: process.env.SUPABASE_URL + '/storage/v1/object/public/assets/' + o.owner + '/' + f.name });
       if (items.length >= 10) break;
     }
-  } catch (e) {}
+  } catch (e) { console.error('lil links: assets', e.message); }
   if (!items.length) return { none: true };
   const ok = await send({ to: o.email, key: 'links-' + o.owner + '-' + Math.floor(Date.now() / 6e5), subject: 'Your links from Lil Stoppp',
     html: `<p>Here’s what you asked for:</p><ul style="padding-left:18px;">${items.map(i => `<li style="margin:6px 0;">${esc(i.label)}: <a href="${esc(i.url)}">${esc(i.url)}</a></li>`).join('')}</ul><p>Everything is also in My Studio: <a href="https://studiosound.ai/app.html#workspace">studiosound.ai</a></p>` });
