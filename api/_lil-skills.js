@@ -298,7 +298,7 @@ export async function runSkills(o) {
 
   if (want.includes('email_link')) {
     const r = await emailLatest(o).catch(e => ({ error: e.message }));
-    if (r.sent) lines.push(`DONE: emailed them ${r.count} link${r.count === 1 ? '' : 's'} at ${o.email}: ${r.what}. If something they wanted isn’t made yet, say you’ll email it when it’s live only if they ask for that.`);
+    if (r.sent) lines.push(`DONE: you just emailed them ${r.count} link${r.count === 1 ? '' : 's'} at ${o.email}: ${r.what}. Tell them it’s in their email now.`);
     else if (r.none) lines.push('NEED: nothing has been posted or saved in the last 3 days to send yet. If they meant something that’s still being made, offer to email the link the moment it’s posted (they can say “email me the link when it’s posted”).');
     else lines.push('COULD NOT: the email didn’t send just now; say to ask again in a minute.');
   }
@@ -317,7 +317,6 @@ async function emailLatest(o) {
       body: JSON.stringify({ prefix: o.owner + '/', limit: 30, sortBy: { column: 'created_at', order: 'desc' } }), signal: AbortSignal.timeout(8000) });
     const files = r.ok ? await r.json() : [];
     if (!r.ok) console.error('lil links: assets list', r.status, (await r.text().catch(() => '')).slice(0, 200));
-    console.log('lil links', { posts: posts.length, yt: yt.length, files: Array.isArray(files) ? files.length : 'x', since });
     for (const f of files) {
       if (!f || !f.name || (f.created_at && f.created_at < since) || !/\.(mp4|webm|mov|jpg|jpeg|png)$/i.test(f.name) || /^transcribe-/.test(f.name)) continue;
       const kind = /\.(mp4|webm|mov)$/i.test(f.name) ? (/lyric/i.test(f.name) ? 'Lyric video' : 'Video') : (/^post-/.test(f.name) ? 'Post image' : 'Image');
