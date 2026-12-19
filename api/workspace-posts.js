@@ -6,7 +6,7 @@ import { crewContext, contextText, thread, prefsOf } from './_crew.js';
 import { recentComments, asksAboutComments } from './_comments.js';
 import { asksForNumbersEmail, emailNumbers, numbersEmailNote } from './_brief.js';
 import { runSkills, sendSplit, hookPack, LIL_CAN } from './_lil-skills.js';
-import { sweepOne } from './_post-notify.js';
+import { sweepOne, flagNotify } from './_post-notify.js';
 import { LIL_STYLES, styleOf } from './_voice.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
 import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage, collabInvites, answerInvite, collabTrust, setCollabTrust } from './_social-inbox.js';
@@ -270,6 +270,10 @@ export default async function handler(req, res) {
       const asks = [];
       try { const t = await thread(owner), m = t && t.alert_state && t.alert_state.milestone; if (m && m.text && Date.now() - Date.parse(m.at) < 10 * 864e5) asks.push(m.text); } catch (e) {}
       return res.json({ asks });
+    }
+    if (b.action === 'notify') {   // "email me the link when it's live" (Lyric Video's Post panel)
+      await flagNotify(owner);
+      return res.json({ ok: true });
     }
     if (b.action === 'hooks') {   // Dev's composer: hooks, captions and hashtags for the post being written
       const r = await hookPack({ owner, artist: String(b.artist || '').slice(0, 80), song: String(b.song || '').slice(0, 120), about: String(b.about || '').slice(0, 600) });

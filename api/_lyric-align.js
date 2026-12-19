@@ -44,6 +44,9 @@ export function alignTokens(target, sung) {
 }
 
 // Give every target token a time: matched tokens use the sung word's start, others are interpolated.
+function endsFor(times, sung, map) {   // when each word finishes (matched: the sung word's end; others: a short beat after it starts)
+  return map.map((k, i) => (k >= 0 ? Math.max(sung[k].end, times[i] + 0.15) : times[i] + 0.3));
+}
 function timesFor(target, sung, map, duration) {
   const t = map.map(k => (k >= 0 ? sung[k].start : null));
   const known = t.map((v, i) => (v == null ? -1 : i)).filter(i => i >= 0);
@@ -71,18 +74,23 @@ export function alignLyrics({ words, pasted, heardText, duration }) {
   if (pasted && pasted.length) {
     const target = [], lineOf = [];
     pasted.forEach((line, li) => { for (const tk of tokens(line)) { target.push(tk); lineOf.push(li); } });
-    const times = timesFor(target, sung, alignTokens(target, sung), duration);
+    const map = alignTokens(target, sung), times = timesFor(target, sung, map, duration);
     if (!times) return [];
-    const out = pasted.map((text, li) => { const k = lineOf.indexOf(li); return { t: k >= 0 ? times[k] : null, text }; });
+    const ends = endsFor(times, sung, map);
+    const out = pasted.map((text, li) => {
+      const ks = lineOf.map((l, k) => (l === li ? k : -1)).filter(k => k >= 0);
+      return { t: ks.length ? times[ks[0]] : null, text, end: ks.length ? ends[ks[ks.length - 1]] : null, words: ks.map(k => ({ w: target[k].raw, t: times[k] })) };
+    });
     for (let i = 0; i < out.length; i++) if (out[i].t == null) out[i].t = i ? out[i - 1].t + 1.5 : 0;   // a line of only symbols
     for (let i = 1; i < out.length; i++) if (out[i].t <= out[i - 1].t) out[i].t = out[i - 1].t + 0.3;
-    return out.map(l => ({ t: round(l.t), text: l.text }));
+    return out.map(l => ({ t: round(l.t), text: l.text, ...(l.words.length ? { end: Math.round((l.end || l.t + 2) * 100) / 100, words: l.words.map(x => ({ w: x.w, t: Math.round(x.t * 100) / 100 })) } : {}) }));
   }
 
   // 2) No pasted lyrics: use the most accurate words we have, timed by whisper.
   const target = heardText && tokens(heardText).length >= Math.min(6, sung.length) ? tokens(heardText) : sung.map(w => ({ raw: w.raw, n: w.n }));
-  const times = timesFor(target, sung, alignTokens(target, sung), duration);
+  const map = alignTokens(target, sung), times = timesFor(target, sung, map, duration);
   if (!times) return [];
+  const ends = endsFor(times, sung, map);
   // break into lines where a new phrase starts: a capitalised word (the transcript capitalises phrase starts),
   // a sentence end, a long breath, or 9 words. Then fold 1-2 word scraps into the phrase they belong to.
   const pronounI = w => /^I(['’](m|ll|d|ve))?$/i.test(w.replace(/[^\p{L}'’]/gu, ''));
@@ -93,18 +101,18 @@ export function alignLyrics({ words, pasted, heardText, duration }) {
     const lower = /^\p{Ll}/u.test(raw);   // a lowercase word after a breath usually finishes the phrase
     const brk = !cur || gap > 3 || (gap > 1.4 && !(lower && n < 5)) || (/[.!?…]$/.test(prevRaw) && n >= 2) || (capital && n >= 3 && gap > 0.12)
       || (pronounI(raw) && n >= 5 && gap > 0.3) || (gap > 0.75 && n >= 4 && !lower) || n >= 9 || (n >= 6 && /[,;:]$/.test(prevRaw));
-    if (brk) { cur = { t: times[i], end: times[i], words: [] }; lines.push(cur); }
-    cur.words.push(raw); cur.end = times[i];
+    if (brk) { cur = { t: times[i], end: times[i], words: [], wt: [] }; lines.push(cur); }
+    cur.words.push(raw); cur.wt.push(times[i]); cur.end = ends[i];
   }
   for (let pass = 0; pass < 2; pass++) {
     const out = [];
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i], next = lines[i + 1], prev = out[out.length - 1];
-      if (l.words.length <= 2 && next && next.t - l.end < 2 && l.words.length + next.words.length <= 10) { next.t = l.t; next.words = l.words.concat(next.words); continue; }
-      if (l.words.length <= 2 && prev && l.t - prev.end < 2 && prev.words.length + l.words.length <= 10) { prev.words.push(...l.words); prev.end = l.end; continue; }
+      if (l.words.length <= 2 && next && next.t - l.end < 2 && l.words.length + next.words.length <= 10) { next.t = l.t; next.words = l.words.concat(next.words); next.wt = l.wt.concat(next.wt); continue; }
+      if (l.words.length <= 2 && prev && l.t - prev.end < 2 && prev.words.length + l.words.length <= 10) { prev.words.push(...l.words); prev.wt.push(...l.wt); prev.end = l.end; continue; }
       out.push(l);
     }
     lines = out;
   }
-  return lines.map(l => ({ t: round(l.t), text: l.words.join(' ').replace(/\s+([,.!?;:])/g, '$1').trim() })).filter(l => l.text.length > 1);
+  return lines.map(l => ({ t: round(l.t), text: l.words.join(' ').replace(/\s+([,.!?;:])/g, '$1').trim(), end: Math.round(l.end * 100) / 100, words: l.words.map((w, k) => ({ w, t: Math.round(l.wt[k] * 100) / 100 })) })).filter(l => l.text.length > 1);
 }

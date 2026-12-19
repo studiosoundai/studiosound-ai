@@ -18,7 +18,7 @@
 <meta name="twitter:title" content="Dashboard — StudioSound.ai">
 <meta name="twitter:description" content="Your AI studio: cover art, release plans, and merch mockups.">
 <meta name="twitter:image" content="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/og-image.png.png">
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800;900&family=Anton&family=Bebas+Neue&family=Archivo+Black&family=Permanent+Marker&family=Bangers&family=Oswald:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800;900&family=Anton&family=Bebas+Neue&family=Archivo+Black&family=Permanent+Marker&family=Bangers&family=Oswald:wght@700&family=Montserrat:wght@900&family=Poppins:wght@800&family=Teko:wght@600&family=Russo+One&family=Space+Grotesk:wght@700&family=Syne:wght@800&family=Playfair+Display:wght@900&family=Abril+Fatface&family=UnifrakturMaguntia&family=Black+Ops+One&family=Rock+Salt&family=Caveat:wght@700&family=Pacifico&family=Dancing+Script:wght@700&family=Righteous&family=Monoton&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -1722,10 +1722,18 @@ body{overflow:auto;height:auto;}
             <div id="lv-auto-status" style="color:var(--muted);font-size:11px;margin-top:6px;"></div>
           </div>
           <div class="form-group">
-            <label class="form-label">2. Background Image <span style="color:var(--L-ink,var(--neon));">*</span></label>
+            <label class="form-label">2. Background <span style="color:var(--L-ink,var(--neon));">*</span> <span style="color:var(--L-dim2,#5a5a72);font-weight:600;">— cover art, your own footage, or b-roll</span></label>
             <div style="border:1px dashed var(--border);border-radius:8px;padding:14px;text-align:center;cursor:pointer;background:var(--L-field,#0f0f1a);" onclick="document.getElementById('lv-bg').click()">
-              <div id="lv-bg-label" style="color:var(--L-text,#fff);font-size:12px;font-weight:600;">Upload your cover art</div>
-              <input type="file" id="lv-bg" accept="image/*" style="display:none;" onchange="lvLoadBg(this)"/>
+              <div id="lv-bg-label" style="color:var(--L-text,#fff);font-size:12px;font-weight:600;">Upload your cover art or a video clip</div>
+              <input type="file" id="lv-bg" accept="image/*,video/*" style="display:none;" onchange="lvLoadBg(this)"/>
+            </div>
+            <div id="lv-broll" style="display:none;margin-top:8px;">
+              <button type="button" class="result-btn" style="width:100%;" onclick="lvBrollToggle()"><i class="ti ti-movie"></i> 🎬 Find b-roll (free stock video)</button>
+              <div id="lv-broll-panel" style="display:none;margin-top:8px;padding:10px;border:0.5px solid var(--border);border-radius:10px;background:var(--L-field,#0f0f1a);">
+                <div style="display:flex;gap:6px;"><input class="form-input" id="lv-broll-q" placeholder="city at night, ocean, smoke, crowd…" onkeydown="if(event.key==='Enter')lvBrollSearch()" style="flex:1;"/><button type="button" class="result-btn primary" onclick="lvBrollSearch()">Search</button></div>
+                <div id="lv-broll-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;max-height:300px;overflow:auto;"></div>
+                <div style="color:var(--muted);font-size:10px;margin-top:6px;">Videos from <a href="https://pixabay.com/" target="_blank" rel="noopener" style="color:var(--L-ink,var(--neon));">Pixabay</a>. Free to use, no credit needed. Tap one to put it behind your lyrics.</div>
+              </div>
             </div>
           </div>
           <div class="form-group">
@@ -1767,6 +1775,22 @@ body{overflow:auto;height:auto;}
                 <option value="marker">Permanent Marker — Handwritten</option>
                 <option value="bangers">Bangers — Comic Energy</option>
                 <option value="oswald">Oswald — Editorial</option>
+                <option value="montserrat">Montserrat — Modern Heavy</option>
+                <option value="poppins">Poppins — Smooth Pop</option>
+                <option value="teko">Teko — Condensed Sport</option>
+                <option value="russo">Russo One — Racing</option>
+                <option value="spacegrotesk">Space Grotesk — Minimal</option>
+                <option value="syne">Syne — Art School</option>
+                <option value="playfair">Playfair Display — Elegant Serif</option>
+                <option value="abril">Abril Fatface — Magazine</option>
+                <option value="gothic">Old English — Blackletter</option>
+                <option value="blackops">Black Ops — Stencil</option>
+                <option value="rocksalt">Rock Salt — Grungy Hand</option>
+                <option value="caveat">Caveat — Notebook</option>
+                <option value="pacifico">Pacifico — Retro Script</option>
+                <option value="dancing">Dancing Script — Love Song</option>
+                <option value="righteous">Righteous — Retro Round</option>
+                <option value="monoton">Monoton — Neon Lines</option>
               </select>
             </div>
             <div class="form-group">
@@ -1787,6 +1811,26 @@ body{overflow:auto;height:auto;}
                 <option value="#00FFD1">Neon Teal</option>
                 <option value="#7DF9FF">Ice Blue</option>
                 <option value="#9DFF00">Lime</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Words</label>
+              <select class="form-select" id="lv-words" onchange="lvRefresh()">
+                <option value="karaoke">Light up as they're sung</option>
+                <option value="line">Whole line at once</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Highlight Color</label>
+              <select class="form-select" id="lv-hi" onchange="lvRefresh()">
+                <option value="#00FFD1">Neon Teal</option>
+                <option value="#FFD400">Gold</option>
+                <option value="#FF3B6B">Hot Pink</option>
+                <option value="#7CFF4F">Lime</option>
+                <option value="#5BC0FF">Sky Blue</option>
+                <option value="#FFFFFF">White</option>
               </select>
             </div>
           </div>
@@ -1851,6 +1895,7 @@ body{overflow:auto;height:auto;}
           </div>
           <button class="gen-btn" id="lv-export" onclick="lvExport()"><i class="ti ti-download"></i> Export Video</button>
           <div id="lv-export-status" style="color:var(--muted);font-size:11px;margin-top:8px;"></div>
+          <div id="lv-post" style="display:none;margin-top:12px;"></div>
           <div class="mx-note ss-tag-note" style="display:none;"></div>
         </div>
         <div class="gen-panel">
@@ -2790,6 +2835,7 @@ function switchTool(tool, sidebarBtn) {
   closeSidebar();
   document.querySelectorAll('[id^="tool-"]').forEach(t => t.classList.add('hidden'));
   document.getElementById('tool-' + tool).classList.remove('hidden');
+  if (tool === 'lyric' && typeof lvBrollInit === 'function') lvBrollInit();
   document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c.dataset.tool === tool));
   const titles = {art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff', workspace:'Studio Sound Artist Workspace'};
   document.getElementById('topbar-title').textContent = titles[tool] || 'Dashboard';
@@ -6988,6 +7034,8 @@ function sendToVideo() {
 
 // ====== LYRIC VIDEO CREATOR (client-side render, $0 per video) ======
 let lvBuffer = null, lvBgImg = null, lvTimes = [], lvSyncIdx = 0;
+let lvWordLines = [];   // [{text, t, end, words:[{w,t}]}] from Auto-Lyrics: word-by-word highlight + clearing between sections
+let lvBgVideo = null;   // b-roll background (loops behind the lyrics)
 let lvMotionPhase = 0, lvPrevT = 0;
 let lvAC = null, lvSrc = null, lvStartT = 0, lvAnim = null, lvRecorder = null;
 
@@ -7006,8 +7054,31 @@ async function lvLoadAudio(input) {
   lvLengthNote();
 }
 
+function lvBgSource() {   // what's behind the lyrics: a looping b-roll video if one is set, else the cover image
+  if (lvBgVideo && lvBgVideo.readyState >= 2 && lvBgVideo.videoWidth) return { el: lvBgVideo, width: lvBgVideo.videoWidth, height: lvBgVideo.videoHeight };
+  if (lvBgImg) return { el: lvBgImg, width: lvBgImg.width, height: lvBgImg.height };
+  return null;
+}
+function lvSetBgVideo(url, label) {
+  return new Promise((ok, no) => {
+    const v = document.createElement('video');
+    v.crossOrigin = 'anonymous'; v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+    v.onloadeddata = () => { if (lvBgVideo && lvBgVideo !== v) { try { lvBgVideo.pause(); } catch (e) {} } lvBgVideo = v; v.play().catch(() => {}); document.getElementById('lv-bg-label').textContent = '✓ ' + label; lvRefresh(); ok(v); };
+    v.onerror = () => no(new Error('That video didn’t load.'));
+    v.src = url;
+  });
+}
+function lvClearBgVideo() { if (lvBgVideo) { try { lvBgVideo.pause(); } catch (e) {} } lvBgVideo = null; }
 function lvLoadBg(input) {
   if(!input.files || !input.files[0]) return;
+  const f0 = input.files[0];
+  if (/^video\//.test(f0.type || '')) {
+    if (f0.size > 200 * 1048576) { document.getElementById('lv-bg-label').textContent = 'That video is over 200MB. Trim it to a short loop first.'; return; }
+    lvSetBgVideo(URL.createObjectURL(f0), f0.name + ' (loops behind your lyrics)').catch(e => { document.getElementById('lv-bg-label').textContent = e.message; });
+    return;
+  }
+  lvClearBgVideo();
   document.getElementById('lv-bg-label').textContent = '✓ ' + input.files[0].name;
   const reader = new FileReader();
   reader.onload = e => { const img = new Image(); img.onload = () => { lvBgImg = img; lvRefresh(); }; img.src = e.target.result; };
@@ -7053,10 +7124,11 @@ async function lvAutoLyrics() {
 
     lvRawLines = data.lines;
     // the artist's own lines stay exactly as they wrote them; heard lyrics get paced
-    const merged = data.source === 'pasted' ? data.lines.map(l => ({ t: l.t, text: l.text })) : lvMergeLines(data.lines, document.getElementById('lv-pacing').value);
+    const merged = data.source === 'pasted' ? data.lines.map(l => ({ t: l.t, text: l.text, end: l.end, words: l.words || null })) : lvMergeLines(data.lines, document.getElementById('lv-pacing').value);
     document.getElementById('lv-lyrics').value = merged.map(l => l.text).join('\n');
     window._lvAutoText = data.source === 'pasted' ? '' : document.getElementById('lv-lyrics').value;
     lvTimes = merged.map(l => l.t);
+    lvWordLines = merged;
     status.innerHTML = '✓ <strong style="color:var(--L-ink,var(--neon));">' + merged.length + ' lines pulled from your song, timed and paced.</strong> Fix any misheard words below — timing stays locked. Then just add your cover and export.';
     document.getElementById('lv-sync-status').textContent = data.estimated
       ? 'Timing is estimated for this song. Use Manual Sync below to lock each line to the beat.'
@@ -7077,11 +7149,20 @@ function lvMergeLines(lines, mode) {
     const last = out[out.length - 1];
     if (last && (l.t - last.t < minDur || (joinShort && last.text.split(' ').length < 3)) && (last.text + ' ' + l.text).length < 95) {
       last.text += ' ' + l.text;
+      if (last.words && l.words) last.words = last.words.concat(l.words); else last.words = null;
+      if (l.end != null) last.end = l.end;
     } else {
-      out.push({ t: l.t, text: l.text });
+      out.push({ t: l.t, text: l.text, end: l.end, words: l.words ? l.words.slice() : null });
     }
   }
   return out;
+}
+// word timing for line i, shifted if the artist re-synced that line by hand; null if they edited the words
+function lvWordsFor(i, times, lines) {
+  const wl = lvWordLines[i];
+  if (!wl || !wl.words || !wl.words.length || wl.text !== lines[i]) return null;
+  const d = (times[i] != null ? times[i] : wl.t) - wl.t;
+  return { words: wl.words.map(x => ({ w: x.w, t: x.t + d })), end: (wl.end != null ? wl.end : wl.words[wl.words.length - 1].t + 0.6) + d };
 }
 
 function lvRepace() {
@@ -7089,6 +7170,7 @@ function lvRepace() {
   const merged = lvMergeLines(lvRawLines, document.getElementById('lv-pacing').value);
   document.getElementById('lv-lyrics').value = merged.map(l => l.text).join('\n');
   lvTimes = merged.map(l => l.t);
+  lvWordLines = merged;
   document.getElementById('lv-sync-status').textContent = '✓ Re-paced: ' + merged.length + ' lines, timing locked to your song.';
   lvRefresh();
 }
@@ -7193,7 +7275,23 @@ const LV_FONTS = {
   archivo: { fam: "'Archivo Black', Arial", weight: '400' },
   marker:  { fam: "'Permanent Marker', Arial", weight: '400' },
   bangers: { fam: "'Bangers', Arial", weight: '400' },
-  oswald:  { fam: "'Oswald', Arial", weight: '700' }
+  oswald:  { fam: "'Oswald', Arial", weight: '700' },
+  montserrat: { fam: "'Montserrat', Arial", weight: '900' },
+  poppins: { fam: "'Poppins', Arial", weight: '800' },
+  teko: { fam: "'Teko', Arial", weight: '600' },
+  russo: { fam: "'Russo One', Arial", weight: '400' },
+  spacegrotesk: { fam: "'Space Grotesk', Arial", weight: '700' },
+  syne: { fam: "'Syne', Arial", weight: '800' },
+  playfair: { fam: "'Playfair Display', Arial", weight: '900' },
+  abril: { fam: "'Abril Fatface', Arial", weight: '400' },
+  gothic: { fam: "'UnifrakturMaguntia', Arial", weight: '400' },
+  blackops: { fam: "'Black Ops One', Arial", weight: '400' },
+  rocksalt: { fam: "'Rock Salt', Arial", weight: '400' },
+  caveat: { fam: "'Caveat', Arial", weight: '700' },
+  pacifico: { fam: "'Pacifico', Arial", weight: '400' },
+  dancing: { fam: "'Dancing Script', Arial", weight: '700' },
+  righteous: { fam: "'Righteous', Arial", weight: '400' },
+  monoton: { fam: "'Monoton', Arial", weight: '400' }
 };
 
 async function lvLoadFont() {
@@ -7247,8 +7345,9 @@ function lvDrawFrameBase(t, lineIdx) {
   const raw = Math.min(1, Math.max(0, (t - lineStart) / 0.4));
   const entry = 1 - Math.pow(1 - raw, 3);
 
+  const lvBg = lvBgSource();
   // ---- Background motion: pure time-based, totally decoupled from lyrics ----
-  if (lvBgImg) {
+  if (lvBg) {
     let zoom = 1.10, xOff = 0, yOff = 0;
     if (bgMotion === 'pan') {
       zoom = 1.18;
@@ -7269,23 +7368,23 @@ function lvDrawFrameBase(t, lineIdx) {
 
     if (bgStyle === 'card' || wide) {
       // Blurred backdrop (wide always uses this look: blurred cover across the screen, sharp cover up front)
-      const bScale = Math.max(W / lvBgImg.width, H / lvBgImg.height) * 1.15 * (bgMotion === 'still' ? 1 : zoom * 0.98);
-      const bw2 = lvBgImg.width * bScale, bh2 = lvBgImg.height * bScale;
+      const bScale = Math.max(W / lvBg.width, H / lvBg.height) * 1.15 * (bgMotion === 'still' ? 1 : zoom * 0.98);
+      const bw2 = lvBg.width * bScale, bh2 = lvBg.height * bScale;
       ctx.save();
       ctx.filter = 'blur(28px) brightness(0.5)';
-      ctx.drawImage(lvBgImg, (W - bw2) / 2, (H - bh2) / 2, bw2, bh2);
+      ctx.drawImage(lvBg.el, (W - bw2) / 2, (H - bh2) / 2, bw2, bh2);
       ctx.restore();
       // Sharp cover card, centered. Wide: a big cover up front with the lyrics on top of it.
       const pulseK = (bgMotion === 'pulse' ? (1 + 0.012 * Math.sin(t * 1.5 * speed)) : 1);
       let cardW, cardH, cx, cy;
       if (wide) {
         cardH = H * 0.80 * pulseK;
-        cardW = Math.min(W * 0.70, lvBgImg.width * cardH / lvBgImg.height);
-        cardH = lvBgImg.height * cardW / lvBgImg.width;
+        cardW = Math.min(W * 0.70, lvBg.width * cardH / lvBg.height);
+        cardH = lvBg.height * cardW / lvBg.width;
         cx = (W - cardW) / 2; cy = (H - cardH) / 2;
       } else {
         cardW = W * 0.68 * pulseK;
-        cardH = lvBgImg.height * (cardW / lvBgImg.width);
+        cardH = lvBg.height * (cardW / lvBg.width);
         cx = (W - cardW) / 2; cy = (H - cardH) / 2;
       }
       ctx.save();
@@ -7299,16 +7398,16 @@ function lvDrawFrameBase(t, lineIdx) {
       ctx.arcTo(cx, cy, cx + cardW, cy, r);
       ctx.closePath();
       ctx.clip();
-      ctx.drawImage(lvBgImg, cx, cy, cardW, cardH);
+      ctx.drawImage(lvBg.el, cx, cy, cardW, cardH);
       if (wide) { ctx.fillStyle = 'rgba(5,5,10,0.28)'; ctx.fillRect(cx, cy, cardW, cardH); } // lyrics sit on the cover, so darken it a touch
       ctx.restore();
     } else {
       // FULL-BLEED: cover-fill with smooth continuous motion
-      const scale = Math.max(W / lvBgImg.width, H / lvBgImg.height) * zoom;
-      const bw2 = lvBgImg.width * scale, bh2 = lvBgImg.height * scale;
+      const scale = Math.max(W / lvBg.width, H / lvBg.height) * zoom;
+      const bw2 = lvBg.width * scale, bh2 = lvBg.height * scale;
       const maxPanX = Math.max(0, (bw2 - W) / 2) * 0.8;
       const maxPanY = Math.max(0, (bh2 - H) / 2) * 0.4;
-      ctx.drawImage(lvBgImg,
+      ctx.drawImage(lvBg.el,
         (W - bw2) / 2 + (bgMotion === 'pan' ? maxPanX * xOff : 0),
         (H - bh2) / 2 + (bgMotion === 'pan' ? maxPanY * yOff : 0),
         bw2, bh2);
@@ -7358,7 +7457,35 @@ function lvDrawFrameBase(t, lineIdx) {
     ctx.translate(-textX, -centerY);
     const rr = parseInt(color.slice(1,3),16), gg = parseInt(color.slice(3,5),16), bb = parseInt(color.slice(5,7),16);
     const isDark = (0.299*rr + 0.587*gg + 0.114*bb) < 90;
-    wrapped.forEach((ln, i) => {
+    const wordMode = (document.getElementById('lv-words') || {}).value || 'karaoke';
+    const wt = wordMode !== 'line' ? lvWordsFor(lineIdx, times, lines) : null;
+    if (wt) {
+      // word by word: sung words in full color, the word being sung lit up, upcoming words dimmed
+      const hi = (document.getElementById('lv-hi') || {}).value || '#00FFD1';
+      const toks = lines[lineIdx].split(/\s+/).filter(Boolean);
+      const wtimes = toks.map((w, k) => (wt.words[k] ? wt.words[k].t : wt.words[wt.words.length - 1].t));
+      const sp = ctx.measureText(' ').width, rows = [[]];
+      let rowW = 0;
+      toks.forEach((w, k) => { const ww = ctx.measureText(w).width; if (rows[rows.length - 1].length && rowW + sp + ww > wrapW) { rows.push([]); rowW = 0; } rowW += (rows[rows.length - 1].length ? sp : 0) + ww; rows[rows.length - 1].push(k); });
+      const sY = centerY - ((rows.length - 1) * lh) / 2;
+      ctx.textAlign = 'left';
+      rows.forEach((row, ri) => {
+        const total = row.reduce((a, k, j) => a + ctx.measureText(toks[k]).width + (j ? sp : 0), 0);
+        let x = textX - total / 2;
+        row.forEach(k => {
+          const ww = ctx.measureText(toks[k]).width;
+          const sung = t >= wtimes[k], current = sung && (k === toks.length - 1 || t < wtimes[k + 1]);
+          ctx.shadowColor = isDark ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.9)';
+          ctx.shadowBlur = isDark ? 26 : 22; ctx.shadowOffsetY = isDark ? 0 : 4;
+          ctx.globalAlpha = alpha * (sung ? 1 : 0.42);
+          ctx.fillStyle = current ? hi : color;
+          if (current) { ctx.save(); const cx2 = x + ww / 2, cy2 = sY + ri * lh; ctx.translate(cx2, cy2); ctx.scale(1.06, 1.06); ctx.translate(-cx2, -cy2); ctx.fillText(toks[k], x, sY + ri * lh); ctx.restore(); }
+          else ctx.fillText(toks[k], x, sY + ri * lh);
+          x += ww + sp;
+        });
+      });
+      ctx.globalAlpha = alpha; ctx.textAlign = 'center';
+    } else wrapped.forEach((ln, i) => {
       ctx.shadowColor = isDark ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.9)';
       ctx.shadowBlur = isDark ? 26 : 22; ctx.shadowOffsetY = isDark ? 0 : 4;
       ctx.fillStyle = color;
@@ -7381,6 +7508,12 @@ function lvCurrentLine(t) {
   const times = lvGetTimes();
   let idx = -1;
   for(let i = 0; i < times.length; i++) if(t >= times[i]) idx = i;
+  // instrumental break: once the line's last word is long done and the next line is a while away, clear the screen
+  if (idx >= 0) {
+    const wt = lvWordsFor(idx, times, lvLines());
+    const next = times[idx + 1];
+    if (wt && t > wt.end + 1.5 && (next == null || next - t > 1.2)) return -1;
+  }
   return idx;
 }
 
@@ -7393,7 +7526,7 @@ window.lvAutoMake = async function ({ audio, cover, title, shape, onStatus }) {
   if (lvRecorder && lvRecorder.state === 'recording') throw new Error('Another lyric video is rendering. Wait for it to finish.');
   document.getElementById('lv-title').value = String(title || '').slice(0, 100);
   if (window._lvAutoAudio !== audio) { await lvLoadAudio({ files: [audio] }); window._lvAutoAudio = audio; window._lvAutoLyricsFor = null; }
-  lvBgImg = null; lvLoadBg({ files: [cover] });
+  lvBgImg = null; lvClearBgVideo(); lvLoadBg({ files: [cover] });
   for (let i = 0; !lvBgImg; i++) { if (i > 150) throw new Error('The cover didn’t load.'); await new Promise(r => setTimeout(r, 100)); }
   if (window._lvAutoLyricsFor !== audio) {
     if (onStatus) onStatus('Auto-Lyrics is listening to the song…');
@@ -7442,6 +7575,201 @@ function lvSaveButtonsHtml() {
   if (canShare) html += '<div style="color:var(--muted);margin-top:6px;">On iPhone: tap Save to Photos / Share, then “Save Video”.</div>';
   return html;
 }
+
+// ===== B-roll (Pixabay) =====
+let lvBrollReady = null;
+async function lvBrollInit() {
+  if (lvBrollReady !== null) return;
+  lvBrollReady = false;
+  try {
+    const r = await fetch('/api/broll?q=', { headers: await authHeaders() });
+    const d = await r.json();
+    lvBrollReady = !!d.configured;
+  } catch (e) {}
+  const box = document.getElementById('lv-broll'); if (box) box.style.display = lvBrollReady ? '' : 'none';
+}
+function lvBrollToggle() {
+  const p = document.getElementById('lv-broll-panel'); const open = p.style.display === 'none';
+  p.style.display = open ? '' : 'none';
+  if (open && !document.getElementById('lv-broll-grid').children.length) { const q = document.getElementById('lv-broll-q'); if (!q.value) q.value = 'city night'; lvBrollSearch(); }
+}
+async function lvBrollSearch() {
+  const grid = document.getElementById('lv-broll-grid'), q = document.getElementById('lv-broll-q').value.trim();
+  grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12px;">Searching…</div>';
+  try {
+    const shape = lvShape() === 'vertical' ? 'vertical' : 'horizontal';
+    const r = await fetch('/api/broll?q=' + encodeURIComponent(q) + '&shape=' + shape, { headers: await authHeaders() });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Search failed.');
+    if (!d.hits.length) { grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12px;">Nothing for that. Try a simpler word like “rain” or “lights”.</div>'; return; }
+    grid.innerHTML = '';
+    d.hits.forEach(h => {
+      const c = document.createElement('button'); c.type = 'button';
+      c.style.cssText = 'position:relative;padding:0;border:0;border-radius:8px;overflow:hidden;cursor:pointer;aspect-ratio:16/9;background:#000;';
+      c.title = h.tags;
+      const img = document.createElement('img'); img.src = h.thumb; img.alt = h.tags; img.loading = 'lazy'; img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+      const dur = document.createElement('span'); dur.textContent = h.duration + 's'; dur.style.cssText = 'position:absolute;right:4px;bottom:3px;font-size:10px;font-weight:700;color:#fff;background:rgba(0,0,0,.6);padding:1px 4px;border-radius:4px;';
+      c.append(img, dur);
+      c.onmouseenter = () => { if (c.querySelector('video')) return; const v = document.createElement('video'); v.src = h.preview; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;'; c.insertBefore(v, dur); };
+      c.onmouseleave = () => { const v = c.querySelector('video'); if (v) v.remove(); };
+      c.onclick = () => lvBrollPick(h, c);
+      grid.appendChild(c);
+    });
+  } catch (e) { grid.innerHTML = '<div style="grid-column:1/-1;color:var(--L-amber,#FFC83D);font-size:12px;">' + tmEsc(e.message) + '</div>'; }
+}
+const lvBrollSaved = {};
+async function lvBrollPick(h, el) {
+  document.querySelectorAll('#lv-broll-grid button').forEach(b => b.style.outline = '');
+  el.style.outline = '2px solid var(--neon)';
+  const label = 'B-roll: ' + (h.tags.split(',')[0] || 'clip');
+  document.getElementById('lv-bg-label').textContent = 'Loading the clip…';
+  try { await lvSetBgVideo(lvBrollSaved[h.id] || h.url, label + ' (loops behind your lyrics)'); }
+  catch (e) { document.getElementById('lv-bg-label').textContent = e.message; return; }
+  // keep our own copy in My Assets (Pixabay asks apps not to hotlink)
+  if (lvBrollSaved[h.id] || !currentUser) return;
+  try {
+    const blob = await (await fetch(h.url)).blob();
+    if (blob.size > 60 * 1048576) return;
+    const path = acctId() + '/broll-' + h.id + '.mp4';
+    const { error } = await sbAuth.storage.from('assets').upload(path, blob, { contentType: 'video/mp4', upsert: true });
+    if (error) return;
+    const url = sbAuth.storage.from('assets').getPublicUrl(path).data.publicUrl;
+    lvBrollSaved[h.id] = url;
+    saveAsset('B-roll', label, null, { videoUrl: url, source: 'Pixabay', pixabayId: h.id, page: h.page, by: h.by, seconds: h.duration });
+  } catch (e) { console.warn('b-roll copy', e); }
+}
+
+// ===== Post it: Dev posts the finished lyric video for the artist (Artist Workspace) =====
+function lvDeskState() {   // the workspace's current artist + song, so the posts land on Dev's desk for this release
+  try {
+    const k = Object.keys(localStorage).find(k => k.endsWith('ss-artist-workspace-' + acctId()));
+    const st = k ? JSON.parse(localStorage.getItem(k)) : {};
+    return { artist: st.artistId || st.artist || '', name: st.artist || '', song: st.song || '', dest: st.socialDestination || '' };
+  } catch (e) { return { artist: '', name: '', song: '', dest: '' }; }
+}
+async function lvPosts(body) {
+  const r = await fetch('/api/workspace-posts', { method: 'POST', headers: await authHeaders(), body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || 'Posting didn’t go through.'); e.status = r.status; throw e; }
+  return d;
+}
+const LV_PLAT = { instagram: 'Instagram Reels', tiktok: 'TikTok', youtube: 'YouTube Shorts', facebook: 'Facebook' };
+let lvPostCtx = null;
+async function lvPostPanel(videoUrl, seconds, shape) {
+  const box = document.getElementById('lv-post'); if (!box) return;
+  const ds = lvDeskState();
+  const song = (document.getElementById('lv-title').value.trim() || ds.song || 'my new song');
+  const release = JSON.stringify([ds.artist || ds.name || 'me', ds.song || song]);
+  box.style.display = '';
+  box.innerHTML = '<div style="padding:14px;border:1px solid rgba(0,255,209,.45);border-radius:12px;background:rgba(0,255,209,.05);color:var(--muted);font-size:12px;">📲 Checking where Dev can post this…</div>';
+  let dest = ds.dest || 'artist_own_page', chans = [];
+  try {
+    for (const d of [dest, dest === 'artist_own_page' ? 'artist_fan_page' : 'artist_own_page']) {
+      const r = await lvPosts({ action: 'channels', destination: d, release });
+      if (r.channels && r.channels.length) { dest = d; chans = r.channels; break; }
+      if (r.configured === false) break;
+    }
+  } catch (e) {
+    if (e.status === 403) { box.innerHTML = '<div style="padding:14px;border:0.5px solid var(--border);border-radius:12px;font-size:12px;color:var(--muted);">📲 <b style="color:var(--L-text,#fff);">Want Dev to post this for you?</b> Posting to Instagram, TikTok, YouTube and Facebook is part of the Artist Workspace.</div>'; return; }
+    box.innerHTML = ''; box.style.display = 'none'; return;
+  }
+  const usable = chans.filter(c => LV_PLAT[c.platform]);
+  if (!usable.length) { box.innerHTML = '<div style="padding:14px;border:0.5px solid var(--border);border-radius:12px;font-size:12px;color:var(--muted);">📲 Connect Instagram, TikTok or YouTube on Dev’s desk in your Artist Workspace and Dev can post your lyric videos for you.</div>'; return; }
+  const byPlat = {}; usable.forEach(c => { if (!byPlat[c.platform]) byPlat[c.platform] = c; });
+  lvPostCtx = { videoUrl, seconds, shape, release, dest, byPlat, song, artist: ds.name, pack: null };
+  const vertical = shape === 'vertical';
+  const plats = Object.keys(byPlat).map(p => {
+    const warn = (p === 'tiktok' || p === 'instagram') && !vertical ? ' <span style="color:var(--L-amber,#FFC83D);">(looks best vertical 9:16)</span>'
+      : p === 'youtube' && (!vertical || seconds > 180) ? ' <span style="color:var(--muted);">(posts as a regular video, Shorts need vertical and 3 min or less)</span>' : '';
+    return '<label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--L-text,#fff);"><input type="checkbox" class="lv-pp" value="' + p + '" checked> ' + LV_PLAT[p] + ' <span style="color:var(--muted);font-size:11px;">' + tmEsc(byPlat[p].label || '') + '</span>' + warn + '</label>';
+  }).join('');
+  box.innerHTML = '<div style="padding:14px;border:1px solid rgba(0,255,209,.45);border-radius:12px;background:rgba(0,255,209,.05);display:grid;gap:10px;">'
+    + '<div style="font-weight:800;color:var(--L-text,#fff);font-size:14px;">📲 Post it for me</div>'
+    + '<div style="display:grid;gap:6px;">' + plats + '</div>'
+    + '<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span class="form-label" style="margin:0;">Caption</span><button type="button" class="result-btn" style="padding:5px 10px;font-size:11px;" onclick="lvPostHooks()">✨ Hooks &amp; hashtags</button></div>'
+    + '<textarea class="form-textarea" id="lv-pc" style="min-height:80px;" placeholder="Say something about the song…">' + tmEsc('New lyric video for “' + song + '” 🔥 Sing along') + '</textarea>'
+    + '<div id="lv-phooks"></div>'
+    + '<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-top:6px;"><input type="checkbox" id="lv-ptags" checked> Add each platform’s hashtags</label></div>'
+    + '<div class="form-row"><div class="form-group" style="margin:0;"><span class="form-label">When</span><select class="form-select" id="lv-pwhen" onchange="document.getElementById(\'lv-pat\').style.display=this.value===\'later\'?\'\':\'none\'"><option value="now">Right after I approve</option><option value="later">Pick a time</option></select></div>'
+    + '<div class="form-group" style="margin:0;"><span class="form-label">&nbsp;</span><input class="form-input" type="datetime-local" id="lv-pat" style="display:none;"></div></div>'
+    + '<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--L-text,#fff);"><input type="checkbox" id="lv-pnotify" checked> Email me the link when it’s live</label>'
+    + '<button type="button" class="gen-btn" id="lv-pgo" onclick="lvPostReview()">Review &amp; post</button>'
+    + '<div id="lv-pstatus" style="font-size:12px;color:var(--muted);"></div></div>';
+}
+async function lvPostHooks() {
+  const c = lvPostCtx, out = document.getElementById('lv-phooks');
+  out.innerHTML = '<div style="color:var(--muted);font-size:12px;margin-top:6px;">Writing hooks…</div>';
+  try {
+    c.pack = await lvPosts({ action: 'hooks', release: c.release, artist: c.artist, song: c.song, about: 'A lyric video for the song.' });
+    const row = (txt, fn) => '<div style="display:flex;gap:8px;justify-content:space-between;align-items:flex-start;margin-top:6px;"><span style="font-size:12.5px;color:var(--L-text,#fff);line-height:1.4;">' + tmEsc(txt) + '</span><button type="button" class="result-btn" style="padding:3px 9px;font-size:11px;flex:none;" onclick="' + fn + '">Use</button></div>';
+    out.innerHTML = '<div style="margin-top:8px;font-size:11px;font-weight:800;color:var(--L-ink,var(--neon));">HOOKS (first line)</div>'
+      + c.pack.hooks.slice(0, 4).map((h, i) => row(h.hook, 'lvUseHook(' + i + ')')).join('')
+      + '<div style="margin-top:8px;font-size:11px;font-weight:800;color:var(--L-ink,var(--neon));">CAPTIONS</div>'
+      + c.pack.captions.slice(0, 3).map((t, i) => row(t, 'lvUseCap(' + i + ')')).join('')
+      + '<div style="margin-top:8px;font-size:11px;color:var(--muted);">Hashtags get added per platform: IG ' + tmEsc((c.pack.hashtags.instagram || []).join(' ')) + ' · TikTok ' + tmEsc((c.pack.hashtags.tiktok || []).join(' ')) + ' · YouTube ' + tmEsc((c.pack.hashtags.youtube || []).join(' ')) + '</div>';
+  } catch (e) { out.innerHTML = '<div style="color:var(--L-amber,#FFC83D);font-size:12px;margin-top:6px;">' + tmEsc(e.message) + '</div>'; }
+}
+function lvUseHook(i) { const ta = document.getElementById('lv-pc'), h = lvPostCtx.pack.hooks[i].hook; const lines = ta.value.split('\n'); if (lvPostCtx.hookUsed) lines[0] = h; else lines.unshift(h); lvPostCtx.hookUsed = true; ta.value = lines.join('\n'); }
+function lvUseCap(i) { const ta = document.getElementById('lv-pc'), first = lvPostCtx.hookUsed ? ta.value.split('\n')[0] + '\n' : ''; ta.value = first + lvPostCtx.pack.captions[i]; }
+const LV_DEFAULT_TAGS = { instagram: ['#newmusic', '#lyricvideo', '#independentartist'], tiktok: ['#newmusic', '#lyrics', '#fyp'], youtube: ['#Shorts', '#lyrics', '#newmusic'], facebook: ['#newmusic'] };
+function lvCaptionFor(p) {
+  const base = document.getElementById('lv-pc').value.trim();
+  if (!document.getElementById('lv-ptags').checked) return base;
+  const pk = lvPostCtx.pack && lvPostCtx.pack.hashtags;
+  let tags = (pk && (p === 'facebook' ? pk.instagram.slice(0, 3) : pk[p])) || LV_DEFAULT_TAGS[p] || [];
+  if (p === 'youtube' && !(lvPostCtx.shape === 'vertical' && lvPostCtx.seconds <= 180)) tags = tags.filter(t => t.toLowerCase() !== '#shorts');
+  tags = tags.filter(t => !base.toLowerCase().includes(t.toLowerCase()));
+  return (base + (tags.length ? '\n\n' + tags.join(' ') : '')).slice(0, 2200);
+}
+function lvPostReview() {
+  const c = lvPostCtx, st = document.getElementById('lv-pstatus');
+  const picked = [...document.querySelectorAll('.lv-pp:checked')].map(x => x.value);
+  if (!picked.length) { st.textContent = 'Pick at least one place to post.'; return; }
+  if (!document.getElementById('lv-pc').value.trim()) { st.textContent = 'Write a caption first.'; return; }
+  let due = null;
+  if (document.getElementById('lv-pwhen').value === 'later') {
+    const v = document.getElementById('lv-pat').value; if (!v) { st.textContent = 'Pick a time.'; return; }
+    due = new Date(v); if (!(due > new Date(Date.now() + 120000))) { st.textContent = 'Pick a time at least a couple of minutes from now.'; return; }
+  }
+  c.picked = picked; c.due = due;
+  const when = due ? due.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'right now';
+  st.innerHTML = '<div style="padding:10px;border-radius:8px;background:var(--L-raise2,#1a1a2a);color:var(--L-text,#fff);font-size:12.5px;line-height:1.5;">Dev will post your lyric video to <b>' + picked.map(p => LV_PLAT[p]).join(', ') + '</b> ' + (due ? 'on <b>' + tmEsc(when) + '</b>' : '<b>right now</b>') + '.'
+    + '<div style="color:var(--muted);margin-top:4px;white-space:pre-wrap;">' + tmEsc(lvCaptionFor(picked[0])) + '</div>'
+    + '<div style="display:flex;gap:8px;margin-top:8px;"><button type="button" class="result-btn primary" onclick="lvPostGo()">Yes, post it</button><button type="button" class="result-btn" onclick="document.getElementById(\'lv-pstatus\').innerHTML=\'\'">Not yet</button></div></div>';
+}
+async function lvPostGo() {
+  const c = lvPostCtx, st = document.getElementById('lv-pstatus'), btn = document.getElementById('lv-pgo');
+  btn.disabled = true; st.textContent = 'Handing it to Dev…';
+  const done = [], failed = [];
+  for (const p of c.picked) {
+    try {
+      const id = crypto.randomUUID();
+      const saved = await lvPosts({ action: 'save', release: c.release, id, destination: c.dest, platform: p, caption: lvCaptionFor(p), media_url: c.videoUrl, due_at: c.due ? c.due.toISOString() : null });
+      const r = await lvPosts({ action: 'schedule', release: c.release, id, revision: saved.post.revision, channel_id: c.byPlat[p].id, approved: true });
+      done.push({ p, id, post: r.post });
+    } catch (e) { failed.push(LV_PLAT[p] + ': ' + e.message); }
+  }
+  if (done.length && document.getElementById('lv-pnotify').checked) { try { await lvPosts({ action: 'notify', release: c.release }); } catch (e) {} }
+  c.sent = done;
+  st.innerHTML = (done.length ? '✓ ' + (c.due ? 'Scheduled' : 'Posting') + ' on ' + done.map(d => LV_PLAT[d.p]).join(', ') + '. ' + (document.getElementById('lv-pnotify').checked ? 'You’ll get an email with the link when it’s live. ' : '') + 'It’s also on Dev’s desk in your Artist Workspace.' : '')
+    + (failed.length ? '<div style="color:var(--L-amber,#FFC83D);margin-top:4px;">' + failed.map(escapeHtml).join('<br>') + '</div>' : '')
+    + '<div id="lv-plive" style="margin-top:6px;"></div>';
+  if (!done.length) btn.disabled = false;
+  if (done.length && !c.due) lvPostWatch(0);
+}
+async function lvPostWatch(n) {   // show the live links as they come in (the email covers the rest)
+  const c = lvPostCtx; if (!c || !c.sent || n > 20) return;
+  const out = document.getElementById('lv-plive'); if (!out) return;
+  for (const d of c.sent) {
+    if (d.post && ['published', 'failed', 'cancelled'].includes(d.post.status)) continue;
+    try { d.post = (await lvPosts({ action: 'check', release: c.release, id: d.id })).post; } catch (e) {}
+  }
+  out.innerHTML = c.sent.map(d => {
+    const s = d.post && d.post.status, url = d.post && (d.post.public_url || d.post.url);
+    return LV_PLAT[d.p] + ': ' + (s === 'published' ? (url ? '<a href="' + tmEsc(url) + '" target="_blank" rel="noopener" style="color:var(--L-ink,var(--neon));font-weight:700;">live, open it →</a>' : 'live ✓') : s === 'failed' ? '<span style="color:var(--L-amber,#FFC83D);">didn’t post' + (d.post.error ? ' (' + tmEsc(d.post.error) + ')' : '') + '</span>' : 'uploading…');
+  }).join('<br>');
+  if (c.sent.some(d => !d.post || !['published', 'failed', 'cancelled'].includes(d.post.status))) setTimeout(() => lvPostWatch(n + 1), 15000);
+}
 function lvDownloadAgain() {
   if (!window._lvBlobUrl) return;
   const a = document.createElement('a');
@@ -7466,6 +7794,7 @@ async function lvRun(record) {
   lvStopAll();
   lvSnap = null;
   lvMotionPhase = 0; lvPrevT = 0;
+  if (lvBgVideo) { try { lvBgVideo.currentTime = 0; lvBgVideo.play().catch(() => {}); } catch (e) {} }
   // create the audio clock while we still have the click (some browsers start it paused otherwise)
   lvAC = new (window.AudioContext || window.webkitAudioContext)();
   try { if (lvAC.state === 'suspended') await lvAC.resume(); } catch (e) {}
@@ -7533,6 +7862,7 @@ async function lvRun(record) {
         + lvSaveButtonsHtml()
         + (isMp4 ? '' : '<div style="color:var(--L-amber,#ffcf6b);margin-top:8px;">This browser can only record WebM, which some phones and apps won\'t open. For an MP4 that plays everywhere, export in Chrome or Safari.</div>')
         + '<div style="margin-top:8px;"><a onclick="lvToPlan()" style="color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;">Next: plan the rollout →</a></div>';
+      if (videoUrl && !window._lvQuiet) lvPostPanel(videoUrl, Math.round(lvPlayDur), lvShape()).catch(e => console.error('post panel', e));
     };
     lvRecorder.start();
     const lenSelStatus = document.getElementById('lv-length').value;
@@ -7599,7 +7929,7 @@ function lvPreview() {
   if(!lvLines().length) { st.textContent = 'Add lyrics first: use Auto-Lyrics or paste them, then press Preview.'; return; }
   // stop if it's already playing
   if (lvAnim && !(lvRecorder && lvRecorder.state === 'recording')) { lvStopAll(); lvPreviewBtn(false); return; }
-  if (!lvBgImg) st.textContent = 'Previewing without a cover. Upload your cover art to see the real look.';
+  if (!lvBgSource()) st.textContent = 'Previewing without a background. Upload your cover art or a clip to see the real look.';
   lvRun(false);
   lvPreviewBtn(true);
   // phones: the preview sits below the settings, bring it into view
@@ -7615,7 +7945,7 @@ function lvStopPreview() { lvStopAll(); }
 
 function lvExport() {
   if(!lvBuffer) { alert('Upload your song first'); return; }
-  if(!lvBgImg && !confirm('No cover art uploaded. Export with a plain background?')) return;
+  if(!lvBgSource() && !confirm('No background uploaded. Export with a plain background?')) return;
   if(!lvLines().length) { alert('Paste your lyrics first'); return; }
   const lines = lvLines();
   if(lvTimes.length && lvTimes.length < lines.length) {
