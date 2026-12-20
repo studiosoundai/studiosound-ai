@@ -1953,6 +1953,7 @@ body{overflow:auto;height:auto;}
           <button class="result-btn" onclick="pbLoad()"><i class="ti ti-refresh"></i> Refresh</button>
         </div>
         <div id="pb-key" style="margin-top:10px;"></div>
+        <div id="pb-accounts" style="margin-top:12px;"></div>
         <div id="pb-jobs" style="margin-top:12px;"></div>
       </div>
       <div class="gen-panel" style="max-width:720px;margin-bottom:16px;" id="mg-panel">
@@ -7923,14 +7924,52 @@ async function pbLoad() {
       catch (e) { inp.style.borderColor = '#FF3B6B'; }
     });
   }
+  pbAccountsEditor(st.accounts || []);
   try {
     const { jobs } = await pbCall({ action: 'jobs' });
     document.getElementById('pb-jobs').innerHTML = jobs.length ? '<div style="font-size:11px;font-weight:800;color:var(--L-ink,var(--neon));margin-bottom:4px;">RECENT SENDS</div>' + jobs.slice(0, 8).map(j => {
-      const r = j.result || {}, on = (r.on || []).length, miss = (r.missing || []).length;
-      const stx = j.status === 'done' ? '✓ on ' + on + ' phone' + (on === 1 ? '' : 's') + (miss ? ', missing on ' + miss : '') : j.status === 'failed' ? '✕ ' + tmEsc(r.message || 'failed') : j.status === 'sent' ? 'sending…' : 'waiting for the bridge';
+      const r = j.result || {}, on = (r.on || []).length, miss = (r.missing || []).length + (r.notFound || []).length;
+      const pages = j.targets ? Object.values(j.targets).reduce((n, l) => n + (l || []).length, 0) : 0;
+      const stx = (pages ? pages + ' page' + (pages === 1 ? '' : 's') + ' · ' : '') + (j.status === 'done' ? '✓ on ' + on + ' phone' + (on === 1 ? '' : 's') + (miss ? ', didn’t reach ' + miss : '') : j.status === 'failed' ? '✕ ' + tmEsc(r.message || 'failed') : j.status === 'sent' ? 'sending…' : 'waiting for the bridge');
       return '<div style="font-size:12px;color:var(--muted);padding:3px 0;border-bottom:0.5px solid var(--border);">' + tmEsc(j.note || j.file_name) + ' · ' + stx + ' · ' + pbAgo(j.created_at) + '</div>';
     }).join('') : '';
   } catch (e) {}
+}
+// Pages on each phone: every numbered phone has a few pages (accounts) signed in, each with a brand
+function pbAccountsEditor(accounts) {
+  const el = document.getElementById('pb-accounts'); if (!el) return;
+  const wasOpen = el.querySelector('details') ? el.querySelector('details').open : !accounts.length;
+  const brands = [...new Set(accounts.map(a => a.brand).filter(Boolean))].sort();
+  const byPhone = {}; accounts.forEach(a => { (byPhone[a.phone_no] = byPhone[a.phone_no] || []).push(a); });
+  const inp = (a, k, ph, w) => '<input class="form-input pb-acc" data-id="' + a.id + '" data-k="' + k + '"' + (k === 'brand' ? ' list="pb-acc-brands"' : '') + ' value="' + tmEsc(a[k] || '') + '" placeholder="' + ph + '" maxlength="' + (k === 'brand' ? 40 : 60) + '" style="padding:5px 8px;font-size:12px;' + (w || '') + '">';
+  el.innerHTML = '<details' + (wasOpen ? ' open' : '') + '><summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:var(--L-text,#fff);">Pages on each phone <span style="font-weight:600;color:var(--muted);">· ' + accounts.length + ' page' + (accounts.length === 1 ? '' : 's') + (brands.length ? ' · ' + brands.length + ' brands' : '') + '</span></summary>'
+    + '<div style="font-size:11px;color:var(--muted);margin:6px 0 8px;">The pages signed in on each phone, by the phone’s number in CXT. Give each a brand, then send a clip to a brand and each phone is told which of its pages to post it on.</div>'
+    + Object.keys(byPhone).sort((x, y) => x - y).map(no => '<div style="margin:8px 0 2px;font-size:10.5px;font-weight:800;color:var(--muted);">PHONE ' + no + '</div>'
+      + byPhone[no].map(a => '<div style="display:grid;grid-template-columns:1fr 1fr 28px;gap:6px;margin-bottom:4px;" title="' + tmEsc(a.login || '') + '">' + inp(a, 'name', 'page') + inp(a, 'brand', 'brand') + '<button type="button" class="result-btn pb-acc-del" data-id="' + a.id + '" title="Remove this page" style="padding:0;width:28px;">✕</button></div>').join('')).join('')
+    + '<div style="display:grid;grid-template-columns:70px 1fr 1fr auto;gap:6px;margin-top:10px;align-items:center;">'
+    + '<input class="form-input" id="pb-acc-no" type="number" min="1" max="200" placeholder="Phone #" style="padding:5px 8px;font-size:12px;">'
+    + '<input class="form-input" id="pb-acc-name" placeholder="page name" maxlength="120" style="padding:5px 8px;font-size:12px;">'
+    + '<input class="form-input" id="pb-acc-brand" list="pb-acc-brands" placeholder="brand" maxlength="40" style="padding:5px 8px;font-size:12px;">'
+    + '<button type="button" class="result-btn primary" id="pb-acc-add" style="padding:5px 12px;font-size:12px;width:auto;">Add page</button></div>'
+    + '<div id="pb-acc-msg" style="font-size:11.5px;color:var(--muted);margin-top:4px;"></div>'
+    + '<datalist id="pb-acc-brands">' + brands.map(b => '<option value="' + tmEsc(b) + '">').join('') + '</datalist></details>';
+  const msg = t => { const m = document.getElementById('pb-acc-msg'); if (m) m.textContent = t; };
+  el.querySelectorAll('.pb-acc').forEach(i => i.onchange = async () => {
+    const a = accounts.find(x => x.id === i.dataset.id); if (!a) return;
+    const next = Object.assign({}, a, { [i.dataset.k]: i.value.trim() });
+    i.style.borderColor = '';
+    try { const r = await pbCall({ action: 'account_save', id: a.id, phoneNo: next.phone_no, name: next.name, brand: next.brand }); Object.assign(a, r.account); i.style.borderColor = 'var(--neon)'; setTimeout(() => i.style.borderColor = '', 1200); }
+    catch (e) { i.style.borderColor = '#FF3B6B'; msg(e.message); }
+  });
+  el.querySelectorAll('.pb-acc-del').forEach(b => b.onclick = async () => {
+    const a = accounts.find(x => x.id === b.dataset.id); if (!a || !confirm('Take ' + a.name + ' off phone ' + a.phone_no + '?')) return;
+    try { await pbCall({ action: 'account_delete', id: a.id }); pbAccountsEditor(accounts.filter(x => x !== a)); } catch (e) { msg(e.message); }
+  });
+  document.getElementById('pb-acc-add').onclick = async () => {
+    const no = document.getElementById('pb-acc-no').value, name = document.getElementById('pb-acc-name').value, brand = document.getElementById('pb-acc-brand').value;
+    try { const r = await pbCall({ action: 'account_save', phoneNo: no, name, brand }); accounts.push(r.account); pbAccountsEditor(accounts); }
+    catch (e) { msg(e.message); }
+  };
 }
 async function pbMakeKey(btn) {
   if (!confirm('Make a new bridge key? Any bridge using the old key stops until you paste the new one.')) return;
@@ -7946,8 +7985,12 @@ async function pbMakeKey(btn) {
 // "Send to my phones" box under a finished clip: pick by brand, skip phones that already got it
 async function pbOffer(boxId, url, captionFn, name) {
   const box = document.getElementById(boxId); if (!box) return;
-  let st, sent = {};
+  let st, sent = {}, sentAcc = {};
   try { st = await pbCall({ action: 'status' }); } catch (e) { box.style.display = 'none'; return; }
+  if ((st.accounts || []).length) {
+    try { sentAcc = (await pbCall({ action: 'history', videoUrl: url })).sentAccounts || {}; } catch (e) {}
+    return pbOfferPages(box, boxId, st, sentAcc, url, captionFn, name);
+  }
   if (!st.setup || !(st.devices || []).length) { box.style.display = 'none'; return; }
   try { sent = (await pbCall({ action: 'history', videoUrl: url })).sent || {}; } catch (e) {}
   const phones = st.devices.slice().sort((a, b) => a.no - b.no), groups = pbBrands(phones);
@@ -7982,6 +8025,55 @@ async function pbOffer(boxId, url, captionFn, name) {
         const j = ((await pbCall({ action: 'jobs' })).jobs || []).find(x => x.id === job.id);
         if (!j) continue;
         if (j.status === 'done') { const r = j.result || {}; out.innerHTML = '✓ In the gallery on ' + (r.on || []).length + ' phone(s)' + ((r.missing || []).length ? ', didn’t reach ' + r.missing.length : '') + '. Caption copied on each.'; return; }
+        if (j.status === 'failed') { out.textContent = '✕ ' + ((j.result || {}).message || 'Didn’t reach the phones.'); return; }
+        if (j.status === 'sent') out.textContent = 'The studio PC is loading it onto the phones…';
+      }
+      out.textContent = 'Still waiting. Check Settings > Phone Bridge for the result.';
+    } catch (e) { out.textContent = e.message; }
+  };
+}
+// the same box, by page: pick a brand and each phone gets told which of its pages to post the clip on
+function pbOfferPages(box, boxId, st, sent, url, captionFn, name) {
+  const accounts = st.accounts.slice().sort((a, b) => a.phone_no - b.phone_no || a.name.localeCompare(b.name));
+  const groups = {}; accounts.forEach(a => { (groups[a.brand || ''] = groups[a.brand || ''] || []).push(a); });
+  const brandNames = Object.keys(groups).filter(Boolean).sort();
+  const btn = (b, label) => '<button type="button" class="result-btn pb-brand" data-brand="' + tmEsc(b) + '" style="padding:5px 12px;font-size:11.5px;width:auto;flex:none;white-space:nowrap;">' + tmEsc(label) + '</button>';
+  const pageBox = a => '<label style="font-size:12px;color:' + (sent[a.id] ? 'var(--muted)' : 'var(--L-text,#fff)') + ';display:flex;gap:6px;align-items:center;min-width:0;"><input type="checkbox" class="pb-pg" data-brand="' + tmEsc(a.brand || '') + '" value="' + a.id + '"' + (sent[a.id] ? ' data-sent="1"' : '') + '> <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + tmEsc(a.name) + ' <span style="color:var(--muted);">· ' + a.phone_no + '</span>' + (sent[a.id] ? ' <span style="color:var(--L-amber,#FFC83D);font-size:10.5px;">· got it ' + pbAgo(sent[a.id]) + '</span>' : '') + '</span></label>';
+  const section = (title, list) => '<div style="margin-top:4px;">' + (title ? '<div style="font-size:10.5px;font-weight:800;color:var(--muted);margin:4px 0 2px;">' + tmEsc(title.toUpperCase()) + '</div>' : '') + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px;">' + list.map(pageBox).join('') + '</div></div>';
+  const where = !st.setup ? '● bridge not running yet, it’ll go once the studio PC checks in' : st.connected ? '● bridge online' : '● bridge offline, it’ll go when the PC checks in';
+  box.style.display = '';
+  box.innerHTML = '<div style="padding:14px;border:0.5px solid var(--border);border-radius:12px;display:grid;gap:8px;">'
+    + '<div style="font-weight:800;color:var(--L-text,#fff);font-size:14px;">📱 Send to my pages <span style="font-weight:600;font-size:11px;color:' + (st.connected ? 'var(--neon)' : 'var(--L-amber,#FFC83D)') + ';">' + where + '</span></div>'
+    + '<div style="font-size:11.5px;color:var(--muted);">Lands in the gallery of each page’s phone with the caption copied, and the phone shows which pages to post it on. Your team posts it in the app. The number is the phone.</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + brandNames.map(b => btn(b, b + ' (' + groups[b].length + ')')).join('') + btn('*', 'All pages (' + accounts.length + ')') + btn('-', 'Clear') + '</div>'
+    + '<div style="max-height:340px;overflow:auto;">' + brandNames.map(b => section(b, groups[b])).join('') + (groups[''] ? section(brandNames.length ? 'No brand yet' : '', groups['']) : '') + '</div>'
+    + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><button type="button" class="result-btn primary" style="width:auto;" id="' + boxId + '-go">Send to pages</button><span id="' + boxId + '-count" style="font-size:11.5px;color:var(--muted);"></span></div>'
+    + '<div id="' + boxId + '-st" style="font-size:12px;color:var(--muted);"></div></div>';
+  const count = () => {
+    const on = [...box.querySelectorAll('.pb-pg:checked')].map(x => accounts.find(a => a.id === x.value)).filter(Boolean);
+    const phones = new Set(on.map(a => a.phone_no)).size;
+    document.getElementById(boxId + '-count').textContent = on.length ? on.length + ' page' + (on.length === 1 ? '' : 's') + ' on ' + phones + ' phone' + (phones === 1 ? '' : 's') : '';
+  };
+  box.querySelectorAll('.pb-pg').forEach(x => x.onchange = count);
+  box.querySelectorAll('.pb-brand').forEach(b => b.onclick = () => {
+    const v = b.dataset.brand;
+    box.querySelectorAll('.pb-pg').forEach(x => { x.checked = v === '-' ? false : (v === '*' || x.dataset.brand === v) ? !x.dataset.sent : x.checked; });
+    count();
+  });
+  document.getElementById(boxId + '-go').onclick = async () => {
+    const ids = [...box.querySelectorAll('.pb-pg:checked')].map(x => x.value), out = document.getElementById(boxId + '-st');
+    if (!ids.length) { out.textContent = 'Pick a brand or at least one page.'; return; }
+    const again = ids.filter(id => sent[id]);
+    if (again.length && !confirm(again.length + ' of these page' + (again.length > 1 ? 's' : '') + ' already got this clip. Posting the same clip twice on a page hurts its reach. Send anyway?')) return;
+    try {
+      const { job } = await pbCall({ action: 'send', accountIds: ids, videoUrl: url, caption: captionFn ? captionFn() : '', name, note: name, ai: !!window._lvExportAi, allowRepeats: again.length > 0 });
+      ids.forEach(id => { sent[id] = new Date().toISOString(); });
+      out.textContent = 'Queued for ' + ids.length + ' page' + (ids.length > 1 ? 's' : '') + '. Waiting for the studio PC…';
+      for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 6000));
+        const j = ((await pbCall({ action: 'jobs' })).jobs || []).find(x => x.id === job.id);
+        if (!j) continue;
+        if (j.status === 'done') { const r = j.result || {}, nf = (r.notFound || []); out.innerHTML = '✓ In the gallery on ' + (r.on || []).length + ' phone(s), each told which pages to post on.' + ((r.missing || []).length ? ' Didn’t reach ' + r.missing.length + '.' : '') + (nf.length ? ' Phone ' + nf.join(', ') + ' isn’t connected in CXT.' : ''); return; }
         if (j.status === 'failed') { out.textContent = '✕ ' + ((j.result || {}).message || 'Didn’t reach the phones.'); return; }
         if (j.status === 'sent') out.textContent = 'The studio PC is loading it onto the phones…';
       }
