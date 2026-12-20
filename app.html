@@ -7889,7 +7889,7 @@ async function pbCall(body) {
   return d;
 }
 function pbAgo(iso) { if (!iso) return 'never'; const s = Math.round((Date.now() - Date.parse(iso)) / 1000); return s < 90 ? s + 's ago' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; }
-function pbPhoneLabel(d) { return 'Phone ' + (d.no || '?') + (d.page ? ' · ' + d.page : d.name ? ' · ' + d.name : ''); }
+function pbPhoneLabel(d) { return 'Phone ' + (d.no || '?') + (d.page ? ' · ' + d.page : ''); }   // phones are just numbered
 function pbBrands(phones) {   // { brand: [phones] }, phones with no brand under ''
   const out = {};
   phones.forEach(d => { (out[d.brand || ''] = out[d.brand || ''] || []).push(d); });
@@ -7908,10 +7908,10 @@ async function pbLoad() {
     el.innerHTML = (st.connected ? '<b style="color:var(--L-ink,var(--neon));">● Bridge online</b>' : '<b style="color:var(--L-amber,#FFC83D);">● Bridge offline</b>')
       + ' · last check-in ' + pbAgo(st.last_seen) + (st.connected && !st.cxt_ok ? ' · <span style="color:var(--L-amber,#FFC83D);">CXT Group Control isn’t answering on the PC</span>' : '')
       + ' · ' + phones.length + ' phone' + (phones.length === 1 ? '' : 's') + (brands.length ? ' · brands: ' + brands.map(tmEsc).join(', ') : '')
-      + (phones.length ? '<div style="margin-top:10px;font-size:11px;color:var(--muted);">Set each phone’s brand (a group of pages, like “ATL New Music”) and the page it posts for. Brands from your CXT groups fill in on their own.</div>'
+      + (phones.length ? '<div style="margin-top:10px;font-size:11px;color:var(--muted);">Optional: give a phone a brand (a group of pages, like “ATL New Music”) and the page it posts for. Leave them blank and phones just go by number. Groups you make in CXT fill in the brand on their own.</div>'
         + '<div style="display:grid;grid-template-columns:110px 1fr 1fr;gap:6px;align-items:center;margin-top:6px;font-size:12px;">'
-        + '<b style="color:var(--muted);font-size:10.5px;">PHONE</b><b style="color:var(--muted);font-size:10.5px;">BRAND</b><b style="color:var(--muted);font-size:10.5px;">PAGE</b>'
-        + phones.map(d => '<span style="color:var(--L-text,#fff);">Phone ' + (d.no || '?') + (d.name ? '<br><span style="color:var(--muted);font-size:10.5px;">' + tmEsc(d.name) + '</span>' : '') + '</span>'
+        + '<b style="color:var(--muted);font-size:10.5px;">PHONE</b><b style="color:var(--muted);font-size:10.5px;">BRAND (OPTIONAL)</b><b style="color:var(--muted);font-size:10.5px;">PAGE (OPTIONAL)</b>'
+        + phones.map(d => '<span style="color:var(--L-text,#fff);">Phone ' + (d.no || '?') + '</span>'
           + '<input class="form-input pb-lab" data-id="' + tmEsc(d.deviceId) + '" data-k="brand" list="pb-brand-list" value="' + tmEsc(d.brand || '') + '" placeholder="ATL New Music" maxlength="40" style="padding:6px 8px;font-size:12px;">'
           + '<input class="form-input pb-lab" data-id="' + tmEsc(d.deviceId) + '" data-k="page" value="' + tmEsc(d.page || '') + '" placeholder="@atlnewmusic" maxlength="40" style="padding:6px 8px;font-size:12px;">').join('')
         + '</div><datalist id="pb-brand-list">' + brands.map(b => '<option value="' + tmEsc(b) + '">').join('') + '</datalist>' : '<br>No phones reported yet.');
