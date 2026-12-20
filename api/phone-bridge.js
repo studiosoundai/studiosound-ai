@@ -12,8 +12,10 @@ import { db } from './_watch.js';
 //   POST { action:'status' }                                -> { connected, last_seen, cxt_ok, devices:[{deviceId,no,name,groupIds}] }
 //   POST { action:'send', deviceIds:[..], videoUrl, caption, note } -> { job }
 //   POST { action:'jobs' }                                  -> { jobs:[..] } latest 30
+//   POST { action:'label', deviceId, brand, page }          -> { labels }  which brand/page a phone posts for
+//   POST { action:'history', videoUrl }                     -> { sent:{deviceId: iso} }  which phones already got this clip
 // Bridge side (header X-Bridge-Key):
-//   POST { action:'hello', devices:[..], cxt_ok }           -> { ok }
+//   POST { action:'hello', devices:[..], groups:[{id,name}], cxt_ok } -> { ok }
 //   POST { action:'next' }                                  -> { jobs:[..] } pending jobs, marked sent
 //   POST { action:'done', id, ok, result }                  -> { ok }
 
@@ -37,7 +39,8 @@ export default async function handler(req, res) {
         const devices = (Array.isArray(b.devices) ? b.devices : []).slice(0, 200).map(d => ({
           deviceId: String(d.deviceId || '').slice(0, 80), no: Number(d.no) || 0, name: String(d.name || '').slice(0, 60),
           groupIds: Array.isArray(d.groupIds) ? d.groupIds.slice(0, 20) : [] })).filter(d => d.deviceId);
-        await db('phone_bridges?owner_id=eq.' + owner, { method: 'PATCH', body: { devices, cxt_ok: !!b.cxt_ok, last_seen: new Date().toISOString() } });
+        const groups = (Array.isArray(b.groups) ? b.groups : []).slice(0, 100).map(g => ({ id: Number(g.id) || 0, name: String(g.name || '').slice(0, 60) })).filter(g => g.id && g.name);
+        await db('phone_bridges?owner_id=eq.' + owner, { method: 'PATCH', body: { devices, groups, cxt_ok: !!b.cxt_ok, last_seen: new Date().toISOString() } });
         return res.json({ ok: true });
       }
       if (b.action === 'next') {
@@ -67,10 +70,13 @@ export default async function handler(req, res) {
       return res.json({ key });
     }
     if (b.action === 'status') {
-      const [br] = (await db('phone_bridges?owner_id=eq.' + owner + '&select=devices,cxt_ok,last_seen')) || [];
-      if (!br) return res.json({ connected: false, setup: false, devices: [] });
+      const [br] = (await db('phone_bridges?owner_id=eq.' + owner + '&select=devices,groups,labels,cxt_ok,last_seen')) || [];
+      if (!br) return res.json({ connected: false, setup: false, devices: [], groups: [], labels: {} });
       const online = !!(br.last_seen && Date.now() - Date.parse(br.last_seen) < ONLINE_MS);
-      return res.json({ setup: true, connected: online, last_seen: br.last_seen, cxt_ok: br.cxt_ok, devices: br.devices || [] });
+      // each phone's brand: what you set in StudioSound, else its CXT group name
+      const groupName = Object.fromEntries((br.groups || []).map(g => [g.id, g.name])), labels = br.labels || {};
+      const devices = (br.devices || []).map(d => ({ ...d, brand: (labels[d.deviceId] && labels[d.deviceId].brand) || (d.groupIds || []).map(id => groupName[id]).find(Boolean) || '', page: (labels[d.deviceId] && labels[d.deviceId].page) || '' }));
+      return res.json({ setup: true, connected: online, last_seen: br.last_seen, cxt_ok: br.cxt_ok, devices, groups: br.groups || [], labels });
     }
     if (b.action === 'send') {
       const ids = (Array.isArray(b.deviceIds) ? b.deviceIds : String(b.deviceIds || '').split(',')).map(x => String(x).trim()).filter(Boolean).slice(0, 100);
@@ -80,10 +86,28 @@ export default async function handler(req, res) {
       if (!videoUrl.startsWith(base + '/storage/v1/object/public/') && !/^https:\/\/cdn\.pixabay\.com\//.test(videoUrl)) return res.status(400).json({ error: 'That clip has to be saved in StudioSound first.' });
       const ext = (videoUrl.split('?')[0].match(/\.(mp4|mov|webm|jpg|jpeg|png)$/i) || [, 'mp4'])[1].toLowerCase();
       const name = String(b.name || 'clip').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'clip';
+      const before = await sentTo(owner, videoUrl);
+      const repeats = ids.filter(id => before[id]);
+      if (repeats.length && b.allowRepeats !== true) return res.status(409).json({ error: 'Some of these phones already got this clip.', repeats: Object.fromEntries(repeats.map(id => [id, before[id]])) });
       const [job] = (await db('phone_jobs', { method: 'POST', headers: { Prefer: 'return=representation' }, body: {
         owner_id: owner, device_ids: ids.join(','), video_url: videoUrl, file_name: 'studiosound-' + name + '-' + Date.now().toString(36) + '.' + ext,
         caption: String(b.caption || '').slice(0, 2200), note: b.note ? String(b.note).slice(0, 120) : null, ai: b.ai === true } })) || [];
       return res.json({ job });
+    }
+    if (b.action === 'label') {
+      const id = String(b.deviceId || '').slice(0, 80);
+      if (!id) return res.status(400).json({ error: 'Which phone?' });
+      const [br] = (await db('phone_bridges?owner_id=eq.' + owner + '&select=labels')) || [];
+      if (!br) return res.status(400).json({ error: 'Set up the Phone Bridge first.' });
+      const labels = br.labels || {};
+      const brand = String(b.brand || '').trim().slice(0, 40), page = String(b.page || '').trim().replace(/^@?/, b.page && String(b.page).trim() ? '@' : '').slice(0, 40);
+      if (brand || page) labels[id] = { brand, page }; else delete labels[id];
+      await db('phone_bridges?owner_id=eq.' + owner, { method: 'PATCH', body: { labels } });
+      return res.json({ labels });
+    }
+    if (b.action === 'history') {
+      const sent = await sentTo(owner, String(b.videoUrl || ''));
+      return res.json({ sent });
     }
     if (b.action === 'jobs') {
       const jobs = (await db('phone_jobs?owner_id=eq.' + owner + '&order=created_at.desc&limit=30&select=id,device_ids,file_name,caption,note,status,result,created_at,updated_at')) || [];
@@ -94,4 +118,16 @@ export default async function handler(req, res) {
     console.error('phone-bridge', e.message);
     return res.status(500).json({ error: 'Something went wrong.' });
   }
+}
+
+// which phones already got this clip, and when (queued, on its way, or landed)
+async function sentTo(owner, videoUrl) {
+  const out = {};
+  if (!videoUrl) return out;
+  const rows = (await db('phone_jobs?owner_id=eq.' + owner + '&video_url=eq.' + enc(videoUrl) + '&status=neq.failed&order=created_at.desc&limit=50&select=device_ids,status,result,created_at')) || [];
+  for (const r of rows) {
+    const ids = r.status === 'done' ? ((r.result && r.result.on) || []) : String(r.device_ids || '').split(',');
+    for (const id of ids) if (id && !out[id]) out[id] = r.created_at;
+  }
+  return out;
 }

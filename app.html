@@ -7885,11 +7885,16 @@ async function lvPostWatch(n) {   // show the live links as they come in (the em
 async function pbCall(body) {
   const r = await fetch('/api/phone-bridge', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, await authHeaders()), body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(d.error || 'Phone Bridge error'); e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error(d.error || 'Phone Bridge error'); e.status = r.status; e.data = d; throw e; }
   return d;
 }
-function pbAgo(iso) { if (!iso) return 'never'; const s = Math.round((Date.now() - Date.parse(iso)) / 1000); return s < 90 ? s + 's ago' : s < 5400 ? Math.round(s / 60) + ' min ago' : new Date(iso).toLocaleString(); }
-function pbPhoneLabel(d) { return 'Phone ' + (d.no || '?') + (d.name ? ' · ' + d.name : ''); }
+function pbAgo(iso) { if (!iso) return 'never'; const s = Math.round((Date.now() - Date.parse(iso)) / 1000); return s < 90 ? s + 's ago' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; }
+function pbPhoneLabel(d) { return 'Phone ' + (d.no || '?') + (d.page ? ' · ' + d.page : d.name ? ' · ' + d.name : ''); }
+function pbBrands(phones) {   // { brand: [phones] }, phones with no brand under ''
+  const out = {};
+  phones.forEach(d => { (out[d.brand || ''] = out[d.brand || ''] || []).push(d); });
+  return out;
+}
 async function pbLoad() {
   const panel = document.getElementById('pb-panel'); if (!panel) return;
   let st;
@@ -7898,10 +7903,25 @@ async function pbLoad() {
   const el = document.getElementById('pb-status');
   if (!st.setup) { el.innerHTML = 'Not set up yet. Press <b>Make a bridge key</b>, then start <b>Start Phone Bridge.bat</b> on the studio PC and paste the key.'; }
   else {
-    const n = (st.devices || []).length;
+    const phones = (st.devices || []).slice().sort((a, b) => a.no - b.no);
+    const brands = Object.keys(pbBrands(phones)).filter(Boolean);
     el.innerHTML = (st.connected ? '<b style="color:var(--L-ink,var(--neon));">● Bridge online</b>' : '<b style="color:var(--L-amber,#FFC83D);">● Bridge offline</b>')
       + ' · last check-in ' + pbAgo(st.last_seen) + (st.connected && !st.cxt_ok ? ' · <span style="color:var(--L-amber,#FFC83D);">CXT Group Control isn’t answering on the PC</span>' : '')
-      + '<br>' + (n ? n + ' phone' + (n > 1 ? 's' : '') + ': ' + st.devices.slice().sort((a, b) => a.no - b.no).map(d => tmEsc(pbPhoneLabel(d))).join(', ') : 'No phones reported yet.');
+      + ' · ' + phones.length + ' phone' + (phones.length === 1 ? '' : 's') + (brands.length ? ' · brands: ' + brands.map(tmEsc).join(', ') : '')
+      + (phones.length ? '<div style="margin-top:10px;font-size:11px;color:var(--muted);">Set each phone’s brand (a group of pages, like “ATL New Music”) and the page it posts for. Brands from your CXT groups fill in on their own.</div>'
+        + '<div style="display:grid;grid-template-columns:110px 1fr 1fr;gap:6px;align-items:center;margin-top:6px;font-size:12px;">'
+        + '<b style="color:var(--muted);font-size:10.5px;">PHONE</b><b style="color:var(--muted);font-size:10.5px;">BRAND</b><b style="color:var(--muted);font-size:10.5px;">PAGE</b>'
+        + phones.map(d => '<span style="color:var(--L-text,#fff);">Phone ' + (d.no || '?') + (d.name ? '<br><span style="color:var(--muted);font-size:10.5px;">' + tmEsc(d.name) + '</span>' : '') + '</span>'
+          + '<input class="form-input pb-lab" data-id="' + tmEsc(d.deviceId) + '" data-k="brand" list="pb-brand-list" value="' + tmEsc(d.brand || '') + '" placeholder="ATL New Music" maxlength="40" style="padding:6px 8px;font-size:12px;">'
+          + '<input class="form-input pb-lab" data-id="' + tmEsc(d.deviceId) + '" data-k="page" value="' + tmEsc(d.page || '') + '" placeholder="@atlnewmusic" maxlength="40" style="padding:6px 8px;font-size:12px;">').join('')
+        + '</div><datalist id="pb-brand-list">' + brands.map(b => '<option value="' + tmEsc(b) + '">').join('') + '</datalist>' : '<br>No phones reported yet.');
+    el.querySelectorAll('.pb-lab').forEach(inp => inp.onchange = async () => {
+      const id = inp.dataset.id, row = [...el.querySelectorAll('.pb-lab[data-id="' + CSS.escape(id) + '"]')];
+      const v = k => (row.find(x => x.dataset.k === k) || {}).value || '';
+      inp.style.borderColor = '';
+      try { await pbCall({ action: 'label', deviceId: id, brand: v('brand'), page: v('page') }); inp.style.borderColor = 'var(--neon)'; setTimeout(() => inp.style.borderColor = '', 1200); }
+      catch (e) { inp.style.borderColor = '#FF3B6B'; }
+    });
   }
   try {
     const { jobs } = await pbCall({ action: 'jobs' });
@@ -7923,26 +7943,39 @@ async function pbMakeKey(btn) {
   } catch (e) { alert(e.message); }
   btn.disabled = false;
 }
-// "Send to my phones" box under a finished clip
+// "Send to my phones" box under a finished clip: pick by brand, skip phones that already got it
 async function pbOffer(boxId, url, captionFn, name) {
   const box = document.getElementById(boxId); if (!box) return;
-  let st;
+  let st, sent = {};
   try { st = await pbCall({ action: 'status' }); } catch (e) { box.style.display = 'none'; return; }
   if (!st.setup || !(st.devices || []).length) { box.style.display = 'none'; return; }
-  const phones = st.devices.slice().sort((a, b) => a.no - b.no);
+  try { sent = (await pbCall({ action: 'history', videoUrl: url })).sent || {}; } catch (e) {}
+  const phones = st.devices.slice().sort((a, b) => a.no - b.no), groups = pbBrands(phones);
+  const brandNames = Object.keys(groups).filter(Boolean).sort();
+  const phoneBox = d => '<label style="font-size:12px;color:' + (sent[d.deviceId] ? 'var(--muted)' : 'var(--L-text,#fff)') + ';display:flex;gap:6px;align-items:center;"><input type="checkbox" class="pb-ph" data-brand="' + tmEsc(d.brand || '') + '" value="' + tmEsc(d.deviceId) + '"' + (sent[d.deviceId] ? ' data-sent="1"' : '') + '> ' + tmEsc(pbPhoneLabel(d)) + (sent[d.deviceId] ? ' <span style="color:var(--L-amber,#FFC83D);font-size:10.5px;">· already got this ' + pbAgo(sent[d.deviceId]) + '</span>' : '') + '</label>';
+  const section = (title, list) => '<div style="margin-top:4px;">' + (title ? '<div style="font-size:10.5px;font-weight:800;color:var(--muted);margin:4px 0 2px;">' + tmEsc(title.toUpperCase()) + '</div>' : '') + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px;">' + list.map(phoneBox).join('') + '</div></div>';
   box.style.display = '';
   box.innerHTML = '<div style="padding:14px;border:0.5px solid var(--border);border-radius:12px;display:grid;gap:8px;">'
     + '<div style="font-weight:800;color:var(--L-text,#fff);font-size:14px;">📱 Send to my phones <span style="font-weight:600;font-size:11px;color:' + (st.connected ? 'var(--neon)' : 'var(--L-amber,#FFC83D)') + ';">' + (st.connected ? '● bridge online' : '● bridge offline, it’ll go when the PC checks in') + '</span></div>'
     + '<div style="font-size:11.5px;color:var(--muted);">Lands in each phone’s gallery with the caption copied. Your team posts it in the app.</div>'
-    + '<label style="font-size:12px;color:var(--L-text,#fff);display:flex;gap:6px;align-items:center;"><input type="checkbox" onchange="document.querySelectorAll(\'#' + boxId + ' .pb-ph\').forEach(x=>x.checked=this.checked)"> All phones (' + phones.length + ')</label>'
-    + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px;">' + phones.map(d => '<label style="font-size:12px;color:var(--L-text,#fff);display:flex;gap:6px;align-items:center;"><input type="checkbox" class="pb-ph" value="' + tmEsc(d.deviceId) + '"> ' + tmEsc(pbPhoneLabel(d)) + '</label>').join('') + '</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + brandNames.map(b => '<button type="button" class="result-btn pb-brand" data-brand="' + tmEsc(b) + '" style="padding:4px 10px;font-size:11.5px;">' + tmEsc(b) + ' (' + groups[b].length + ')</button>').join('')
+    + '<button type="button" class="result-btn pb-brand" data-brand="*" style="padding:4px 10px;font-size:11.5px;">All phones (' + phones.length + ')</button><button type="button" class="result-btn pb-brand" data-brand="-" style="padding:4px 10px;font-size:11.5px;">Clear</button></div>'
+    + brandNames.map(b => section(b, groups[b])).join('') + (groups[''] ? section(brandNames.length ? 'No brand yet' : '', groups['']) : '')
     + '<button type="button" class="result-btn primary" style="justify-self:start;" id="' + boxId + '-go">Send to phones</button>'
     + '<div id="' + boxId + '-st" style="font-size:12px;color:var(--muted);"></div></div>';
+  // a brand button selects its phones, leaving out the ones that already got this clip
+  box.querySelectorAll('.pb-brand').forEach(btn => btn.onclick = () => {
+    const b = btn.dataset.brand;
+    box.querySelectorAll('.pb-ph').forEach(x => { x.checked = b === '-' ? false : (b === '*' || x.dataset.brand === b) ? !x.dataset.sent : x.checked; });
+  });
   document.getElementById(boxId + '-go').onclick = async () => {
-    const ids = [...document.querySelectorAll('#' + boxId + ' .pb-ph:checked')].map(x => x.value), out = document.getElementById(boxId + '-st');
-    if (!ids.length) { out.textContent = 'Pick at least one phone.'; return; }
+    const ids = [...box.querySelectorAll('.pb-ph:checked')].map(x => x.value), out = document.getElementById(boxId + '-st');
+    if (!ids.length) { out.textContent = 'Pick at least one phone or a brand.'; return; }
+    const again = ids.filter(id => sent[id]);
+    if (again.length && !confirm(again.length + ' of these phone' + (again.length > 1 ? 's' : '') + ' already got this clip. Posting the same clip twice on a page hurts its reach. Send anyway?')) return;
     try {
-      const { job } = await pbCall({ action: 'send', deviceIds: ids, videoUrl: url, caption: captionFn ? captionFn() : '', name, note: name, ai: !!window._lvExportAi });
+      const { job } = await pbCall({ action: 'send', deviceIds: ids, videoUrl: url, caption: captionFn ? captionFn() : '', name, note: name, ai: !!window._lvExportAi, allowRepeats: again.length > 0 });
+      ids.forEach(id => { sent[id] = new Date().toISOString(); });
       out.textContent = 'Queued for ' + ids.length + ' phone' + (ids.length > 1 ? 's' : '') + '. Waiting for the studio PC…';
       for (let i = 0; i < 40; i++) {
         await new Promise(r => setTimeout(r, 6000));
