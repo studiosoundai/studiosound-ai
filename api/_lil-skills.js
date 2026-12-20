@@ -112,9 +112,10 @@ async function latestForecast(owner) {
 const short = o => clip(JSON.stringify(o || {}), 700);
 
 // ---------- split sheet ----------
-export function checkSplit(sp) {
+export function checkSplit(sp, artistEmail = '', artistName = '') {
+  const self = String(artistEmail || '').toLowerCase();
   const people = (Array.isArray(sp && sp.people) ? sp.people : []).slice(0, 12).map(p => ({
-    name: clip(p.name, 80), role: clip(p.role, 60), share: Math.round(Number(p.share) * 100) / 100,
+    name: /^(me|i|myself|artist)$/i.test(String(p.name || '').trim()) ? clip(artistName || 'Me', 80) : clip(p.name, 80), role: clip(p.role, 60), share: Math.round(Number(p.share) * 100) / 100,
     email: (String(p.email || '').match(EMAIL_RE) || [''])[0].toLowerCase(), pro: clip(p.pro, 40) }));
   const song = clip(sp && sp.song, 120);
   const total = Math.round(people.reduce((a, p) => a + (isFinite(p.share) ? p.share : 0), 0) * 100) / 100;
@@ -124,11 +125,11 @@ export function checkSplit(sp) {
   if (people.some(p => !p.name)) missing.push('a name for each person');
   if (people.some(p => !isFinite(p.share) || p.share <= 0)) missing.push('each person’s percentage');
   else if (Math.abs(total - 100) > 0.01) missing.push(`percentages that add up to 100 (they add up to ${total})`);
-  if (people.length >= 2 && people.filter(p => p.email).length < 1) missing.push('an email for the people it should go to');
+  if (people.length >= 2 && !people.some(p => p.email && p.email !== self)) missing.push('the email of at least one other person on the song (' + people.filter(p => !p.email || p.email === self).map(p => p.name).filter(n => n && n !== artistName).join(', ') + ')');
   return { song, people, total, missing };
 }
 export async function sendSplit(owner, artistEmail, artistName, sp) {
-  const c = checkSplit(sp);
+  const c = checkSplit(sp, artistEmail, artistName);
   if (c.missing.length) return { sent: false, missing: c.missing };
   const to = [...new Set(c.people.map(p => p.email).filter(e => e && e !== String(artistEmail).toLowerCase()))];
   if (!to.length) return { sent: false, missing: ['the email of at least one other person on the song'] };
@@ -284,7 +285,7 @@ export async function runSkills(o) {
       const draft = await splitDraft(o.owner);
       const p = await llmJson((draft ? 'Here is the split sheet drafted so far: ' + JSON.stringify(draft) + '. Update it with the new message (add people, emails, PROs, roles, change percentages or the song as they say), keeping everything else. ' : '') + 'Pull a song split sheet out of the message. Reply JSON {"song":"","people":[{"name":"","role":"writer/producer/featured artist/etc","share":number percent,"email":"","pro":"BMI/ASCAP/SESAC/etc or empty"}]}. "me"/"I" is the artist: ' + (who || 'the artist') + ' with email ' + o.email + '. Use only what was said; never invent names, emails or percentages; a 50/50 between two people means 50 each.', String(o.text).slice(0, 1500), 500) || {};
       if (!p.song && st.song && /\b(this|the|my) (song|track|single)\b|\bit\b/i.test(o.text)) p.song = st.song;
-      const c = checkSplit(p);
+      const c = checkSplit(p, o.email, who);
       if (c.missing.length) await saveSplitDraft(o.owner, { song: c.song, people: c.people });
       else await saveSplitDraft(o.owner, null);
       if (c.missing.length) lines.push('NEED for the split sheet: ' + c.missing.join(', ') + '. Ask for exactly that.' + (c.people.length ? ' So far: ' + c.people.map(x => `${x.name || '?'} ${isFinite(x.share) ? x.share + '%' : '?'}${x.email ? ' ' + x.email : ''}`).join(', ') + '.' : ''));
