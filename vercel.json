@@ -1,14 +1,14 @@
 {
   "cleanUrls": true,
   "functions": {
+    "api/broll-originals.js": {
+      "maxDuration": 300
+    },
     "api/*.js": {
       "maxDuration": 60
     },
     "api/*.mjs": {
       "maxDuration": 60
-    },
-    "api/broll-originals.js": {
-      "maxDuration": 300
     }
   },
   "crons": [
