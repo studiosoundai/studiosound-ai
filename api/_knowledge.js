@@ -18,6 +18,8 @@ Artists own everything they make: covers, plans, lyrics, videos and ads are thei
 - Free also includes 1 mastered song, 1 A&R Check, 20 Studio Assistant chats and 1 Song Report Card a month.
 - Launch price: anyone who subscribes by Dec 31, 2026 keeps $9.99 Pro or $24.99 Premium (or the yearly launch price) for as long as they stay subscribed. From Jan 1, 2027 new subscriptions are $14.99 Pro and $29.99 Premium. If someone cancels and comes back later, they pay the price at that time.
 - Cover top-ups: 20 more covers for $4.99, one-time, on any plan, bought from the Cover Art tool when the month's covers run out. Top-ups are used only after the monthly covers run out and never expire.
+- B-roll library (every plan, free): in the Lyric Video tool, tap "Find b-roll or make your own clip" for StudioSound Originals (our own cinematic clips: skylines, cars, beaches, parties, pets, crowds from a distance), storylines that play in order behind the song, and free stock video.
+- Custom video clips: describe a scene and get a 10-second clip in about a minute, in the same b-roll panel. Premium includes 5 a month; anyone can buy 5 more for $9.99 (one-time, never expire). No close-up faces, brand logos or famous people.
 - Label plan for managers and labels: $19.99 a month per artist (minimum 3 artists). Every artist on the roster gets Premium while they're on it. Managed from the Managers' desk; seats can be changed anytime.
 - Upgrade at studiosound.ai/pricing. Cancel, switch plans or change monthly/yearly from Settings (billing portal); access stays until the end of the paid period.
 - Mastering: full 24-bit WAV masters: Free 1 a month, Pro 5, Premium 100. Whole-song previews: Free 10, Pro 100, Premium 300 a month.

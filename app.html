@@ -1728,10 +1728,15 @@ body{overflow:auto;height:auto;}
               <input type="file" id="lv-bg" accept="image/*,video/*" style="display:none;" onchange="lvLoadBg(this)"/>
             </div>
             <div id="lv-broll" style="display:none;margin-top:8px;">
-              <button type="button" class="result-btn" style="width:100%;" onclick="lvBrollToggle()"><i class="ti ti-movie"></i> 🎬 Find b-roll (free stock video)</button>
+              <button type="button" class="result-btn" style="width:100%;" onclick="lvBrollToggle()"><i class="ti ti-movie"></i> 🎬 Find b-roll or make your own clip</button>
               <div id="lv-broll-panel" style="display:none;margin-top:8px;padding:10px;border:0.5px solid var(--border);border-radius:10px;background:var(--L-field,#0f0f1a);">
                 <div style="display:flex;gap:6px;"><input class="form-input" id="lv-broll-q" placeholder="city at night, ocean, smoke, crowd…" onkeydown="if(event.key==='Enter')lvBrollSearch()" style="flex:1;"/><button type="button" class="result-btn primary" onclick="lvBrollSearch()">Search</button></div>
                 <div id="lv-broll-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;max-height:300px;overflow:auto;"></div>
+                <div style="margin-top:10px;padding-top:10px;border-top:0.5px solid var(--border);">
+                  <div style="font-size:12px;font-weight:800;color:var(--L-text,#fff);margin-bottom:4px;">✨ Make my own clip <span style="font-weight:600;color:var(--muted);">— describe it, get a 10-second clip in about a minute</span></div>
+                  <div style="display:flex;gap:6px;"><input class="form-input" id="lv-myclip-q" maxlength="500" placeholder="a rooftop in Chicago at night with string lights" onkeydown="if(event.key==='Enter')lvMakeClip()" style="flex:1;"/><button type="button" class="result-btn primary" id="lv-myclip-go" onclick="lvMakeClip()">Make it</button></div>
+                  <div id="lv-myclip-status" style="font-size:11px;color:var(--muted);margin-top:6px;">Premium includes 5 custom clips a month. Places, cars, crowds from a distance, pets, weather, light. No faces up close, brand logos or famous people.</div>
+                </div>
                 <div style="color:var(--muted);font-size:10px;margin-top:6px;">StudioSound Originals plus videos from <a href="https://pixabay.com/" target="_blank" rel="noopener" style="color:var(--L-ink,var(--neon));">Pixabay</a>. Free to use, no credit needed. Tap one to put it behind your lyrics.</div>
               </div>
             </div>
@@ -2131,6 +2136,10 @@ sbAuth.auth.getSession().then(async ({ data }) => {
 
   // Back from buying covers or starting the Label plan
   const back = new URLSearchParams(window.location.search);
+  if (back.get('topup') === 'clips') {
+    document.querySelector('.welcome-sub').innerHTML = '<strong style="color:var(--L-ink,var(--neon));">5 custom clips added.</strong> Make them in the Lyric Video tool under Find b-roll. They\u2019re used after your monthly clips run out, and they never expire.';
+    window.history.replaceState({}, '', 'app.html' + window.location.hash);
+  }
   if (back.get('topup') === '1') {
     document.querySelector('.welcome-sub').innerHTML = '<strong style="color:var(--L-ink,var(--neon));">20 covers added.</strong> They\u2019re used after your monthly covers run out, and they never expire.';
     window.history.replaceState({}, '', 'app.html');
@@ -2427,10 +2436,10 @@ function limitMessage(toolLabel) {
 }
 
 // Top-up pack: 20 more covers for $4.99 (one-time, Stripe Checkout). A manager buys for the artist they're working in.
-async function buyTopup(btn) {
+async function buyTopup(btn, pack) {
   const t = btn.textContent; btn.disabled = true; btn.textContent = 'Opening secure checkout\u2026';
   try {
-    const r = await fetch('/api/create-checkout', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, await authHeaders()), body: JSON.stringify({ kind: 'topup', pack: 'covers20' }) });
+    const r = await fetch('/api/create-checkout', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, await authHeaders()), body: JSON.stringify({ kind: 'topup', pack: pack || 'covers20' }) });
     const d = await r.json().catch(() => ({}));
     if (d.url) { window.location.href = d.url; return; }
     alert(d.error || 'Could not start checkout. Try again.');
@@ -7681,6 +7690,28 @@ async function lvBrollSearch() {
   } catch (e) { grid.innerHTML = '<div style="grid-column:1/-1;color:var(--L-amber,#FFC83D);font-size:12px;">' + tmEsc(e.message) + '</div>'; }
 }
 const lvBrollSaved = {};
+async function lvMakeClip() {
+  const q = document.getElementById('lv-myclip-q').value.trim(), st = document.getElementById('lv-myclip-status'), btn = document.getElementById('lv-myclip-go');
+  if (q.length < 8) { st.textContent = 'Describe the scene in a few words first.'; return; }
+  btn.disabled = true; let secs = 0;
+  const tick = setInterval(() => { secs++; st.textContent = 'Making your clip… ' + secs + 's (usually about a minute)'; }, 1000);
+  try {
+    const r = await fetch('/api/broll-originals', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, await authHeaders()), body: JSON.stringify({ action: 'custom', scene: q, shape: lvShape() === 'vertical' ? 'vertical' : 'wide' }) });
+    const d = await r.json().catch(() => ({}));
+    clearInterval(tick);
+    if (r.status === 402 || d.error === 'limit_reached') {
+      st.innerHTML = (d.plan === 'premium' ? 'You’ve used your 5 custom clips this month. ' : 'Custom clips come with Premium (5 a month), or grab a pack on any plan. ')
+        + '<button type="button" class="result-btn primary" style="padding:4px 10px;font-size:11px;margin-left:4px;" onclick="buyTopup(this,\'clips5\')">Get 5 clips · $9.99</button>'
+        + (d.plan !== 'premium' ? ' <a href="/pricing" style="color:var(--L-ink,var(--neon));font-weight:700;">See Premium</a>' : '');
+      return;
+    }
+    if (!r.ok || !d.clip) { st.textContent = d.error || 'That clip didn’t come out. Try again.'; return; }
+    await lvSetBgVideo(d.clip.url, 'Your clip (loops behind your lyrics)');
+    try { saveAsset('Custom Clip', d.clip.title, null, { videoUrl: d.clip.url, scene: q }); } catch (e) {}
+    st.innerHTML = '✓ Done. It’s behind your lyrics now and saved in My Assets. <a href="' + tmEsc(d.clip.url) + '" target="_blank" rel="noopener" style="color:var(--L-ink,var(--neon));font-weight:700;">Download</a>';
+  } catch (e) { clearInterval(tick); st.textContent = 'That clip didn’t come out. Try again.'; }
+  finally { btn.disabled = false; }
+}
 async function lvBrollPick(h, el) {
   document.querySelectorAll('#lv-broll-grid button').forEach(b => b.style.outline = '');
   el.style.outline = '2px solid var(--neon)';

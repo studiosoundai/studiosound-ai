@@ -31,10 +31,14 @@ export const PRICES = {
   ss_premium_yearly:        { plan: 'premium', cents: 28788, interval: 'year' },   // $23.99 a month
   ss_label_seat:            { plan: 'label',   cents: 1999,  interval: 'month', product: 'StudioSound Label (per artist)' },
   ss_topup_covers20:        { plan: 'topup',   cents: 499,   product: 'Cover top-up: 20 covers' },
+  ss_topup_clips5:          { plan: 'topup',   cents: 999,   product: 'Clip top-up: 5 custom video clips' },
 };
 
 // What each top-up pack adds. Cover art counts 2 requests per generation (Version A + B).
-export const PACKS = { covers20: { key: 'ss_topup_covers20', tool: 'cover_art', amount: 40, label: '20 covers' } };
+export const PACKS = {
+  covers20: { key: 'ss_topup_covers20', tool: 'cover_art', amount: 40, label: '20 covers' },
+  clips5:   { key: 'ss_topup_clips5',   tool: 'custom_clip', amount: 5, label: '5 custom clips' },   // each clip costs ~$1 to make
+};
 
 export const LABEL_MIN_SEATS = 3;
 export const LABEL_MAX_SEATS = 200;

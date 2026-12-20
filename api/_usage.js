@@ -7,9 +7,9 @@
 // 2 requests (Version A + Version B), so request limits are 2x the
 // generation counts shown on the pricing page.
 const LIMITS = {
-  free:    { cover_art: 6,   release_plan: 1,    merch: 2,   lyrics: 3,   transcribe: 2,   forecast: 1,  chat: 20,   studio_voice: 5,    ads: 2,   master_preview: 10,  mastering: 1,   ar_check: 1,  report_card: 1  },
-  pro:     { cover_art: 100, release_plan: 1000, merch: 50,  lyrics: 200, transcribe: 30,  forecast: 3,  chat: 400,  studio_voice: 400,  ads: 30,  master_preview: 100, mastering: 5,   ar_check: 10, report_card: 8  },
-  premium: { cover_art: 300, release_plan: 1000, merch: 100, lyrics: 500, transcribe: 100, forecast: 10, chat: 1200, studio_voice: 1200, ads: 100, master_preview: 300, mastering: 100, ar_check: 30, report_card: 30 },
+  free:    { cover_art: 6,   release_plan: 1,    merch: 2,   lyrics: 3,   transcribe: 2,   forecast: 1,  chat: 20,   studio_voice: 5,    ads: 2,   master_preview: 10,  mastering: 1,   ar_check: 1,  report_card: 1,  custom_clip: 0 },
+  pro:     { cover_art: 100, release_plan: 1000, merch: 50,  lyrics: 200, transcribe: 30,  forecast: 3,  chat: 400,  studio_voice: 400,  ads: 30,  master_preview: 100, mastering: 5,   ar_check: 10, report_card: 8,  custom_clip: 0 },
+  premium: { cover_art: 300, release_plan: 1000, merch: 100, lyrics: 500, transcribe: 100, forecast: 10, chat: 1200, studio_voice: 1200, ads: 100, master_preview: 300, mastering: 100, ar_check: 30, report_card: 30, custom_clip: 5 },
 };
 
 // ---------- who's who ----------
@@ -147,7 +147,7 @@ export async function checkAndCount(req, tool, opts = {}) {
       });
       credit = cr.ok && (await cr.json()) === true;
     } catch (e) { credit = false; }
-    if (!credit) return { ok: false, status: 402, error: 'limit_reached', plan, limit, actingAs: acct.actingAs, topup: tool === 'cover_art' ? 'covers20' : null };
+    if (!credit) return { ok: false, status: 402, error: 'limit_reached', plan, limit, actingAs: acct.actingAs, topup: tool === 'cover_art' ? 'covers20' : tool === 'custom_clip' ? 'clips5' : null };
   }
 
   // 5. Count this generation (atomic increment via Postgres function)
@@ -162,6 +162,22 @@ export async function checkAndCount(req, tool, opts = {}) {
   });
 
   return { ok: true, ...who, plan, credit };
+}
+
+// Give back one use when the work didn't happen (e.g. the video model was busy or refused).
+export async function refundUse(uid, tool, usedCredit) {
+  const url = process.env.SUPABASE_URL, h = { ...svcHeaders(), 'Content-Type': 'application/json' };
+  try {
+    if (usedCredit) {
+      await fetch(`${url}/rest/v1/rpc/grant_credit`, { method: 'POST', headers: h, body: JSON.stringify({ p_user: uid, p_tool: tool, p_amount: 1, p_source: 'refund-' + tool + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) }) });
+      return;
+    }
+    const month = new Date().toISOString().slice(0, 7);
+    const q = `${url}/rest/v1/usage?user_id=eq.${uid}&month=eq.${month}&tool=eq.${tool}`;
+    const rows = await (await fetch(q + '&select=count', { headers: h })).json();
+    const n = (Array.isArray(rows) && rows[0] && rows[0].count) || 0;
+    if (n > 0) await fetch(q, { method: 'PATCH', headers: h, body: JSON.stringify({ count: n - 1 }) });
+  } catch (e) { console.error('refund', tool, e.message); }
 }
 
 // Log every generation (inputs + outputs) — builds the StudioSound dataset

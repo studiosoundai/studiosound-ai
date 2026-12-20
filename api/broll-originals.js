@@ -1,4 +1,4 @@
-import { accountUser, isFounder } from './_usage.js';
+import { accountUser, isFounder, checkAndCount, refundUse, logGeneration } from './_usage.js';
 import { db } from './_watch.js';
 
 // StudioSound Originals: our own AI b-roll library (skylines, empty streets, cars with nobody around, smoke and light).
@@ -7,6 +7,7 @@ import { db } from './_watch.js';
 // GET  /api/broll-originals?q=skyline        -> { clips:[{id,title,tags,shape,url,seconds}] }  (approved only; founder also sees pending)
 // POST { action:'make', title, tags, shape, scene }   founder only: generate one clip, saved as pending
 // POST { action:'review', id, status:'approved'|'rejected' }  founder only
+// POST { action:'custom', scene, shape }   any artist: make their own clip (Premium 5 a month, then 5-clip packs), saved to their assets
 //
 // No people on purpose: empty scenes don't give away that they're AI the way faces and hands do.
 
@@ -18,7 +19,7 @@ function style({ people = 'none', animals = false } = {}) {
     : 'Absolutely no people, no faces, no hands, no silhouettes of people. ';
   return 'Cinematic music-video b-roll, shot on a professional cinema camera, natural film grain, realistic lighting, smooth camera movement, one continuous shot. '
     + who + (animals ? '' : 'No animals. ')
-    + 'No text, no signs with readable words, no logos, no brand names, badges, emblems or grille logos on any vehicle, all vehicles are custom unbranded designs. '
+    + 'Never show real, named or famous people. No text, no signs with readable words, no logos, no brand names, badges, emblems or grille logos on any vehicle, all vehicles are custom unbranded designs. '
     + 'Ambient sound only, no dialogue, no music.';
 }
 
@@ -42,8 +43,31 @@ export default async function handler(req, res) {
       return res.json({ clips: clips.map(({ _s, ...c }) => c) });
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'GET or POST' });
-    if (!founder) return res.status(403).json({ error: 'Only the StudioSound team can add Originals.' });
     const b = req.body || {};
+
+    if (b.action === 'custom') {
+      const scene = String(b.scene || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+      if (scene.length < 8) return res.status(400).json({ error: 'Describe the scene in a few words, like “a rooftop in Chicago at night with string lights”.' });
+      if (!process.env.GOOGLE_API_KEY) return res.status(503).json({ error: 'Custom clips aren’t set up yet.' });
+      const use = await checkAndCount(req, 'custom_clip');
+      if (!use.ok) return res.status(use.status || 402).json({ error: use.error, plan: use.plan, limit: use.limit, topup: use.topup });
+      const shape = b.shape === 'wide' ? 'wide' : 'vertical';
+      try {
+        const v = await makeVideo(scene + ' ' + style({ people: 'distant', animals: true }), shape);
+        const id = crypto.randomUUID();
+        const url = await store(use.userId + '/clip-' + id + '.mp4', v);
+        logGeneration(use.userId, 'custom_clip', { scene, shape }, { url }).catch(() => {});
+        return res.json({ clip: { id, url, title: scene.slice(0, 60), shape } });
+      } catch (e) {
+        if (!use.founder) await refundUse(use.userId, 'custom_clip', use.credit);
+        if (e.status === 429) return res.status(503).json({ error: 'The clip studio is busy right now. Your clip wasn’t used up, try again in a little while.', busy: true });
+        if (e.filtered) return res.status(422).json({ error: 'That scene got blocked by the video maker’s safety filter. Try describing it differently. Your clip wasn’t used up.' });
+        console.error('custom clip', e.message);
+        return res.status(502).json({ error: 'That clip didn’t come out. Your clip wasn’t used up, try again.' });
+      }
+    }
+
+    if (!founder) return res.status(403).json({ error: 'Only the StudioSound team can add Originals.' });
 
     if (b.action === 'review') {
       if (!/^[0-9a-f-]{36}$/.test(b.id || '') || !['approved', 'rejected'].includes(b.status)) return res.status(400).json({ error: 'Pick a clip and approve or reject it.' });
@@ -58,27 +82,12 @@ export default async function handler(req, res) {
     if (!process.env.GOOGLE_API_KEY) return res.status(503).json({ error: 'Video generation isn’t set up.' });
 
     const prompt = scene + ' ' + style({ people: ['distant', 'crowd'].includes(b.people) ? b.people : 'none', animals: b.animals === true });
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GOOGLE_API_KEY },
-      body: JSON.stringify({
-        model: MODEL(), input: prompt, store: false, background: false, stream: false,
-        response_format: { type: 'video', aspect_ratio: shape === 'wide' ? '16:9' : '9:16', resolution: '1080p' }
-      })
-    });
-    const text = await r.text();
-    if (!r.ok) { console.error('omni', r.status, text.slice(0, 600)); return res.status(502).json({ error: 'Generation failed (' + r.status + ').', detail: text.slice(0, 400) }); }
-    const data = JSON.parse(text);
-    const video = findVideo(data);
-    if (!video) { console.error('omni no video', text.slice(0, 600)); return res.status(502).json({ error: 'No video came back.', detail: text.slice(0, 400) }); }
-    const bytes = video.data ? Buffer.from(video.data, 'base64') : await download(video.uri);
-
+    let v;
+    try { v = await makeVideo(prompt, shape); }
+    catch (e) { return res.status(502).json({ error: 'Generation failed (' + (e.status || 'error') + ').', detail: String(e.detail || e.message).slice(0, 400) }); }
     const id = crypto.randomUUID();
-    const base = process.env.SUPABASE_URL.replace(/\/$/, ''), key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const path = 'originals/' + id + '.mp4';
-    const up = await fetch(base + '/storage/v1/object/assets/' + path, { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': video.mime || 'video/mp4', 'x-upsert': 'true' }, body: bytes });
-    if (!up.ok) { const t = await up.text(); console.error('originals upload', up.status, t.slice(0, 200)); return res.status(502).json({ error: 'Saving the clip failed.' }); }
-    const url = base + '/storage/v1/object/public/assets/' + path;
+    const url = await store('originals/' + id + '.mp4', v);
+    const bytes = v.bytes;
     const tags = String(b.tags || '').toLowerCase().replace(/[^a-z0-9, ]/g, '').slice(0, 300);
     const [row] = (await db('broll_originals', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { id, title, tags, shape, url, prompt, status: 'pending', seconds: b.seconds || null, story: b.story ? String(b.story).slice(0, 60) : null, part: Number.isInteger(b.part) ? b.part : null } })) || [];
     return res.json({ clip: row, mb: +(bytes.length / 1048576).toFixed(1) });
@@ -86,6 +95,31 @@ export default async function handler(req, res) {
     console.error('broll-originals', e.message);
     return res.status(500).json({ error: 'Something went wrong.' });
   }
+}
+
+async function makeVideo(prompt, shape) {
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GOOGLE_API_KEY },
+    body: JSON.stringify({
+      model: MODEL(), input: prompt, store: false, background: false, stream: false,
+      response_format: { type: 'video', aspect_ratio: shape === 'wide' ? '16:9' : '9:16', resolution: '1080p' }
+    })
+  });
+  const text = await r.text();
+  if (!r.ok) {
+    console.error('omni', r.status, text.slice(0, 300));
+    const err = new Error('video ' + r.status); err.status = r.status; err.detail = text; err.filtered = /filtered|prohibited|safety/i.test(text); throw err;
+  }
+  const video = findVideo(JSON.parse(text));
+  if (!video) { const err = new Error('no video'); err.detail = text.slice(0, 300); err.filtered = /filtered|prohibited|safety/i.test(text); throw err; }
+  return { bytes: video.data ? Buffer.from(video.data, 'base64') : await download(video.uri), mime: video.mime || 'video/mp4' };
+}
+async function store(path, v) {
+  const base = process.env.SUPABASE_URL.replace(/\/$/, ''), key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const up = await fetch(base + '/storage/v1/object/assets/' + path, { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': v.mime, 'x-upsert': 'true' }, body: v.bytes });
+  if (!up.ok) { const t = await up.text(); throw new Error('upload ' + up.status + ' ' + t.slice(0, 120)); }
+  return base + '/storage/v1/object/public/assets/' + path;
 }
 
 // the video sits in steps[].content[] (inline base64) or comes back as a file uri

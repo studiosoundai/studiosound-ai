@@ -43,7 +43,7 @@ export default async function handler(req, res) {
       params.append('line_items[0][quantity]', '1');
       meta('pack', body.pack);
       meta('account_id', acct.accountId);           // a manager can top up the artist they're working for
-      params.append('success_url', `${SITE}/app.html?topup=1`);
+      params.append('success_url', `${SITE}/app.html?topup=` + (body.pack === 'clips5' ? 'clips#video' : '1'));
       params.append('cancel_url', `${SITE}/app.html`);
       if (!(own && own.stripe_customer)) params.append('customer_creation', 'always');
     } else if (kind === 'label') {
