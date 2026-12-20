@@ -185,11 +185,12 @@ async function listAccounts(owner) {
   return (await db('phone_accounts?owner_id=eq.' + owner + '&order=phone_no.asc,name.asc&select=id,phone_no,name,login,brand')) || [];
 }
 // "Undergroundlifers@gmail.com" -> name Undergroundlifers, login kept so the team knows which sign-in it is
+// (a work address like info@stoponedistribution.com keeps its domain, so "info" isn't ambiguous)
 function cleanAccount(r) {
   const raw = String(r.name || '').trim().replace(/^@/, '').slice(0, 120);
   const no = Math.round(Number(r.phoneNo != null ? r.phoneNo : r.phone_no));
   if (!raw || !(no >= 1 && no <= 200)) return null;
-  const name = raw.includes('@') ? raw.split('@')[0] : raw;
+  const name = /@gmail\.?com$/i.test(raw) ? raw.split('@')[0] : raw.includes('@') ? raw.replace(/\.(com|net|org|ai|co)$/i, '') : raw;
   if (!name) return null;
   const row = { phone_no: no, name: name.slice(0, 60), brand: String(r.brand || '').trim().slice(0, 40) };
   if (raw.includes('@')) row.login = raw.slice(0, 120); else if (r.login !== undefined) row.login = String(r.login || '').trim().slice(0, 120) || null;
