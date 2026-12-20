@@ -38,7 +38,11 @@ export default async function handler(req, res) {
       const shape = req.query.shape === 'wide' ? 'wide' : req.query.shape === 'vertical' ? 'vertical' : '';
       const score = r => { const hay = (r.title + ' ' + r.tags + ' ' + (r.story || '')).toLowerCase(); return words.reduce((n, w) => n + (hay.includes(w) || hay.includes(w.replace(/s$/, '')) ? 1 : 0), 0); };
       let clips = rows.map(r => ({ ...r, _s: score(r) + (shape && r.shape === shape ? 0.5 : 0) }));
-      if (words.length) clips = clips.filter(c => c._s >= 1);
+      if (words.length) {
+        // a matching clip that belongs to a storyline brings the whole story with it
+        const stories = new Set(clips.filter(c => c._s >= 1 && c.story).map(c => c.story));
+        clips = clips.filter(c => c._s >= 1 || (c.story && stories.has(c.story)));
+      }
       clips.sort((a, b) => b._s - a._s);
       return res.json({ clips: clips.map(({ _s, ...c }) => c) });
     }
