@@ -167,7 +167,8 @@ export async function runSkills(o) {
     const draft = await splitDraft(o.owner);
     const t = String(o.text).trim();
     const answers = draft && (new RegExp(EMAIL_RE.source).test(t) || /\d\s*%|\b\d{1,3}\s*\/\s*\d{1,3}\b|\b(bmi|ascap|sesac|gmr|socan|prs)\b/i.test(t)
-      || (t.length < 80 && !/\?$/.test(t) && !/^(post|make|send|schedule|what|how|can|could|show|play|add|email|find|book|boost|pitch)\b/i.test(t)));
+      || (draft.complete && /\b(split|percent|change|instead|swap|remove|add)\b/i.test(t))
+      || (!draft.complete && t.length < 80 && !/\?$/.test(t) && !/^(post|make|send|schedule|what|how|can|could|show|play|add|email|find|book|boost|pitch)\b/i.test(t)));
     if (answers) want.push('split');
   }
   if (!want.length) return { lines, go, split, comments, hooks: null };
@@ -283,11 +284,10 @@ export async function runSkills(o) {
     if (o.mode !== 'desk') lines.push('NEED: split sheets are done on your desk in My Studio so they can check the names and percentages before anything is sent. Tell them to ask you there (e.g. “split sheet for WAVE: me 50% writer, Beat King 50% producer beatking@email.com”).');
     else {
       const draft = await splitDraft(o.owner);
-      const p = await llmJson((draft ? 'Here is the split sheet drafted so far: ' + JSON.stringify(draft) + '. Update it with the new message (add people, emails, PROs, roles, change percentages or the song as they say), keeping everything else. ' : '') + 'Pull a song split sheet out of the message. Reply JSON {"song":"","people":[{"name":"","role":"writer/producer/featured artist/etc","share":number percent,"email":"","pro":"BMI/ASCAP/SESAC/etc or empty"}]}. "me"/"I" is the artist: ' + (who || 'the artist') + ' with email ' + o.email + '. Use only what was said; never invent names, emails or percentages; a 50/50 between two people means 50 each.', String(o.text).slice(0, 1500), 500) || {};
+      const p = await llmJson((draft ? 'Here is the split sheet drafted so far: ' + JSON.stringify({ song: draft.song, people: draft.people }) + '. Update it with the new message (add people, emails, PROs, roles, change percentages or the song as they say), keeping everything else. ' : '') + 'Pull a song split sheet out of the message. Reply JSON {"song":"","people":[{"name":"","role":"writer/producer/featured artist/etc","share":number percent,"email":"","pro":"BMI/ASCAP/SESAC/etc or empty"}]}. "me"/"I" is the artist: ' + (who || 'the artist') + ' with email ' + o.email + '. Use only what was said; never invent names, emails or percentages; a 50/50 between two people means 50 each.', String(o.text).slice(0, 1500), 500) || {};
       if (!p.song && st.song && /\b(this|the|my) (song|track|single)\b|\bit\b/i.test(o.text)) p.song = st.song;
       const c = checkSplit(p, o.email, who);
-      if (c.missing.length) await saveSplitDraft(o.owner, { song: c.song, people: c.people });
-      else await saveSplitDraft(o.owner, null);
+      await saveSplitDraft(o.owner, { song: c.song, people: c.people, complete: !c.missing.length });   // kept so "make it 60/40" still works
       if (c.missing.length) lines.push('NEED for the split sheet: ' + c.missing.join(', ') + '. Ask for exactly that.' + (c.people.length ? ' So far: ' + c.people.map(x => `${x.name || '?'} ${isFinite(x.share) ? x.share + '%' : '?'}${x.email ? ' ' + x.email : ''}`).join(', ') + '.' : ''));
       else { split = { song: c.song, people: c.people, total: c.total }; lines.push(`DONE: drafted the split sheet for “${c.song}”: ${c.people.map(x => `${x.name} ${x.share}%${x.role ? ' (' + x.role + ')' : ''}`).join(', ')}. It’s right below for them to check; when they tap Send, everyone with an email gets it to reply “I agree”.`); }
     }
