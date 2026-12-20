@@ -100,7 +100,7 @@ export default async function handler(req, res) {
         let placed = 0, ci = 0;
         for (let k = 0; k < per && ci < order.length; k++) {
           // spread a page's posts across the days, and stagger pages so the same day doesn't get everything
-          let d = Math.floor(k * days / per + (pi % Math.max(1, Math.floor(days / per))) ) % days, tries = 0;
+          let d = (Math.floor(k * days / per) + pi) % days, tries = 0;
           let day = addDays(start, d);
           while (tries < days && ((perDay[day] || 0) >= CAP_PER_DAY || (campaign && campaign.paid && (paidDay[day] || 0) >= CAP_PAID_PER_DAY))) { d = (d + 1) % days; day = addDays(start, d); tries++; }
           if (tries >= days) break;
