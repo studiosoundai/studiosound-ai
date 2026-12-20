@@ -1732,7 +1732,7 @@ body{overflow:auto;height:auto;}
               <div id="lv-broll-panel" style="display:none;margin-top:8px;padding:10px;border:0.5px solid var(--border);border-radius:10px;background:var(--L-field,#0f0f1a);">
                 <div style="display:flex;gap:6px;"><input class="form-input" id="lv-broll-q" placeholder="city at night, ocean, smoke, crowd…" onkeydown="if(event.key==='Enter')lvBrollSearch()" style="flex:1;"/><button type="button" class="result-btn primary" onclick="lvBrollSearch()">Search</button></div>
                 <div id="lv-broll-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;max-height:300px;overflow:auto;"></div>
-                <div style="color:var(--muted);font-size:10px;margin-top:6px;">Videos from <a href="https://pixabay.com/" target="_blank" rel="noopener" style="color:var(--L-ink,var(--neon));">Pixabay</a>. Free to use, no credit needed. Tap one to put it behind your lyrics.</div>
+                <div style="color:var(--muted);font-size:10px;margin-top:6px;">StudioSound Originals plus videos from <a href="https://pixabay.com/" target="_blank" rel="noopener" style="color:var(--L-ink,var(--neon));">Pixabay</a>. Free to use, no credit needed. Tap one to put it behind your lyrics.</div>
               </div>
             </div>
           </div>
@@ -7598,20 +7598,42 @@ async function lvBrollSearch() {
   grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12px;">Searching…</div>';
   try {
     const shape = lvShape() === 'vertical' ? 'vertical' : 'horizontal';
-    const r = await fetch('/api/broll?q=' + encodeURIComponent(q) + '&shape=' + shape, { headers: await authHeaders() });
+    const hd = await authHeaders();
+    const [r, ro] = await Promise.all([fetch('/api/broll?q=' + encodeURIComponent(q) + '&shape=' + shape, { headers: hd }), fetch('/api/broll-originals?all=1&q=' + encodeURIComponent(q) + '&shape=' + shape, { headers: hd }).catch(() => null)]);
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Search failed.');
+    let originals = [];
+    try { if (ro && ro.ok) originals = (await ro.json()).clips || []; } catch (e) {}
+    d.hits = originals.map(o => ({ id: 'o-' + o.id, oid: o.id, original: true, status: o.status, url: o.url, preview: o.url, thumb: '', duration: Math.round(o.seconds || 8), tags: o.title + ', ' + o.tags, by: 'StudioSound', page: '' })).concat(d.hits);
     if (!d.hits.length) { grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12px;">Nothing for that. Try a simpler word like “rain” or “lights”.</div>'; return; }
     grid.innerHTML = '';
     d.hits.forEach(h => {
       const c = document.createElement('button'); c.type = 'button';
       c.style.cssText = 'position:relative;padding:0;border:0;border-radius:8px;overflow:hidden;cursor:pointer;aspect-ratio:16/9;background:#000;';
       c.title = h.tags;
-      const img = document.createElement('img'); img.src = h.thumb; img.alt = h.tags; img.loading = 'lazy'; img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+      let img;
+      if (h.thumb) { img = document.createElement('img'); img.src = h.thumb; img.alt = h.tags; img.loading = 'lazy'; }
+      else { img = document.createElement('video'); img.src = h.url + '#t=1'; img.muted = true; img.preload = 'metadata'; img.playsInline = true; }
+      img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
       const dur = document.createElement('span'); dur.textContent = h.duration + 's'; dur.style.cssText = 'position:absolute;right:4px;bottom:3px;font-size:10px;font-weight:700;color:#fff;background:rgba(0,0,0,.6);padding:1px 4px;border-radius:4px;';
       c.append(img, dur);
-      c.onmouseenter = () => { if (c.querySelector('video')) return; const v = document.createElement('video'); v.src = h.preview; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;'; c.insertBefore(v, dur); };
-      c.onmouseleave = () => { const v = c.querySelector('video'); if (v) v.remove(); };
+      if (h.original) {
+        const tag = document.createElement('span'); tag.textContent = h.status === 'pending' ? 'Original · needs review' : 'StudioSound Original';
+        tag.style.cssText = 'position:absolute;left:4px;top:3px;font-size:9px;font-weight:800;color:#05050a;background:' + (h.status === 'pending' ? '#FFC83D' : 'var(--neon)') + ';padding:1px 5px;border-radius:4px;';
+        c.appendChild(tag);
+        if (h.status === 'pending') {
+          const bar = document.createElement('span'); bar.style.cssText = 'position:absolute;left:4px;bottom:3px;display:flex;gap:3px;';
+          [['✓', 'approved', '#00FFD1'], ['✕', 'rejected', '#FF3B6B']].forEach(([t, st, col]) => {
+            const x = document.createElement('span'); x.textContent = t; x.title = st === 'approved' ? 'Approve for all artists' : 'Reject';
+            x.style.cssText = 'font-size:11px;font-weight:900;color:#05050a;background:' + col + ';padding:0 6px;border-radius:4px;cursor:pointer;';
+            x.onclick = async ev => { ev.stopPropagation(); try { await fetch('/api/broll-originals', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ action: 'review', id: h.oid, status: st }) }); } catch (e) {} lvBrollSearch(); };
+            bar.appendChild(x);
+          });
+          c.appendChild(bar);
+        }
+      }
+      c.onmouseenter = () => { if (h.original) { try { img.play(); } catch (e) {} return; } if (c.querySelector('video')) return; const v = document.createElement('video'); v.src = h.preview; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;'; c.insertBefore(v, dur); };
+      c.onmouseleave = () => { if (h.original) { try { img.pause(); } catch (e) {} return; } const v = c.querySelector('video'); if (v) v.remove(); };
       c.onclick = () => lvBrollPick(h, c);
       grid.appendChild(c);
     });
@@ -7626,7 +7648,7 @@ async function lvBrollPick(h, el) {
   try { await lvSetBgVideo(lvBrollSaved[h.id] || h.url, label + ' (loops behind your lyrics)'); }
   catch (e) { document.getElementById('lv-bg-label').textContent = e.message; return; }
   // keep our own copy in My Assets (Pixabay asks apps not to hotlink)
-  if (lvBrollSaved[h.id] || !currentUser) return;
+  if (h.original || lvBrollSaved[h.id] || !currentUser) return;
   try {
     const blob = await (await fetch(h.url)).blob();
     if (blob.size > 60 * 1048576) return;

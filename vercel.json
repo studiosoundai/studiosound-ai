@@ -6,6 +6,9 @@
     },
     "api/*.mjs": {
       "maxDuration": 60
+    },
+    "api/broll-originals.js": {
+      "maxDuration": 300
     }
   },
   "crons": [
