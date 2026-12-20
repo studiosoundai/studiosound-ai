@@ -231,8 +231,13 @@ async function listClips(owner) {
   const r = await fetch(base + '/storage/v1/object/list/assets', { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({ prefix: owner + '/', limit: 200, sortBy: { column: 'created_at', order: 'desc' } }), signal: AbortSignal.timeout(10000) });
   const files = r.ok ? await r.json() : [];
+  // the names people gave them in My Assets ("Light The Fire"), by video link
+  const named = {};
+  try { for (const a of (await db('assets?user_id=eq.' + owner + '&select=name,tool,url:data->>videoUrl&order=created_at.desc&limit=400')) || []) if (a.url && !named[a.url]) named[a.url] = (a.tool ? a.tool + ' · ' : '') + a.name; } catch (e) {}
   return files.filter(f => f && f.name && /\.(mp4|mov|webm)$/i.test(f.name) && !/^transcribe-/.test(f.name)).slice(0, 120)
-    .map(f => ({ url: base + '/storage/v1/object/public/assets/' + owner + '/' + f.name, name: f.name.replace(/\.[a-z0-9]+$/i, '').replace(/^studiosound-/, '').replace(/[-_]+/g, ' ').slice(0, 60), created_at: f.created_at }));
+    .map(f => { const url = base + '/storage/v1/object/public/assets/' + owner + '/' + f.name;
+      const fallback = (/^lyricvideo-/.test(f.name) ? 'Lyric video ' : /^clip-/.test(f.name) ? 'Custom clip ' : /^broll-/.test(f.name) ? 'B-roll ' : 'Video ') + (f.created_at ? f.created_at.slice(5, 10) : '');
+      return { url, name: String(named[url] || fallback).slice(0, 60), created_at: f.created_at }; });
 }
 
 // clips a page already got through the Phone Bridge, so the planner doesn't repeat them
