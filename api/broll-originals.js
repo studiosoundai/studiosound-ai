@@ -11,9 +11,16 @@ import { db } from './_watch.js';
 // No people on purpose: empty scenes don't give away that they're AI the way faces and hands do.
 
 const MODEL = () => process.env.ORIGINALS_VIDEO_MODEL || 'gemini-omni-1.1-flash';
-const STYLE = 'Cinematic music-video b-roll, shot on a professional cinema camera, natural film grain, realistic lighting, slow smooth camera movement, one continuous shot. '
-  + 'Absolutely no people, no faces, no hands, no silhouettes of people, no animals. No text, no signs with readable words, no logos, no brand badges or emblems on any vehicle. '
-  + 'Ambient sound only, no dialogue, no music.';
+// people: 'none' (default) | 'distant' (small, far away, no faces) | 'crowd' (from behind, silhouettes); animals only when asked (pets)
+function style({ people = 'none', animals = false } = {}) {
+  const who = people === 'distant' ? 'Any people are far away and small in the frame, seen from a distance, faces never visible or recognizable, no close-ups of people or hands. '
+    : people === 'crowd' ? 'The crowd is seen from behind as silhouettes against the stage lights, no faces visible, no close-ups of people or hands. '
+    : 'Absolutely no people, no faces, no hands, no silhouettes of people. ';
+  return 'Cinematic music-video b-roll, shot on a professional cinema camera, natural film grain, realistic lighting, smooth camera movement, one continuous shot. '
+    + who + (animals ? '' : 'No animals. ')
+    + 'No text, no signs with readable words, no logos, no brand names, badges, emblems or grille logos on any vehicle, all vehicles are custom unbranded designs. '
+    + 'Ambient sound only, no dialogue, no music.';
+}
 
 export const config = { maxDuration: 300 };
 
@@ -25,10 +32,10 @@ export default async function handler(req, res) {
 
     if (req.method === 'GET') {
       const words = String(req.query.q || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
-      const rows = (await db('broll_originals?select=id,title,tags,shape,url,seconds,status,created_at&order=created_at.desc&limit=300'
+      const rows = (await db('broll_originals?select=id,title,tags,shape,url,seconds,status,created_at,story,part&order=created_at.desc&limit=300'
         + (founder && req.query.all ? '&status=neq.rejected' : '&status=eq.approved'))) || [];
       const shape = req.query.shape === 'wide' ? 'wide' : req.query.shape === 'vertical' ? 'vertical' : '';
-      const score = r => { const hay = (r.title + ' ' + r.tags).toLowerCase(); return words.reduce((n, w) => n + (hay.includes(w) || hay.includes(w.replace(/s$/, '')) ? 1 : 0), 0); };
+      const score = r => { const hay = (r.title + ' ' + r.tags + ' ' + (r.story || '')).toLowerCase(); return words.reduce((n, w) => n + (hay.includes(w) || hay.includes(w.replace(/s$/, '')) ? 1 : 0), 0); };
       let clips = rows.map(r => ({ ...r, _s: score(r) + (shape && r.shape === shape ? 0.5 : 0) }));
       if (words.length) clips = clips.filter(c => c._s >= 1);
       clips.sort((a, b) => b._s - a._s);
@@ -50,7 +57,7 @@ export default async function handler(req, res) {
     const shape = b.shape === 'wide' ? 'wide' : 'vertical';
     if (!process.env.GOOGLE_API_KEY) return res.status(503).json({ error: 'Video generation isn’t set up.' });
 
-    const prompt = scene + ' ' + STYLE;
+    const prompt = scene + ' ' + style({ people: ['distant', 'crowd'].includes(b.people) ? b.people : 'none', animals: b.animals === true });
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GOOGLE_API_KEY },
@@ -73,7 +80,7 @@ export default async function handler(req, res) {
     if (!up.ok) { const t = await up.text(); console.error('originals upload', up.status, t.slice(0, 200)); return res.status(502).json({ error: 'Saving the clip failed.' }); }
     const url = base + '/storage/v1/object/public/assets/' + path;
     const tags = String(b.tags || '').toLowerCase().replace(/[^a-z0-9, ]/g, '').slice(0, 300);
-    const [row] = (await db('broll_originals', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { id, title, tags, shape, url, prompt, status: 'pending', seconds: b.seconds || null } })) || [];
+    const [row] = (await db('broll_originals', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { id, title, tags, shape, url, prompt, status: 'pending', seconds: b.seconds || null, story: b.story ? String(b.story).slice(0, 60) : null, part: Number.isInteger(b.part) ? b.part : null } })) || [];
     return res.json({ clip: row, mb: +(bytes.length / 1048576).toFixed(1) });
   } catch (e) {
     console.error('broll-originals', e.message);

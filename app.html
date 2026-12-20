@@ -7054,7 +7054,9 @@ async function lvLoadAudio(input) {
   lvLengthNote();
 }
 
-function lvBgSource() {   // what's behind the lyrics: a looping b-roll video if one is set, else the cover image
+let lvBgList = [], lvBgIdx = 0;   // a storyline: clips that play in order behind the song
+function lvBgSource() {   // what's behind the lyrics: a storyline, a looping b-roll video, else the cover image
+  if (lvBgList.length) { const v = lvBgList[lvBgIdx]; if (v && v.readyState >= 2 && v.videoWidth) return { el: v, width: v.videoWidth, height: v.videoHeight }; }
   if (lvBgVideo && lvBgVideo.readyState >= 2 && lvBgVideo.videoWidth) return { el: lvBgVideo, width: lvBgVideo.videoWidth, height: lvBgVideo.videoHeight };
   if (lvBgImg) return { el: lvBgImg, width: lvBgImg.width, height: lvBgImg.height };
   return null;
@@ -7064,12 +7066,40 @@ function lvSetBgVideo(url, label) {
     const v = document.createElement('video');
     v.crossOrigin = 'anonymous'; v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
     v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
-    v.onloadeddata = () => { if (lvBgVideo && lvBgVideo !== v) { try { lvBgVideo.pause(); } catch (e) {} } lvBgVideo = v; v.play().catch(() => {}); document.getElementById('lv-bg-label').textContent = '✓ ' + label; lvRefresh(); ok(v); };
+    v.onloadeddata = () => { if (lvBgVideo && lvBgVideo !== v) { try { lvBgVideo.pause(); } catch (e) {} } lvClearStory(); lvBgVideo = v; v.play().catch(() => {}); document.getElementById('lv-bg-label').textContent = '✓ ' + label; lvRefresh(); ok(v); };
     v.onerror = () => no(new Error('That video didn’t load.'));
     v.src = url;
   });
 }
-function lvClearBgVideo() { if (lvBgVideo) { try { lvBgVideo.pause(); } catch (e) {} } lvBgVideo = null; }
+function lvClearBgVideo() { if (lvBgVideo) { try { lvBgVideo.pause(); } catch (e) {} } lvBgVideo = null; lvClearStory(); }
+function lvClearStory() { lvBgList.forEach(v => { try { v.pause(); } catch (e) {} }); lvBgList = []; lvBgIdx = 0; }
+function lvStoryNext() {
+  if (!lvBgList.length) return;
+  lvBgIdx = (lvBgIdx + 1) % lvBgList.length;
+  const v = lvBgList[lvBgIdx]; try { v.currentTime = 0; v.play().catch(() => {}); } catch (e) {}
+}
+function lvStoryRestart() {
+  if (!lvBgList.length) return;
+  lvBgList.forEach(v => { try { v.pause(); v.currentTime = 0; } catch (e) {} });
+  lvBgIdx = 0; lvBgList[0].play().catch(() => {});
+}
+async function lvSetBgStory(clips, name) {
+  document.getElementById('lv-bg-label').textContent = 'Loading the story…';
+  const vids = await Promise.all(clips.map(c => new Promise(ok => {
+    const v = document.createElement('video');
+    v.crossOrigin = 'anonymous'; v.muted = true; v.loop = false; v.playsInline = true; v.preload = 'auto';
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+    v.onloadeddata = () => ok(v); v.onerror = () => ok(null); v.src = c.url;
+  })));
+  const list = vids.filter(Boolean);
+  if (!list.length) { document.getElementById('lv-bg-label').textContent = 'That story didn’t load. Try again.'; return; }
+  if (lvBgVideo) { try { lvBgVideo.pause(); } catch (e) {} lvBgVideo = null; }
+  lvClearStory();
+  list.forEach(v => { v.onended = () => { if (lvBgList.includes(v)) lvStoryNext(); }; });
+  lvBgList = list; lvBgIdx = 0; list[0].play().catch(() => {});
+  document.getElementById('lv-bg-label').textContent = '✓ Story: ' + name + ' (' + list.length + ' clips play in order, then repeat)';
+  lvRefresh();
+}
 function lvLoadBg(input) {
   if(!input.files || !input.files[0]) return;
   const f0 = input.files[0];
@@ -7604,9 +7634,20 @@ async function lvBrollSearch() {
     if (!r.ok) throw new Error(d.error || 'Search failed.');
     let originals = [];
     try { if (ro && ro.ok) originals = (await ro.json()).clips || []; } catch (e) {}
-    d.hits = originals.map(o => ({ id: 'o-' + o.id, oid: o.id, original: true, status: o.status, url: o.url, preview: o.url, thumb: '', duration: Math.round(o.seconds || 8), tags: o.title + ', ' + o.tags, by: 'StudioSound', page: '' })).concat(d.hits);
+    const stories = {};
+    originals.filter(o => o.story).forEach(o => { (stories[o.story] = stories[o.story] || []).push(o); });
+    d.hits = originals.map(o => ({ id: 'o-' + o.id, oid: o.id, original: true, status: o.status, story: o.story, part: o.part, url: o.url, preview: o.url, thumb: '', duration: Math.round(o.seconds || 10), tags: o.title + ', ' + o.tags, by: 'StudioSound', page: '' })).concat(d.hits);
+    window._lvStories = Object.entries(stories).filter(([, cs]) => cs.length > 1).map(([name, cs]) => ({ name, clips: cs.sort((a, b) => (a.part || 0) - (b.part || 0)) }));
     if (!d.hits.length) { grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12px;">Nothing for that. Try a simpler word like “rain” or “lights”.</div>'; return; }
     grid.innerHTML = '';
+    (window._lvStories || []).forEach(st => {
+      const c = document.createElement('button'); c.type = 'button';
+      c.style.cssText = 'grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--neon);border-radius:8px;cursor:pointer;background:rgba(0,255,209,.08);color:var(--L-text,#fff);font-family:inherit;text-align:left;';
+      const pend = st.clips.some(x => x.status === 'pending');
+      c.innerHTML = '<span style="font-size:18px;">🎬</span><span style="flex:1;"><b style="font-size:12.5px;">Story: ' + tmEsc(st.name) + '</b><br><span style="font-size:11px;color:var(--muted);">' + st.clips.length + ' clips play in order behind your song' + (pend ? ' · some need review' : '') + '</span></span><span style="font-size:11px;font-weight:800;color:var(--neon);">Use story</span>';
+      c.onclick = () => { document.querySelectorAll('#lv-broll-grid button').forEach(b => b.style.outline = ''); c.style.outline = '2px solid var(--neon)'; lvSetBgStory(st.clips, st.name); };
+      grid.appendChild(c);
+    });
     d.hits.forEach(h => {
       const c = document.createElement('button'); c.type = 'button';
       c.style.cssText = 'position:relative;padding:0;border:0;border-radius:8px;overflow:hidden;cursor:pointer;aspect-ratio:16/9;background:#000;';
@@ -7618,7 +7659,7 @@ async function lvBrollSearch() {
       const dur = document.createElement('span'); dur.textContent = h.duration + 's'; dur.style.cssText = 'position:absolute;right:4px;bottom:3px;font-size:10px;font-weight:700;color:#fff;background:rgba(0,0,0,.6);padding:1px 4px;border-radius:4px;';
       c.append(img, dur);
       if (h.original) {
-        const tag = document.createElement('span'); tag.textContent = h.status === 'pending' ? 'Original · needs review' : 'StudioSound Original';
+        const tag = document.createElement('span'); tag.textContent = (h.status === 'pending' ? 'Original · needs review' : 'StudioSound Original') + (h.story ? ' · ' + h.story + ' ' + (h.part || '') : '');
         tag.style.cssText = 'position:absolute;left:4px;top:3px;font-size:9px;font-weight:800;color:#05050a;background:' + (h.status === 'pending' ? '#FFC83D' : 'var(--neon)') + ';padding:1px 5px;border-radius:4px;';
         c.appendChild(tag);
         if (h.status === 'pending') {
@@ -7817,6 +7858,7 @@ async function lvRun(record) {
   lvSnap = null;
   lvMotionPhase = 0; lvPrevT = 0;
   if (lvBgVideo) { try { lvBgVideo.currentTime = 0; lvBgVideo.play().catch(() => {}); } catch (e) {} }
+  lvStoryRestart();
   // create the audio clock while we still have the click (some browsers start it paused otherwise)
   lvAC = new (window.AudioContext || window.webkitAudioContext)();
   try { if (lvAC.state === 'suspended') await lvAC.resume(); } catch (e) {}
