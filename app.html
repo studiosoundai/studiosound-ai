@@ -643,6 +643,7 @@ body{overflow:auto;height:auto;}
     <div class="sidebar-label">ACCOUNT</div>
     <button class="sidebar-item" onclick="switchTool('assets',this)"><i class="ti ti-folder"></i> My Assets</button>
     <button class="sidebar-item" onclick="switchTool('settings',this)"><i class="ti ti-settings"></i> Settings</button>
+    <button class="sidebar-item cb-gate" style="display:none;" onclick="switchTool('campaigns',this)"><i class="ti ti-calendar-event"></i> Campaign Board <span class="badge">TEAM</span></button>
     <button class="sidebar-item tm-gate" style="display:none;" onclick="switchTool('team',this)"><i class="ti ti-tool"></i> Staff</button>
     <button class="sidebar-item mg-own-only" onclick="window.location.href='pricing.html'"><i class="ti ti-crown"></i> Upgrade Plan</button>
   </div>
@@ -1926,6 +1927,17 @@ body{overflow:auto;height:auto;}
     </div>
 
     <!-- SETTINGS -->
+    <!-- CAMPAIGN BOARD (team only) -->
+    <div id="tool-campaigns" class="hidden">
+      <div class="gen-panel" style="max-width:1100px;margin-bottom:16px;">
+        <div class="gen-title">🗓️ Campaign Board</div>
+        <div class="gen-sub">Plan clips onto your pages, approve each brand’s week, send the day’s clips to the phones, and log every post with its link. People post in the apps; nothing here posts by itself.</div>
+        <div class="mg-strip" id="cb-tabs" style="margin:6px 0 12px;">
+          <button type="button" data-tab="today" class="on">Today</button><button type="button" data-tab="week">Week</button><button type="button" data-tab="plan">Plan posts</button><button type="button" data-tab="camps">Campaigns</button>
+        </div>
+        <div id="cb-body"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
+      </div>
+    </div>
     <div id="tool-settings" class="hidden">
       <div class="gen-panel" style="max-width:520px;margin-bottom:16px;">
         <div class="gen-title">⚙️ Account Settings</div>
@@ -2859,6 +2871,7 @@ function switchTool(tool, sidebarBtn) {
   document.getElementById('tool-' + tool).classList.remove('hidden');
   if (tool === 'lyric' && typeof lvBrollInit === 'function') lvBrollInit();
   if (tool === 'settings' && typeof pbLoad === 'function') pbLoad();
+  if (tool === 'campaigns' && typeof cbOpen === 'function') cbOpen();
   document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c.dataset.tool === tool));
   const titles = {art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff', workspace:'Studio Sound Artist Workspace'};
   document.getElementById('topbar-title').textContent = titles[tool] || 'Dashboard';
@@ -5266,6 +5279,198 @@ async function gfRemove(email, btn) {
     gfLoad();
   } catch (e) { gfSay('Couldn’t reach the server. Try again.'); btn.disabled = false; }
 }
+// ===== Campaign Board (team only): plan, approve, send to phones, log posts =====
+const CB = { tab: 'today', day: null, week: null, accounts: null, clips: null, camps: null, sel: new Set() };
+async function cbCall(body) {
+  const r = await fetch('/api/campaigns', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, await authHeaders()), body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || 'Campaign Board error'); e.status = r.status; throw e; }
+  return d;
+}
+function cbLocalDay(d) { d = d || new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+function cbAdd(day, n) { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function cbMonday(day) { const d = new Date(day + 'T12:00:00Z'), w = (d.getUTCDay() + 6) % 7; return cbAdd(day, -w); }
+function cbDayLabel(day, short) { return new Date(day + 'T12:00:00Z').toLocaleDateString(undefined, short ? { weekday: 'short', day: 'numeric' } : { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }); }
+const CB_STATUS = { planned: ['Planned', 'var(--muted)'], approved: ['Approved', '#7aa7ff'], sent: ['On the phone', 'var(--L-amber,#FFC83D)'], posted: ['Posted', 'var(--neon)'], skipped: ['Skipped', '#ff6b6b'] };
+function cbChip(status) { const s = CB_STATUS[status] || [status, 'var(--muted)']; return '<span style="font-size:10px;font-weight:800;color:' + s[1] + ';border:1px solid ' + s[1] + ';border-radius:99px;padding:1px 7px;white-space:nowrap;">' + s[0] + '</span>'; }
+function cbCopy(btn, text) { navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => btn.textContent = t, 1200); }); }
+async function cbOpen() {
+  if (!CB.day) { CB.day = cbLocalDay(); CB.week = cbMonday(CB.day); }
+  document.querySelectorAll('#cb-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === CB.tab); b.onclick = () => { CB.tab = b.dataset.tab; CB.sel.clear(); cbOpen(); }; });
+  const body = document.getElementById('cb-body');
+  try {
+    if (CB.tab === 'today') await cbToday(body);
+    else if (CB.tab === 'week') await cbWeek(body);
+    else if (CB.tab === 'plan') await cbPlan(body);
+    else await cbCamps(body);
+  } catch (e) { body.innerHTML = '<p style="color:#ff6b6b;font-size:12px;">' + tmEsc(e.message) + '</p>'; }
+}
+
+// ---- Today: what each phone posts, with Posted + link ----
+async function cbToday(body) {
+  const { posts } = await cbCall({ action: 'today', day: CB.day });
+  const live = posts.filter(p => p.status !== 'planned'), waiting = posts.filter(p => p.status === 'planned').length, ready = posts.filter(p => p.status === 'approved').length;
+  const done = posts.filter(p => p.status === 'posted').length;
+  const byPhone = {}; live.forEach(p => { (byPhone[p.phone_no] = byPhone[p.phone_no] || []).push(p); });
+  body.innerHTML = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">'
+    + '<button type="button" class="result-btn" id="cb-prev" style="flex:none;width:auto;padding:6px 10px;">‹</button><input type="date" class="form-input" id="cb-day" value="' + CB.day + '" style="width:auto;padding:6px 8px;"><button type="button" class="result-btn" id="cb-next" style="flex:none;width:auto;padding:6px 10px;">›</button>'
+    + '<b style="color:var(--L-text,#fff);font-size:13px;">' + cbDayLabel(CB.day) + '</b><span style="font-size:12px;color:var(--muted);">' + done + ' of ' + (live.length) + ' posted' + (waiting ? ' · ' + waiting + ' still need approval (Week tab)' : '') + '</span>'
+    + (ready ? '<button type="button" class="result-btn primary" id="cb-send" style="flex:none;width:auto;padding:7px 14px;margin-left:auto;">📱 Send ' + ready + ' approved clip' + (ready > 1 ? 's' : '') + ' to the phones</button>' : '') + '</div>'
+    + (live.length ? Object.keys(byPhone).sort((a, b) => a - b).map(no => '<div style="margin:12px 0 4px;font-size:11px;font-weight:800;color:var(--muted);">PHONE ' + no + '</div>' + byPhone[no].map(cbTodayCard).join('')).join('')
+      : '<p style="color:var(--muted);font-size:12px;">Nothing approved for this day. Plan posts, then approve them on the Week tab.</p>');
+  document.getElementById('cb-day').onchange = e => { CB.day = e.target.value || cbLocalDay(); cbOpen(); };
+  document.getElementById('cb-prev').onclick = () => { CB.day = cbAdd(CB.day, -1); cbOpen(); };
+  document.getElementById('cb-next').onclick = () => { CB.day = cbAdd(CB.day, 1); cbOpen(); };
+  const send = document.getElementById('cb-send');
+  if (send) send.onclick = async () => {
+    if (!confirm('Send ' + ready + ' approved clip' + (ready > 1 ? 's' : '') + ' for ' + cbDayLabel(CB.day) + ' to the phones? Each lands in its phone’s gallery with the caption copied.')) return;
+    send.disabled = true;
+    try { const r = await cbCall({ action: 'send_day', day: CB.day }); send.textContent = '✓ Sent ' + r.posts + ' (' + r.jobs + ' clip' + (r.jobs > 1 ? 's' : '') + ')'; setTimeout(cbOpen, 1500); }
+    catch (e) { alert(e.message); send.disabled = false; }
+  };
+  body.querySelectorAll('[data-cb-copy]').forEach(b => b.onclick = () => cbCopy(b, b.dataset.cbCopy));
+  body.querySelectorAll('.cb-posted').forEach(b => b.onclick = async () => {
+    const inp = document.getElementById('cb-url-' + b.dataset.id);
+    try { await cbCall({ action: 'posted', id: b.dataset.id, postUrl: inp.value }); cbOpen(); }
+    catch (e) { inp.style.borderColor = '#FF3B6B'; inp.placeholder = e.message; inp.value = ''; }
+  });
+  body.querySelectorAll('.cb-skip').forEach(b => b.onclick = async () => { if (confirm('Skip this post?')) { await cbCall({ action: 'skip', ids: [b.dataset.id] }).catch(e => alert(e.message)); cbOpen(); } });
+}
+function cbTodayCard(p) {
+  const ext = '<video src="' + tmEsc(p.clip_url) + '#t=0.5" muted preload="metadata" playsinline style="width:54px;height:96px;object-fit:cover;border-radius:8px;background:#000;flex:none;" onclick="this.paused?this.play():this.pause()"></video>';
+  return '<div style="display:flex;gap:10px;padding:10px;border:0.5px solid var(--border);border-radius:12px;margin-bottom:6px;' + (p.status === 'posted' || p.status === 'skipped' ? 'opacity:.6;' : '') + '">' + ext
+    + '<div style="flex:1;min-width:0;display:grid;gap:5px;align-content:start;">'
+    + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><b style="color:var(--L-text,#fff);font-size:13px;">' + tmEsc(p.page) + '</b><span style="font-size:11px;color:var(--muted);">' + tmEsc(p.brand || '') + '</span>' + cbChip(p.status)
+    + (p.paid ? '<span style="font-size:10px;font-weight:800;background:#FFC83D22;color:var(--L-amber,#FFC83D);border-radius:99px;padding:2px 8px;">PAID · turn on the ad label</span>' : '') + (p.phone && p.status === 'sent' ? '<span style="font-size:10.5px;color:var(--muted);">' + tmEsc(p.phone) + '</span>' : '') + '</div>'
+    + '<div style="font-size:11.5px;color:var(--muted);">' + tmEsc(p.campaign || 'Brand post') + ' · ' + tmEsc(p.clip_name || 'clip') + (p.clip_type ? ' · ' + tmEsc(p.clip_type) : '') + '</div>'
+    + (p.caption ? '<div style="font-size:12px;color:var(--L-text2,#e8e8f5);white-space:pre-wrap;max-height:54px;overflow:auto;">' + tmEsc(p.caption) + '</div>' : '')
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + (p.caption ? '<button type="button" class="result-btn" data-cb-copy="' + tmEsc(p.caption) + '" style="flex:none;width:auto;padding:4px 10px;">Copy caption</button>' : '')
+    + (p.link ? '<button type="button" class="result-btn" data-cb-copy="' + tmEsc(p.link) + '" style="flex:none;width:auto;padding:4px 10px;" title="Put this in the page’s bio while the campaign runs">Copy bio link</button><span style="font-size:11px;color:var(--muted);align-self:center;">' + (p.taps || 0) + ' tap' + (p.taps === 1 ? '' : 's') + '</span>' : '')
+    + '<a class="result-btn" href="' + tmEsc(p.clip_url) + '" target="_blank" rel="noopener" style="flex:none;width:auto;padding:4px 10px;text-decoration:none;">Open clip</a></div>'
+    + (p.status === 'posted' ? '<a href="' + tmEsc(p.post_url) + '" target="_blank" rel="noopener" style="font-size:12px;color:var(--neon);word-break:break-all;">' + tmEsc(p.post_url) + '</a>'
+      : p.status === 'skipped' ? '' : '<div style="display:flex;gap:6px;"><input class="form-input" id="cb-url-' + p.id + '" placeholder="Paste the post link after posting (Share › Copy link)" style="padding:6px 8px;font-size:12px;"><button type="button" class="result-btn primary cb-posted" data-id="' + p.id + '" style="flex:none;width:auto;padding:6px 12px;">Posted</button><button type="button" class="result-btn cb-skip" data-id="' + p.id + '" style="flex:none;width:auto;padding:6px 10px;">Skip</button></div>')
+    + '</div></div>';
+}
+
+// ---- Week: each brand's 7 days, approve in one pass ----
+async function cbWeek(body) {
+  const { posts } = await cbCall({ action: 'week', start: CB.week });
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => cbAdd(CB.week, i));
+  const brands = {}; posts.forEach(p => { (brands[p.brand || 'No brand'] = brands[p.brand || 'No brand'] || []).push(p); });
+  const planned = posts.filter(p => p.status === 'planned');
+  CB.weekPosts = posts;
+  const cell = (list) => list.map(p => '<button type="button" class="cb-pick" data-id="' + p.id + '" title="' + tmEsc(p.page + ' · phone ' + p.phone_no + ' · ' + (p.clip_name || '') + (p.campaign ? ' · ' + p.campaign : '')) + '" style="display:block;width:100%;text-align:left;font-size:10.5px;line-height:1.25;padding:3px 5px;margin-bottom:3px;border-radius:6px;cursor:pointer;font-family:inherit;background:' + (CB.sel.has(p.id) ? 'var(--neon)' : 'var(--L-surface2,#ffffff08)') + ';color:' + (CB.sel.has(p.id) ? '#05050a' : 'var(--L-text,#fff)') + ';border:1px solid ' + (CB_STATUS[p.status] || [, 'var(--border)'])[1] + ';overflow:hidden;white-space:nowrap;text-overflow:ellipsis;">' + (p.paid ? '$ ' : '') + tmEsc(p.page) + ' <span style="opacity:.7;">' + p.phone_no + '</span><br><span style="opacity:.7;">' + tmEsc(p.clip_name || 'clip') + '</span></button>').join('');
+  body.innerHTML = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">'
+    + '<button type="button" class="result-btn" id="cb-wprev" style="flex:none;width:auto;padding:6px 10px;">‹</button><b style="color:var(--L-text,#fff);font-size:13px;">Week of ' + cbDayLabel(CB.week) + '</b><button type="button" class="result-btn" id="cb-wnext" style="flex:none;width:auto;padding:6px 10px;">›</button>'
+    + '<span style="font-size:12px;color:var(--muted);">' + posts.length + ' posts · ' + planned.length + ' waiting for approval</span>'
+    + (planned.length ? '<button type="button" class="result-btn primary" id="cb-appall" style="flex:none;width:auto;padding:7px 14px;margin-left:auto;">Approve all ' + planned.length + '</button>' : '') + '</div>'
+    + '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Tap posts to select them, then approve, move, skip or delete. Border colour: ' + Object.values(CB_STATUS).map(s => '<span style="color:' + s[1] + ';">' + s[0] + '</span>').join(' · ') + '. $ = paid post.</div>'
+    + '<div id="cb-selbar" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:8px;border:1px solid var(--neon);border-radius:10px;"></div>'
+    + (posts.length ? '<div style="overflow-x:auto;"><div style="display:grid;grid-template-columns:130px repeat(7,minmax(105px,1fr));gap:4px;min-width:880px;">'
+      + '<div></div>' + days.map(d => '<div style="font-size:10.5px;font-weight:800;color:' + (d === cbLocalDay() ? 'var(--neon)' : 'var(--muted)') + ';text-align:center;">' + tmEsc(cbDayLabel(d, true).toUpperCase()) + '</div>').join('')
+      + Object.keys(brands).sort().map(b => { const list = brands[b], waiting = list.filter(p => p.status === 'planned');
+        return '<div style="font-size:12px;font-weight:800;color:var(--L-text,#fff);padding-top:4px;">' + tmEsc(b) + '<div style="font-size:10.5px;font-weight:600;color:var(--muted);">' + list.length + ' posts</div>'
+          + (waiting.length ? '<button type="button" class="result-btn cb-appbrand" data-brand="' + tmEsc(b) + '" style="width:auto;padding:3px 8px;font-size:10.5px;margin-top:4px;">Approve ' + waiting.length + '</button>' : '') + '</div>'
+          + days.map(d => '<div style="min-height:40px;border-top:0.5px solid var(--border);padding-top:4px;">' + cell(list.filter(p => p.day === d)) + '</div>').join(''); }).join('')
+      + '</div></div>' : '<p style="color:var(--muted);font-size:12px;">Nothing on the board this week. Use Plan posts.</p>');
+  document.getElementById('cb-wprev').onclick = () => { CB.week = cbAdd(CB.week, -7); CB.sel.clear(); cbOpen(); };
+  document.getElementById('cb-wnext').onclick = () => { CB.week = cbAdd(CB.week, 7); CB.sel.clear(); cbOpen(); };
+  const appall = document.getElementById('cb-appall');
+  if (appall) appall.onclick = async () => { await cbCall({ action: 'approve', ids: planned.map(p => p.id) }); cbOpen(); };
+  body.querySelectorAll('.cb-appbrand').forEach(b => b.onclick = async () => { await cbCall({ action: 'approve', ids: brands[b.dataset.brand].filter(p => p.status === 'planned').map(p => p.id) }); cbOpen(); });
+  body.querySelectorAll('.cb-pick').forEach(b => b.onclick = () => { CB.sel.has(b.dataset.id) ? CB.sel.delete(b.dataset.id) : CB.sel.add(b.dataset.id); cbWeek(body); });
+  cbSelBar();
+}
+function cbSelBar() {
+  const bar = document.getElementById('cb-selbar'); if (!bar) return;
+  const ids = [...CB.sel]; bar.style.display = ids.length ? 'flex' : 'none'; if (!ids.length) return;
+  const btn = (k, t) => '<button type="button" class="result-btn" data-act="' + k + '" style="flex:none;width:auto;padding:5px 10px;">' + t + '</button>';
+  bar.innerHTML = '<b style="font-size:12px;color:var(--L-text,#fff);">' + ids.length + ' selected</b>' + btn('approve', 'Approve') + btn('skip', 'Skip') + btn('unskip', 'Un-skip') + btn('delete', 'Delete')
+    + '<span style="font-size:11px;color:var(--muted);">Move to</span><input type="date" class="form-input" id="cb-moveday" style="width:auto;padding:5px 8px;">' + btn('move', 'Move') + btn('clear', 'Clear');
+  bar.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+    const act = b.dataset.act;
+    try {
+      if (act === 'clear') CB.sel.clear();
+      else if (act === 'move') { const day = document.getElementById('cb-moveday').value; if (!day) return; for (const id of ids) await cbCall({ action: 'move', id, day }); CB.sel.clear(); }
+      else { if (act === 'delete' && !confirm('Delete ' + ids.length + ' post' + (ids.length > 1 ? 's' : '') + ' from the board?')) return; await cbCall({ action: act, ids }); CB.sel.clear(); }
+    } catch (e) { alert(e.message); }
+    cbOpen();
+  });
+}
+
+// ---- Plan: clips × pages × days ----
+async function cbPlan(body) {
+  const [acc, clips, camps] = await Promise.all([pbCall({ action: 'accounts' }), cbCall({ action: 'clips' }), cbCall({ action: 'campaigns' })]);
+  const accounts = acc.accounts || [], groups = {};
+  accounts.forEach(a => { (groups[a.brand || ''] = groups[a.brand || ''] || []).push(a); });
+  const brandNames = Object.keys(groups).filter(Boolean).sort();
+  const active = (camps.campaigns || []).filter(c => c.status !== 'done');
+  const lab = t => '<div style="font-size:10.5px;font-weight:800;color:var(--muted);margin:12px 0 4px;">' + t + '</div>';
+  body.innerHTML = lab('CAMPAIGN')
+    + '<select class="form-input" id="cb-camp" style="max-width:420px;"><option value="">No campaign (the page’s own content)</option>' + active.map(c => '<option value="' + c.id + '">' + tmEsc(c.name) + (c.paid ? ' · paid' : '') + '</option>').join('') + '<option value="new">+ New campaign…</option></select>'
+    + '<div id="cb-newcamp" style="display:none;gap:6px;grid-template-columns:1fr 1fr;max-width:620px;margin-top:6px;"><input class="form-input" id="cb-nc-name" placeholder="Campaign name (e.g. Pap Chanel – Mic Drop)"><input class="form-input" id="cb-nc-artist" placeholder="Artist"><input class="form-input" id="cb-nc-link" placeholder="Link for the bio (https://…), optional" style="grid-column:1/-1;"><label style="font-size:12px;color:var(--L-text,#fff);display:flex;gap:6px;align-items:center;grid-column:1/-1;"><input type="checkbox" id="cb-nc-paid"> Paid by the artist (phones get the ad-label reminder, max 1 paid post per page per day)</label></div>'
+    + lab('CLIPS (FROM MY ASSETS)')
+    + (clips.clips.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px;max-height:220px;overflow:auto;">' + clips.clips.map((c, i) => '<label style="font-size:12px;color:var(--L-text,#fff);display:flex;gap:6px;align-items:center;min-width:0;"><input type="checkbox" class="cb-clip" data-i="' + i + '"> <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + tmEsc(c.name) + '">' + tmEsc(c.name) + '</span> <a href="' + tmEsc(c.url) + '" target="_blank" rel="noopener" style="color:var(--muted);font-size:10.5px;text-decoration:none;">▶</a></label>').join('') + '</div>'
+      : '<p style="font-size:12px;color:var(--muted);">No videos in My Assets yet. Finish a lyric video or clip first.</p>')
+    + '<div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span style="font-size:11px;color:var(--muted);">Clip type</span><select class="form-input" id="cb-type" style="width:auto;padding:5px 8px;"><option value="">—</option>' + ['performance', 'interview', 'behind the scenes', 'lyric', 'b-roll', 'merch', 'announcement', 'other'].map(t => '<option>' + t + '</option>').join('') + '</select></div>'
+    + lab('PAGES')
+    + '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + brandNames.map(b => '<button type="button" class="result-btn cb-pb" data-brand="' + tmEsc(b) + '" style="padding:5px 12px;font-size:11.5px;width:auto;flex:none;white-space:nowrap;">' + tmEsc(b) + ' (' + groups[b].length + ')</button>').join('') + '<button type="button" class="result-btn cb-pb" data-brand="-" style="padding:5px 12px;font-size:11.5px;width:auto;flex:none;">Clear</button></div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px;max-height:200px;overflow:auto;margin-top:6px;">' + accounts.map(a => '<label style="font-size:12px;color:var(--L-text,#fff);display:flex;gap:6px;align-items:center;min-width:0;"><input type="checkbox" class="cb-page" data-brand="' + tmEsc(a.brand || '') + '" value="' + a.id + '"> <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + tmEsc(a.name) + ' <span style="color:var(--muted);">· ' + a.phone_no + '</span></span></label>').join('') + '</div>'
+    + lab('WHEN')
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--L-text,#fff);">Start <input type="date" class="form-input" id="cb-start" value="' + cbLocalDay() + '" style="width:auto;padding:5px 8px;"> for <input type="number" class="form-input" id="cb-days" value="7" min="1" max="14" style="width:64px;padding:5px 8px;"> days, <input type="number" class="form-input" id="cb-per" value="3" min="1" max="28" style="width:64px;padding:5px 8px;"> posts per page</div>'
+    + lab('CAPTION') + '<textarea class="form-input" id="cb-cap" rows="3" maxlength="2200" placeholder="Caption with hashtags (tip: get one from Hooks & hashtags)"></textarea>'
+    + '<div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap;"><button type="button" class="result-btn primary" id="cb-go" style="flex:none;width:auto;padding:9px 18px;">Plan posts</button><span id="cb-count" style="font-size:12px;color:var(--muted);"></span></div>'
+    + '<div id="cb-out" style="font-size:12px;color:var(--muted);margin-top:8px;"></div>'
+    + '<div style="font-size:11px;color:var(--muted);margin-top:8px;">Each page gets different clips, never the same clip twice, at most 2 posts a day (1 if paid). Posts start as Planned until you approve them on the Week tab.</div>';
+  const campSel = document.getElementById('cb-camp');
+  campSel.onchange = () => { document.getElementById('cb-newcamp').style.display = campSel.value === 'new' ? 'grid' : 'none'; };
+  const count = () => {
+    const pages = body.querySelectorAll('.cb-page:checked').length, nclips = body.querySelectorAll('.cb-clip:checked').length, per = +document.getElementById('cb-per').value || 0;
+    document.getElementById('cb-count').textContent = pages && nclips ? 'Up to ' + pages * Math.min(per, nclips) + ' posts on ' + pages + ' page' + (pages > 1 ? 's' : '') : '';
+  };
+  body.querySelectorAll('.cb-page,.cb-clip,#cb-per').forEach(x => x.addEventListener('change', count));
+  body.querySelectorAll('.cb-pb').forEach(b => b.onclick = () => { const v = b.dataset.brand; body.querySelectorAll('.cb-page').forEach(x => { x.checked = v === '-' ? false : x.dataset.brand === v ? true : x.checked; }); count(); });
+  document.getElementById('cb-go').onclick = async () => {
+    const out = document.getElementById('cb-out'), go = document.getElementById('cb-go');
+    go.disabled = true; out.textContent = 'Planning…';
+    try {
+      let campaignId = campSel.value;
+      if (campaignId === 'new') {
+        const { campaign } = await cbCall({ action: 'campaign_save', name: document.getElementById('cb-nc-name').value, artist: document.getElementById('cb-nc-artist').value, linkUrl: document.getElementById('cb-nc-link').value, paid: document.getElementById('cb-nc-paid').checked });
+        campaignId = campaign.id;
+      }
+      const r = await cbCall({ action: 'plan', campaignId: campaignId || null, accountIds: [...body.querySelectorAll('.cb-page:checked')].map(x => x.value),
+        clips: [...body.querySelectorAll('.cb-clip:checked')].map(x => clips.clips[+x.dataset.i]), clipType: document.getElementById('cb-type').value,
+        caption: document.getElementById('cb-cap').value, startDate: document.getElementById('cb-start').value, days: +document.getElementById('cb-days').value, postsPerPage: +document.getElementById('cb-per').value });
+      out.innerHTML = '✓ Planned ' + r.planned + ' post' + (r.planned === 1 ? '' : 's') + '.' + (r.skipped.length ? ' Fewer on ' + r.skipped.length + ' page' + (r.skipped.length > 1 ? 's' : '') + ': ' + r.skipped.slice(0, 6).map(s => tmEsc(s.page) + ' (' + tmEsc(s.reason) + ')').join(', ') + (r.skipped.length > 6 ? '…' : '') : '')
+        + ' <button type="button" class="result-btn" style="flex:none;width:auto;padding:4px 10px;display:inline-flex;" onclick="CB.tab=\'week\';CB.week=cbMonday(document.getElementById(\'cb-start\').value||cbLocalDay());cbOpen();">Review the week</button>';
+    } catch (e) { out.textContent = e.message; }
+    go.disabled = false;
+  };
+}
+
+// ---- Campaigns: status, taps, edit ----
+async function cbCamps(body) {
+  const { campaigns } = await cbCall({ action: 'campaigns' });
+  body.innerHTML = campaigns.length ? campaigns.map(c => {
+    const n = c.counts || {}, total = Object.values(n).reduce((a, b) => a + b, 0);
+    return '<div style="padding:12px;border:0.5px solid var(--border);border-radius:12px;margin-bottom:8px;display:grid;gap:6px;' + (c.status === 'done' ? 'opacity:.6;' : '') + '">'
+      + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><b style="color:var(--L-text,#fff);font-size:14px;">' + tmEsc(c.name) + '</b>' + (c.artist ? '<span style="font-size:12px;color:var(--muted);">' + tmEsc(c.artist) + '</span>' : '') + (c.paid ? '<span style="font-size:10px;font-weight:800;background:#FFC83D22;color:var(--L-amber,#FFC83D);border-radius:99px;padding:2px 8px;">PAID</span>' : '') + (c.status === 'done' ? cbChip('skipped').replace('Skipped', 'Done') : '') + '</div>'
+      + '<div style="font-size:12px;color:var(--L-text2,#e8e8f5);">' + total + ' posts · ' + ['planned', 'approved', 'sent', 'posted', 'skipped'].filter(k => n[k]).map(k => n[k] + ' ' + CB_STATUS[k][0].toLowerCase()).join(' · ') + (c.link_url ? ' · <b>' + c.taps + '</b> bio-link tap' + (c.taps === 1 ? '' : 's') : '') + '</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><input class="form-input cb-ce" data-id="' + c.id + '" data-k="name" value="' + tmEsc(c.name) + '"><input class="form-input cb-ce" data-id="' + c.id + '" data-k="artist" value="' + tmEsc(c.artist || '') + '" placeholder="Artist"><input class="form-input cb-ce" data-id="' + c.id + '" data-k="link_url" value="' + tmEsc(c.link_url || '') + '" placeholder="Link for the bio (https://…)" style="grid-column:1/-1;"></div>'
+      + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><label style="font-size:12px;color:var(--L-text,#fff);display:flex;gap:6px;align-items:center;"><input type="checkbox" class="cb-ce" data-id="' + c.id + '" data-k="paid"' + (c.paid ? ' checked' : '') + '> Paid by the artist</label><label style="font-size:12px;color:var(--L-text,#fff);display:flex;gap:6px;align-items:center;"><input type="checkbox" class="cb-ce" data-id="' + c.id + '" data-k="done"' + (c.status === 'done' ? ' checked' : '') + '> Finished</label></div></div>';
+  }).join('') : '<p style="color:var(--muted);font-size:12px;">No campaigns yet. Start one from Plan posts.</p>';
+  body.querySelectorAll('.cb-ce').forEach(i => i.onchange = async () => {
+    const c = campaigns.find(x => x.id === i.dataset.id), k = i.dataset.k;
+    if (k === 'paid') c.paid = i.checked; else if (k === 'done') c.status = i.checked ? 'done' : 'active'; else c[k] = i.value.trim();
+    try { await cbCall({ action: 'campaign_save', id: c.id, name: c.name, artist: c.artist, paid: c.paid, linkUrl: c.link_url, status: c.status }); i.style.borderColor = 'var(--neon)'; setTimeout(() => i.style.borderColor = '', 1200); }
+    catch (e) { i.style.borderColor = '#FF3B6B'; alert(e.message); }
+  });
+}
+async function cbInit() {
+  try { await cbCall({ action: 'ping' }); document.querySelectorAll('.cb-gate').forEach(el => { el.style.display = ''; }); } catch (e) {}
+}
+cbInit();
 async function tmInit() {
   try {
     const d = await (await fetch('/api/team', { headers: await authHeaders() })).json();

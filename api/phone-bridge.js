@@ -50,7 +50,7 @@ export default async function handler(req, res) {
       }
       if (b.action === 'next') {
         await db('phone_bridges?owner_id=eq.' + owner, { method: 'PATCH', body: { last_seen: new Date().toISOString() } });
-        const jobs = (await db('phone_jobs?owner_id=eq.' + owner + '&status=eq.pending&order=created_at.asc&limit=5&select=id,device_ids,video_url,file_name,caption,note,ai,targets')) || [];
+        const jobs = (await db('phone_jobs?owner_id=eq.' + owner + '&status=eq.pending&order=created_at.asc&limit=5&select=id,device_ids,video_url,file_name,caption,note,ai,paid,targets')) || [];
         for (const j of jobs) await db('phone_jobs?id=eq.' + j.id + '&status=eq.pending', { method: 'PATCH', body: { status: 'sent', updated_at: new Date().toISOString() } });
         return res.json({ jobs });
       }

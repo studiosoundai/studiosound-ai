@@ -67,5 +67,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/go/:code",
+      "destination": "/api/go?c=:code"
+    }
   ]
 }
