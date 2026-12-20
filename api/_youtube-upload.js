@@ -11,6 +11,7 @@ export function metadata(input, now = Date.now()) {
   if (!['private','unlisted','public','scheduled'].includes(visibility)) fail('Choose a visibility.');
   if (!Number.isSafeInteger(size) || size < 1 || !/^video\/(mp4|quicktime|webm)$/.test(mime)) fail('Select an MP4, MOV or WebM video.');
   const status = {privacyStatus:visibility === 'scheduled' ? 'private' : visibility,selfDeclaredMadeForKids:audience};
+  if (input.ai === true) status.containsSyntheticMedia = true;   // YouTube's altered or synthetic content disclosure
   if (visibility === 'scheduled') {
     if (!Number.isFinite(Date.parse(due)) || Date.parse(due) <= now) fail('Choose a future release time.');
     status.publishAt = new Date(due).toISOString();

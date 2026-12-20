@@ -41,8 +41,8 @@ function ownClip(url, owner) {
 }
 const bad = (message, status = 400) => Object.assign(Error(message), { httpStatus: status });
 function visible(row) {
-  const { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id, clip_index, collaborators } = row;
-  return { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id: series_id || null, clip_index: clip_index ?? null, collaborators: collaborators || '' };
+  const { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id, clip_index, collaborators, ai } = row;
+  return { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id: series_id || null, clip_index: clip_index ?? null, collaborators: collaborators || '', ai: !!ai };
 }
 function values(b, owner) {
   if (!DESTINATIONS.includes(b.destination) || !PLATFORMS.includes(b.platform) || typeof b.caption !== 'string' || !b.caption.trim() || b.caption.length > 2200)
@@ -52,7 +52,7 @@ function values(b, owner) {
   if (b.due_at && !Number.isFinite(Date.parse(b.due_at))) throw bad('Choose a valid posting time.');
   const path = b.media_path || '';
   if (path && (typeof path !== 'string' || !path.startsWith(owner + '/') || !path.endsWith('.jpg') || !uuid.test(path.slice(owner.length + 1, -4)) || media)) throw bad('Attach your own cover or a public media link, not both.');
-  return { destination: b.destination, platform: b.platform, caption: b.caption.trim(), media_url: media, media_path: path, due_at: b.due_at ? new Date(b.due_at).toISOString() : null, collaborators: b.platform === 'instagram' ? collabs(b.collaborators) : '' };
+  return { destination: b.destination, platform: b.platform, caption: b.caption.trim(), media_url: media, media_path: path, due_at: b.due_at ? new Date(b.due_at).toISOString() : null, collaborators: b.platform === 'instagram' ? collabs(b.collaborators) : '', ai: b.ai === true };   // ai: realistic AI visuals, labeled on the platform
 }
 // Instagram collab post: up to 3 @handles (Instagram's limit), stored as "a,b,c"
 function collabs(v) {
@@ -261,7 +261,7 @@ export default async function handler(req, res) {
         caption: c.caption, media_url: c.url, media_path: '', due_at: c.due_at, status: 'submitting', channel_id: t.id, channel_label: t.label, ...by })));
       await db(table, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: rows });
       await pool(plan, 4, async (c, i) => {
-        let results; try { results = await scheduleClip({ key: b.series + '-' + i, caption: c.caption, media_url: c.url, due_at: c.due_at, targets, owner, destination: b.destination }); } catch (e) { results = null; }
+        let results; try { results = await scheduleClip({ key: b.series + '-' + i, caption: c.caption, media_url: c.url, due_at: c.due_at, targets, owner, destination: b.destination, ai: b.ai === true }); } catch (e) { results = null; }
         for (const t of targets) await db(series + '&clip_index=eq.' + i + '&platform=eq.' + t.platform, { method: 'PATCH', body: results ? results[t.platform] : { status: 'unconfirmed' } });
       });
       return res.json({ posts: ((await db(series + '&order=clip_index.asc')) || []).map(visible) });

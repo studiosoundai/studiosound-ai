@@ -375,6 +375,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
 <div class="ytPick" style="grid-column:1/-1"><button type="button" id="ytPickOpen">Or choose from my StudioSound videos</button><div id="ytPickList" hidden></div><p id="ytFileNote" role="status"></p></div>
 <label>Title<input id="ytTitle" required maxlength="100"></label><label>Description<textarea id="ytDescription" maxlength="5000"></textarea></label>
 <label>Audience<select id="ytAudience" required><option value="">Choose audience</option><option value="no">Not made for kids</option><option value="yes">Made for kids</option></select></label>
+<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="ytAi" style="width:auto;margin:0;"> Contains realistic AI-generated visuals <span class="help">(YouTube shows its “altered or synthetic content” label)</span></label>
 <label>Visibility<select id="ytVisibility"><option value="private">Private</option><option value="unlisted">Unlisted</option><option value="public">Public now</option><option value="scheduled">Schedule public release</option></select></label>
 <label id="ytScheduled" hidden>Release time on this device<input id="ytTime" type="datetime-local"></label></fieldset>
 <button id="ytUpload" type="submit">Approve and upload</button><button type="button" id="ytReset" hidden>Start another upload</button></form>
@@ -442,6 +443,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <label>Or paste a public link<input id="postMedia" type="url" placeholder="https://… (.jpg, .png or .mp4)" maxlength="2500"></label>
     <div class="crewLinks"><button type="button" id="useKaiArt" hidden>Attach Kai’s cover</button><button type="button" id="removeKaiArt" hidden>Remove cover</button><span id="postAttachment"></span></div>
     <label id="postCollabWrap">Collab with <span class="help">(Instagram, up to 3 usernames; they accept the invite in Instagram)</span><input id="postCollab" placeholder="@stoponedistribution, @producer" maxlength="100"></label>
+    <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="postAi" style="width:auto;margin:0;"> AI-generated visuals <span class="help">(adds the AI label on TikTok and YouTube; on Instagram and Facebook Dev adds “Visuals made with AI.” to the caption)</span></label>
     <label>Posting time <span id="postZone"></span><input id="postTime" type="datetime-local"></label>
     <div class="crewLinks"><button type="button" id="postSave">Save draft</button><button type="button" id="postNew">New post</button></div>
     <p id="postMessage" role="status"></p><h4>Posting queue</h4><div id="postRows"></div>
@@ -1645,7 +1647,7 @@ function postTimeLocal(iso){if(!iso)return '';const dt=new Date(iso);return new 
 function postFields(){
   const time=$('postTime').value;
   const ig=$('postPlatform').value==='instagram';
-  return {destination:$('postAudience').value,platform:$('postPlatform').value,caption:$('postText').value.trim(),media_url:$('postMedia').value.trim(),media_path:attachedCover,due_at:time?new Date(time).toISOString():null,collaborators:ig?$('postCollab').value.split(/[\s,]+/).map(h=>h.replace(/^@/,'').toLowerCase()).filter(Boolean).join(','):''};
+  return {destination:$('postAudience').value,platform:$('postPlatform').value,caption:$('postText').value.trim(),media_url:$('postMedia').value.trim(),media_path:attachedCover,ai:$('postAi').checked||/\/assets\/(originals\/|[^/]+\/clip-)/.test($('postMedia').value),due_at:time?new Date(time).toISOString():null,collaborators:ig?$('postCollab').value.split(/[\s,]+/).map(h=>h.replace(/^@/,'').toLowerCase()).filter(Boolean).join(','):''};
 }
 function setComposer(record=null){
   composerVersion++;attachedCover=record?.media_path||'';
@@ -1654,6 +1656,7 @@ function setComposer(record=null){
   $('postPlatform').value=record?.platform||'instagram';$('postText').value=record?.caption||'';
   $('postMedia').value=record?.media_url||'';$('postTime').value=postTimeLocal(record?.due_at);
   $('postCollab').value=(record?.collaborators||'').split(',').filter(Boolean).map(h=>'@'+h).join(', ');
+  $('postAi').checked=!!(record?.ai||record?.media_path);   // Kai's covers are AI art
   $('postSave').textContent=record?'Save changes':'Save draft';
 }
 function suggestedCaption(){
@@ -1857,7 +1860,7 @@ $('useKaiArt').onclick=async()=>{
     const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
     const blob=await new Promise(resolve=>c.toBlob(resolve,'image/jpeg',.92));
     if(!current()||!blob)return;const path=await rt.archive.attach(blob);if(!current())return;
-    attachedCover=path;$('postMedia').value='';$('postMessage').textContent='Cover attached. Save your draft.';paintPosts();
+    attachedCover=path;$('postMedia').value='';$('postAi').checked=true;$('postMessage').textContent='Cover attached. Save your draft.';paintPosts();
   }catch(e){if(current())$('postMessage').textContent=e.message;}
 };
 
@@ -2146,7 +2149,7 @@ function createYouTubeDesk() {
         if(!file||!file.size||!title||!channel||!el('ytAudience').value)throw Error('Choose a video, title, audience and connected channel.');
         const due=visibility==='scheduled'?new Date(el('ytTime').value):null;
         if(due&&!(due.getTime()>Date.now()))throw Error('Choose a future release time.');
-        active={file,body:{id:crypto.randomUUID(),channel,title,description:el('ytDescription').value,size:file.size,mime:file.type,audience:el('ytAudience').value==='yes',visibility,due:due?.toISOString()}};
+        active={file,body:{id:crypto.randomUUID(),channel,title,description:el('ytDescription').value,size:file.size,mime:file.type,audience:el('ytAudience').value==='yes',ai:!!el('ytAi')?.checked,visibility,due:due?.toISOString()}};
       }
       paint();const job=active, common={id:job.body.id,channel:job.body.channel};
       el('ytTransfer').textContent='Checking upload position…';
@@ -4078,7 +4081,7 @@ draw();
    const rep=await rt().youtube.report(),channel=rep?.link?.channel_id;if(!channel)throw Error('Connect YouTube in the Song Report Card first.');
    const file=mem.wide||await fileFrom(run.steps.lyric_wide.out.url,'lyric-video-wide.mp4');
    const due=new Date(run.plan.release_date+'T00:00:00');if(due<=new Date())throw Error('The release time has passed; upload it from Dev’s desk instead.');
-   const body={id:run.steps.youtube?.out?.uploadId||crypto.randomUUID(),channel,title:(s.artist+' - '+run.plan.song+' (Lyric Video)').slice(0,100),description:run.plan.song+' by '+s.artist+'. Out '+prettyDay(run.plan.release_date)+'.',size:file.size,mime:file.type||'video/mp4',audience:false,visibility:'scheduled',due:due.toISOString()};
+   const body={id:run.steps.youtube?.out?.uploadId||crypto.randomUUID(),channel,title:(s.artist+' - '+run.plan.song+' (Lyric Video)').slice(0,100),description:run.plan.song+' by '+s.artist+'. Out '+prettyDay(run.plan.release_date)+'.',size:file.size,mime:file.type||'video/mp4',audience:false,ai:!coverFile&&!!run.steps.cover?.out?.square,visibility:'scheduled',due:due.toISOString()};
    await mark('youtube','running','Uploading',{uploadId:body.id});
    let reply=await rt().youtube.publish({action:'begin',...body});
    while(!reply.videoId){const off=reply.offset;if(!Number.isSafeInteger(off)||off<0||off>=file.size)throw Error('YouTube paused the upload. Continue to resume.');
@@ -4106,7 +4109,7 @@ draw();
    const first=p.clips_start&&p.clips_start>=todayLocal()?p.clips_start:p.release_date;
    const clips=urls.map((u,i)=>{const day=addDays(first,i),out=day>=p.release_date;return {url:u,caption:'“'+p.song+'” '+(out?'out now. Link in bio.':'drops '+prettyDay(p.release_date)+'.'),due_at:new Date(day+'T18:00:00').toISOString()};});
    say('Dev · scheduling the clips…');
-   const r=await rt().posts({action:'clips',release:scope,series,destination:'artist_own_page',platforms,approved:true,clips});
+   const r=await rt().posts({action:'clips',release:scope,series,destination:'artist_own_page',platforms,approved:true,clips,ai:!coverFile&&!!run.steps.cover?.out?.square});
    const bad=(r.posts||[]).filter(x=>['failed','unconfirmed'].includes(x.status)).length;
    return {note:clips.length+' clips, 6 PM daily from '+prettyDay(first)+' to '+platforms.map(x=>({instagram:'Instagram',facebook:'Facebook',youtube:'Shorts',tiktok:'TikTok'})[x]).join(', ')+(bad?' · '+bad+' need checking in Dev’s desk':''),
     out:{series,urls,need:missing.length?'Connect '+missing.map(x=>({instagram:'Instagram',facebook:'Facebook',youtube:'YouTube',tiktok:'TikTok'})[x]).join(', ')+' in Dev’s desk to add '+(missing.length>1?'them':'it')+' to the clip drops.':''}};

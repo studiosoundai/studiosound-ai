@@ -42,7 +42,7 @@ export default async function handler(req, res) {
       }
       if (b.action === 'next') {
         await db('phone_bridges?owner_id=eq.' + owner, { method: 'PATCH', body: { last_seen: new Date().toISOString() } });
-        const jobs = (await db('phone_jobs?owner_id=eq.' + owner + '&status=eq.pending&order=created_at.asc&limit=5&select=id,device_ids,video_url,file_name,caption,note')) || [];
+        const jobs = (await db('phone_jobs?owner_id=eq.' + owner + '&status=eq.pending&order=created_at.asc&limit=5&select=id,device_ids,video_url,file_name,caption,note,ai')) || [];
         for (const j of jobs) await db('phone_jobs?id=eq.' + j.id + '&status=eq.pending', { method: 'PATCH', body: { status: 'sent', updated_at: new Date().toISOString() } });
         return res.json({ jobs });
       }
@@ -82,7 +82,7 @@ export default async function handler(req, res) {
       const name = String(b.name || 'clip').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'clip';
       const [job] = (await db('phone_jobs', { method: 'POST', headers: { Prefer: 'return=representation' }, body: {
         owner_id: owner, device_ids: ids.join(','), video_url: videoUrl, file_name: 'studiosound-' + name + '-' + Date.now().toString(36) + '.' + ext,
-        caption: String(b.caption || '').slice(0, 2200), note: b.note ? String(b.note).slice(0, 120) : null } })) || [];
+        caption: String(b.caption || '').slice(0, 2200), note: b.note ? String(b.note).slice(0, 120) : null, ai: b.ai === true } })) || [];
       return res.json({ job });
     }
     if (b.action === 'jobs') {

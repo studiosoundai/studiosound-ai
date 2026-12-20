@@ -7077,23 +7077,24 @@ async function lvLoadAudio(input) {
 }
 
 let lvBgList = [], lvBgIdx = 0;   // a storyline: clips that play in order behind the song
+let lvBgAi = false;   // the background is AI-made (Originals, custom clips): posts get the platform's AI label
 function lvBgSource() {   // what's behind the lyrics: a storyline, a looping b-roll video, else the cover image
   if (lvBgList.length) { const v = lvBgList[lvBgIdx]; if (v && v.readyState >= 2 && v.videoWidth) return { el: v, width: v.videoWidth, height: v.videoHeight }; }
   if (lvBgVideo && lvBgVideo.readyState >= 2 && lvBgVideo.videoWidth) return { el: lvBgVideo, width: lvBgVideo.videoWidth, height: lvBgVideo.videoHeight };
   if (lvBgImg) return { el: lvBgImg, width: lvBgImg.width, height: lvBgImg.height };
   return null;
 }
-function lvSetBgVideo(url, label) {
+function lvSetBgVideo(url, label, ai) {
   return new Promise((ok, no) => {
     const v = document.createElement('video');
     v.crossOrigin = 'anonymous'; v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
     v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
-    v.onloadeddata = () => { if (lvBgVideo && lvBgVideo !== v) { try { lvBgVideo.pause(); } catch (e) {} } lvClearStory(); lvBgVideo = v; v.play().catch(() => {}); document.getElementById('lv-bg-label').textContent = '✓ ' + label; lvRefresh(); ok(v); };
+    v.onloadeddata = () => { if (lvBgVideo && lvBgVideo !== v) { try { lvBgVideo.pause(); } catch (e) {} } lvClearStory(); lvBgVideo = v; lvBgAi = !!ai; v.play().catch(() => {}); document.getElementById('lv-bg-label').textContent = '✓ ' + label; lvRefresh(); ok(v); };
     v.onerror = () => no(new Error('That video didn’t load.'));
     v.src = url;
   });
 }
-function lvClearBgVideo() { if (lvBgVideo) { try { lvBgVideo.pause(); } catch (e) {} } lvBgVideo = null; lvClearStory(); }
+function lvClearBgVideo() { if (lvBgVideo) { try { lvBgVideo.pause(); } catch (e) {} } lvBgVideo = null; lvClearStory(); lvBgAi = false; }
 function lvClearStory() { lvBgList.forEach(v => { try { v.pause(); } catch (e) {} }); lvBgList = []; lvBgIdx = 0; }
 function lvStoryNext() {
   if (!lvBgList.length) return;
@@ -7118,7 +7119,7 @@ async function lvSetBgStory(clips, name) {
   if (lvBgVideo) { try { lvBgVideo.pause(); } catch (e) {} lvBgVideo = null; }
   lvClearStory();
   list.forEach(v => { v.onended = () => { if (lvBgList.includes(v)) lvStoryNext(); }; });
-  lvBgList = list; lvBgIdx = 0; list[0].play().catch(() => {});
+  lvBgList = list; lvBgIdx = 0; lvBgAi = true; list[0].play().catch(() => {});
   document.getElementById('lv-bg-label').textContent = '✓ Story: ' + name + ' (' + list.length + ' clips play in order, then repeat)';
   lvRefresh();
 }
@@ -7127,7 +7128,7 @@ function lvLoadBg(input) {
   const f0 = input.files[0];
   if (/^video\//.test(f0.type || '')) {
     if (f0.size > 200 * 1048576) { document.getElementById('lv-bg-label').textContent = 'That video is over 200MB. Trim it to a short loop first.'; return; }
-    lvSetBgVideo(URL.createObjectURL(f0), f0.name + ' (loops behind your lyrics)').catch(e => { document.getElementById('lv-bg-label').textContent = e.message; });
+    lvSetBgVideo(URL.createObjectURL(f0), f0.name + ' (loops behind your lyrics)', false).catch(e => { document.getElementById('lv-bg-label').textContent = e.message; });
     return;
   }
   lvClearBgVideo();
@@ -7658,6 +7659,7 @@ async function lvBrollSearch() {
     try { if (ro && ro.ok) originals = (await ro.json()).clips || []; } catch (e) {}
     const stories = {};
     originals.filter(o => o.story).forEach(o => { (stories[o.story] = stories[o.story] || []).push(o); });
+    d.hits.forEach(h => { h.ai = /\b(ai|a\.i\.|ai[- ]generated|generative|midjourney|stable diffusion|sora|runway)\b/i.test(h.tags || ''); });
     d.hits = originals.map(o => ({ id: 'o-' + o.id, oid: o.id, original: true, status: o.status, story: o.story, part: o.part, url: o.url, preview: o.url, thumb: '', duration: Math.round(o.seconds || 10), tags: o.title + ', ' + o.tags, by: 'StudioSound', page: '' })).concat(d.hits);
     window._lvStories = Object.entries(stories).filter(([, cs]) => cs.length > 1).map(([name, cs]) => ({ name, clips: cs.sort((a, b) => (a.part || 0) - (b.part || 0)) }));
     if (!d.hits.length) { grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12px;">Nothing for that. Try a simpler word like “rain” or “lights”.</div>'; return; }
@@ -7666,7 +7668,7 @@ async function lvBrollSearch() {
       const c = document.createElement('button'); c.type = 'button';
       c.style.cssText = 'grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--neon);border-radius:8px;cursor:pointer;background:rgba(0,255,209,.08);color:var(--L-text,#fff);font-family:inherit;text-align:left;';
       const pend = st.clips.some(x => x.status === 'pending');
-      c.innerHTML = '<span style="font-size:18px;">🎬</span><span style="flex:1;"><b style="font-size:12.5px;">Story: ' + tmEsc(st.name) + '</b><br><span style="font-size:11px;color:var(--muted);">' + st.clips.length + ' clips play in order behind your song' + (pend ? ' · some need review' : '') + '</span></span><span style="font-size:11px;font-weight:800;color:var(--neon);">Use story</span>';
+      c.innerHTML = '<span style="font-size:18px;">🎬</span><span style="flex:1;"><b style="font-size:12.5px;">Story: ' + tmEsc(st.name) + '</b> <span style="font-size:9px;font-weight:800;color:#05050a;background:var(--neon);padding:1px 5px;border-radius:4px;">AI</span><br><span style="font-size:11px;color:var(--muted);">' + st.clips.length + ' clips play in order behind your song' + (pend ? ' · some need review' : '') + '</span></span><span style="font-size:11px;font-weight:800;color:var(--neon);">Use story</span>';
       c.onclick = () => { document.querySelectorAll('#lv-broll-grid button').forEach(b => b.style.outline = ''); c.style.outline = '2px solid var(--neon)'; lvSetBgStory(st.clips, st.name); };
       grid.appendChild(c);
     });
@@ -7680,8 +7682,9 @@ async function lvBrollSearch() {
       img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
       const dur = document.createElement('span'); dur.textContent = h.duration + 's'; dur.style.cssText = 'position:absolute;right:4px;bottom:3px;font-size:10px;font-weight:700;color:#fff;background:rgba(0,0,0,.6);padding:1px 4px;border-radius:4px;';
       c.append(img, dur);
+      if (!h.original) { const st = document.createElement('span'); st.textContent = h.ai ? 'Stock · AI' : 'Stock'; st.style.cssText = 'position:absolute;left:4px;top:3px;font-size:9px;font-weight:800;color:#05050a;background:' + (h.ai ? '#FFC83D' : 'rgba(255,255,255,.85)') + ';padding:1px 5px;border-radius:4px;'; c.appendChild(st); }
       if (h.original) {
-        const tag = document.createElement('span'); tag.textContent = (h.status === 'pending' ? 'Original · needs review' : 'StudioSound Original') + (h.story ? ' · ' + h.story + ' ' + (h.part || '') : '');
+        const tag = document.createElement('span'); tag.textContent = (h.status === 'pending' ? 'Original · needs review' : 'AI · StudioSound Original') + (h.story ? ' · ' + h.story + ' ' + (h.part || '') : '');
         tag.style.cssText = 'position:absolute;left:4px;top:3px;font-size:9px;font-weight:800;color:#05050a;background:' + (h.status === 'pending' ? '#FFC83D' : 'var(--neon)') + ';padding:1px 5px;border-radius:4px;';
         c.appendChild(tag);
         if (h.status === 'pending') {
@@ -7719,7 +7722,7 @@ async function lvMakeClip() {
       return;
     }
     if (!r.ok || !d.clip) { st.textContent = d.error || 'That clip didn’t come out. Try again.'; return; }
-    await lvSetBgVideo(d.clip.url, 'Your clip (loops behind your lyrics)');
+    await lvSetBgVideo(d.clip.url, 'Your clip (loops behind your lyrics)', true);
     try { saveAsset('Custom Clip', d.clip.title, null, { videoUrl: d.clip.url, scene: q }); } catch (e) {}
     st.innerHTML = '✓ Done. It’s behind your lyrics now and saved in My Assets. <a href="' + tmEsc(d.clip.url) + '" target="_blank" rel="noopener" style="color:var(--L-ink,var(--neon));font-weight:700;">Download</a>';
   } catch (e) { clearInterval(tick); st.textContent = 'That clip didn’t come out. Try again.'; }
@@ -7730,7 +7733,7 @@ async function lvBrollPick(h, el) {
   el.style.outline = '2px solid var(--neon)';
   const label = 'B-roll: ' + (h.tags.split(',')[0] || 'clip');
   document.getElementById('lv-bg-label').textContent = 'Loading the clip…';
-  try { await lvSetBgVideo(lvBrollSaved[h.id] || h.url, label + ' (loops behind your lyrics)'); }
+  try { await lvSetBgVideo(lvBrollSaved[h.id] || h.url, label + ' (loops behind your lyrics)', !!(h.original || h.ai)); }
   catch (e) { document.getElementById('lv-bg-label').textContent = e.message; return; }
   // keep our own copy in My Assets (Pixabay asks apps not to hotlink)
   if (h.original || lvBrollSaved[h.id] || !currentUser) return;
@@ -7799,6 +7802,7 @@ async function lvPostPanel(videoUrl, seconds, shape) {
     + '<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-top:6px;"><input type="checkbox" id="lv-ptags" checked> Add each platform’s hashtags</label></div>'
     + '<div class="form-row"><div class="form-group" style="margin:0;"><span class="form-label">When</span><select class="form-select" id="lv-pwhen" onchange="document.getElementById(\'lv-pat\').style.display=this.value===\'later\'?\'\':\'none\'"><option value="now">Right after I approve</option><option value="later">Pick a time</option></select></div>'
     + '<div class="form-group" style="margin:0;"><span class="form-label">&nbsp;</span><input class="form-input" type="datetime-local" id="lv-pat" style="display:none;"></div></div>'
+    + '<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--L-text,#fff);"><input type="checkbox" id="lv-pai"' + (window._lvExportAi ? ' checked' : '') + '> AI-generated visuals <span style="color:var(--muted);">(adds the AI label on TikTok and YouTube; Instagram and Facebook get “Visuals made with AI.” in the caption)</span></label>'
     + '<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--L-text,#fff);"><input type="checkbox" id="lv-pnotify" checked> Email me the link when it’s live</label>'
     + '<button type="button" class="gen-btn" id="lv-pgo" onclick="lvPostReview()">Review &amp; post</button>'
     + '<div id="lv-pstatus" style="font-size:12px;color:var(--muted);"></div></div>';
@@ -7851,7 +7855,7 @@ async function lvPostGo() {
   for (const p of c.picked) {
     try {
       const id = crypto.randomUUID();
-      const saved = await lvPosts({ action: 'save', release: c.release, id, destination: c.dest, platform: p, caption: lvCaptionFor(p), media_url: c.videoUrl, due_at: c.due ? c.due.toISOString() : null });
+      const saved = await lvPosts({ action: 'save', release: c.release, id, destination: c.dest, platform: p, caption: lvCaptionFor(p), media_url: c.videoUrl, due_at: c.due ? c.due.toISOString() : null, ai: !!(document.getElementById('lv-pai') || {}).checked });
       const r = await lvPosts({ action: 'schedule', release: c.release, id, revision: saved.post.revision, channel_id: c.byPlat[p].id, approved: true });
       done.push({ p, id, post: r.post });
     } catch (e) { failed.push(LV_PLAT[p] + ': ' + e.message); }
@@ -7939,7 +7943,7 @@ async function pbOffer(boxId, url, captionFn, name) {
     const ids = [...document.querySelectorAll('#' + boxId + ' .pb-ph:checked')].map(x => x.value), out = document.getElementById(boxId + '-st');
     if (!ids.length) { out.textContent = 'Pick at least one phone.'; return; }
     try {
-      const { job } = await pbCall({ action: 'send', deviceIds: ids, videoUrl: url, caption: captionFn ? captionFn() : '', name, note: name });
+      const { job } = await pbCall({ action: 'send', deviceIds: ids, videoUrl: url, caption: captionFn ? captionFn() : '', name, note: name, ai: !!window._lvExportAi });
       out.textContent = 'Queued for ' + ids.length + ' phone' + (ids.length > 1 ? 's' : '') + '. Waiting for the studio PC…';
       for (let i = 0; i < 40; i++) {
         await new Promise(r => setTimeout(r, 6000));
@@ -8033,7 +8037,7 @@ async function lvRun(record) {
           else console.error('video upload', upErr);
         }
       } catch(e) { console.error('video upload', e); }
-      saveAsset('Lyric Video', lvName, lvSnap, {videoUrl: videoUrl, lines: lvLines().length, font: document.getElementById('lv-font').value, color: document.getElementById('lv-color').value, shape: lvShape(), seconds: Math.round(lvPlayDur)});
+      saveAsset('Lyric Video', lvName, lvSnap, {videoUrl: videoUrl, lines: lvLines().length, font: document.getElementById('lv-font').value, color: document.getElementById('lv-color').value, shape: lvShape(), seconds: Math.round(lvPlayDur), ai: lvBgAi});
       addRecent(null, lvName, 'Lyric Video', lvSnap);
       if (window._lvAutoDone) window._lvAutoDone({ videoUrl, blob, ext, seconds: Math.round(lvPlayDur) });
       const sizeMB = (blob.size / 1048576).toFixed(1);
@@ -8046,6 +8050,7 @@ async function lvRun(record) {
         + lvSaveButtonsHtml()
         + (isMp4 ? '' : '<div style="color:var(--L-amber,#ffcf6b);margin-top:8px;">This browser can only record WebM, which some phones and apps won\'t open. For an MP4 that plays everywhere, export in Chrome or Safari.</div>')
         + '<div style="margin-top:8px;"><a onclick="lvToPlan()" style="color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;">Next: plan the rollout →</a></div>';
+      window._lvExportAi = lvBgAi;
       if (videoUrl && !window._lvQuiet) lvPostPanel(videoUrl, Math.round(lvPlayDur), lvShape()).catch(e => console.error('post panel', e));
       if (videoUrl && !window._lvQuiet) pbOffer('lv-phones', videoUrl, () => { const c = document.getElementById('lv-pc'); return c ? c.value : ''; }, document.getElementById('lv-title').value.trim() || 'lyric-video').catch(() => {});
     };
