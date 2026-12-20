@@ -130,11 +130,9 @@ async function upload(teamId, url) {
 }
 // Per-platform options: videos go out as Reels on Instagram and Facebook, as Shorts on YouTube.
 // ai: realistic AI visuals get the platform's own AI label (TikTok isAiGenerated, YouTube containsSyntheticMedia).
-// bundle.social has no AI label for Instagram/Facebook yet, so there the caption says it plainly.
-const AI_LINE = 'Visuals made with AI.';
+// (bundle.social has no AI label for Instagram/Facebook yet; captions are left as the artist wrote them.)
 function platformData(platform, caption, uploadIds, video, collaborators, ai) {
-  let text = caption;
-  if (ai && (platform === 'instagram' || platform === 'facebook') && !/made with ai/i.test(caption)) text = (caption + '\n\n' + AI_LINE).slice(0, 2200);
+  const text = caption;
   const collab = String(collaborators || '').split(',').filter(Boolean).slice(0, 3);   // Instagram Collab: invited accounts accept in the app
   if (platform === 'instagram') return { type: video ? 'REEL' : 'POST', text, uploadIds, ...(video ? { shareToFeed: true } : {}), ...(collab.length ? { collaborators: collab } : {}) };
   if (platform === 'facebook') return { type: video ? 'REEL' : 'POST', text, uploadIds };
