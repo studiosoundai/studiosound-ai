@@ -1901,6 +1901,7 @@ body{overflow:auto;height:auto;}
           <button class="gen-btn" id="lv-export" onclick="lvExport()"><i class="ti ti-download"></i> Export Video</button>
           <div id="lv-export-status" style="color:var(--muted);font-size:11px;margin-top:8px;"></div>
           <div id="lv-post" style="display:none;margin-top:12px;"></div>
+          <div id="lv-phones" style="display:none;margin-top:12px;"></div>
           <div class="mx-note ss-tag-note" style="display:none;"></div>
         </div>
         <div class="gen-panel">
@@ -1942,6 +1943,17 @@ body{overflow:auto;height:auto;}
           <button class="result-btn primary mg-own-only" onclick="managePlan()"><i class="ti ti-crown"></i> Manage Plan</button>
         </div>
         <div style="color:var(--muted);font-size:11px;margin-top:10px;" id="settings-msg"></div>
+      </div>
+      <div class="gen-panel" style="max-width:720px;margin-bottom:16px;display:none;" id="pb-panel">
+        <div class="gen-title">📱 Phone Bridge</div>
+        <div class="gen-sub">Sends finished clips to the phones in your CXT box. Each clip lands in the phone’s gallery with the caption copied, ready for someone to post in the app with a trending sound. It never posts by itself.</div>
+        <div id="pb-status" style="font-size:12.5px;color:var(--muted);">Loading…</div>
+        <div class="result-actions" style="margin-top:10px;">
+          <button class="result-btn primary" onclick="pbMakeKey(this)"><i class="ti ti-key"></i> Make a bridge key</button>
+          <button class="result-btn" onclick="pbLoad()"><i class="ti ti-refresh"></i> Refresh</button>
+        </div>
+        <div id="pb-key" style="margin-top:10px;"></div>
+        <div id="pb-jobs" style="margin-top:12px;"></div>
       </div>
       <div class="gen-panel" style="max-width:720px;margin-bottom:16px;" id="mg-panel">
         <div class="gen-title">👥 Managers</div>
@@ -2845,6 +2857,7 @@ function switchTool(tool, sidebarBtn) {
   document.querySelectorAll('[id^="tool-"]').forEach(t => t.classList.add('hidden'));
   document.getElementById('tool-' + tool).classList.remove('hidden');
   if (tool === 'lyric' && typeof lvBrollInit === 'function') lvBrollInit();
+  if (tool === 'settings' && typeof pbLoad === 'function') pbLoad();
   document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c.dataset.tool === tool));
   const titles = {art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff', workspace:'Studio Sound Artist Workspace'};
   document.getElementById('topbar-title').textContent = titles[tool] || 'Dashboard';
@@ -7864,6 +7877,82 @@ async function lvPostWatch(n) {   // show the live links as they come in (the em
   }).join('<br>');
   if (c.sent.some(d => !d.post || !['published', 'failed', 'cancelled'].includes(d.post.status))) setTimeout(() => lvPostWatch(n + 1), 15000);
 }
+
+// ===== Phone Bridge: send clips to the phones in the CXT box (founder only for now) =====
+async function pbCall(body) {
+  const r = await fetch('/api/phone-bridge', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, await authHeaders()), body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || 'Phone Bridge error'); e.status = r.status; throw e; }
+  return d;
+}
+function pbAgo(iso) { if (!iso) return 'never'; const s = Math.round((Date.now() - Date.parse(iso)) / 1000); return s < 90 ? s + 's ago' : s < 5400 ? Math.round(s / 60) + ' min ago' : new Date(iso).toLocaleString(); }
+function pbPhoneLabel(d) { return 'Phone ' + (d.no || '?') + (d.name ? ' · ' + d.name : ''); }
+async function pbLoad() {
+  const panel = document.getElementById('pb-panel'); if (!panel) return;
+  let st;
+  try { st = await pbCall({ action: 'status' }); } catch (e) { panel.style.display = 'none'; return; }
+  panel.style.display = '';
+  const el = document.getElementById('pb-status');
+  if (!st.setup) { el.innerHTML = 'Not set up yet. Press <b>Make a bridge key</b>, then start <b>Start Phone Bridge.bat</b> on the studio PC and paste the key.'; }
+  else {
+    const n = (st.devices || []).length;
+    el.innerHTML = (st.connected ? '<b style="color:var(--L-ink,var(--neon));">● Bridge online</b>' : '<b style="color:var(--L-amber,#FFC83D);">● Bridge offline</b>')
+      + ' · last check-in ' + pbAgo(st.last_seen) + (st.connected && !st.cxt_ok ? ' · <span style="color:var(--L-amber,#FFC83D);">CXT Group Control isn’t answering on the PC</span>' : '')
+      + '<br>' + (n ? n + ' phone' + (n > 1 ? 's' : '') + ': ' + st.devices.slice().sort((a, b) => a.no - b.no).map(d => tmEsc(pbPhoneLabel(d))).join(', ') : 'No phones reported yet.');
+  }
+  try {
+    const { jobs } = await pbCall({ action: 'jobs' });
+    document.getElementById('pb-jobs').innerHTML = jobs.length ? '<div style="font-size:11px;font-weight:800;color:var(--L-ink,var(--neon));margin-bottom:4px;">RECENT SENDS</div>' + jobs.slice(0, 8).map(j => {
+      const r = j.result || {}, on = (r.on || []).length, miss = (r.missing || []).length;
+      const stx = j.status === 'done' ? '✓ on ' + on + ' phone' + (on === 1 ? '' : 's') + (miss ? ', missing on ' + miss : '') : j.status === 'failed' ? '✕ ' + tmEsc(r.message || 'failed') : j.status === 'sent' ? 'sending…' : 'waiting for the bridge';
+      return '<div style="font-size:12px;color:var(--muted);padding:3px 0;border-bottom:0.5px solid var(--border);">' + tmEsc(j.note || j.file_name) + ' · ' + stx + ' · ' + pbAgo(j.created_at) + '</div>';
+    }).join('') : '';
+  } catch (e) {}
+}
+async function pbMakeKey(btn) {
+  if (!confirm('Make a new bridge key? Any bridge using the old key stops until you paste the new one.')) return;
+  btn.disabled = true;
+  try {
+    const { key } = await pbCall({ action: 'key' });
+    document.getElementById('pb-key').innerHTML = '<div style="padding:10px;border:1px solid var(--neon);border-radius:8px;"><div style="font-size:12px;color:var(--L-text,#fff);margin-bottom:6px;">Your bridge key. Copy it into the Phone Bridge window on the studio PC. It’s only shown once.</div>'
+      + '<div style="display:flex;gap:6px;"><input class="form-input" id="pb-key-val" readonly value="' + tmEsc(key) + '" style="flex:1;font-family:monospace;font-size:11px;"/><button type="button" class="result-btn primary" onclick="const i=document.getElementById(\'pb-key-val\');i.select();navigator.clipboard.writeText(i.value).then(()=>this.textContent=\'Copied\')">Copy</button></div></div>';
+    pbLoad();
+  } catch (e) { alert(e.message); }
+  btn.disabled = false;
+}
+// "Send to my phones" box under a finished clip
+async function pbOffer(boxId, url, captionFn, name) {
+  const box = document.getElementById(boxId); if (!box) return;
+  let st;
+  try { st = await pbCall({ action: 'status' }); } catch (e) { box.style.display = 'none'; return; }
+  if (!st.setup || !(st.devices || []).length) { box.style.display = 'none'; return; }
+  const phones = st.devices.slice().sort((a, b) => a.no - b.no);
+  box.style.display = '';
+  box.innerHTML = '<div style="padding:14px;border:0.5px solid var(--border);border-radius:12px;display:grid;gap:8px;">'
+    + '<div style="font-weight:800;color:var(--L-text,#fff);font-size:14px;">📱 Send to my phones <span style="font-weight:600;font-size:11px;color:' + (st.connected ? 'var(--neon)' : 'var(--L-amber,#FFC83D)') + ';">' + (st.connected ? '● bridge online' : '● bridge offline, it’ll go when the PC checks in') + '</span></div>'
+    + '<div style="font-size:11.5px;color:var(--muted);">Lands in each phone’s gallery with the caption copied. Your team posts it in the app.</div>'
+    + '<label style="font-size:12px;color:var(--L-text,#fff);display:flex;gap:6px;align-items:center;"><input type="checkbox" onchange="document.querySelectorAll(\'#' + boxId + ' .pb-ph\').forEach(x=>x.checked=this.checked)"> All phones (' + phones.length + ')</label>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px;">' + phones.map(d => '<label style="font-size:12px;color:var(--L-text,#fff);display:flex;gap:6px;align-items:center;"><input type="checkbox" class="pb-ph" value="' + tmEsc(d.deviceId) + '"> ' + tmEsc(pbPhoneLabel(d)) + '</label>').join('') + '</div>'
+    + '<button type="button" class="result-btn primary" style="justify-self:start;" id="' + boxId + '-go">Send to phones</button>'
+    + '<div id="' + boxId + '-st" style="font-size:12px;color:var(--muted);"></div></div>';
+  document.getElementById(boxId + '-go').onclick = async () => {
+    const ids = [...document.querySelectorAll('#' + boxId + ' .pb-ph:checked')].map(x => x.value), out = document.getElementById(boxId + '-st');
+    if (!ids.length) { out.textContent = 'Pick at least one phone.'; return; }
+    try {
+      const { job } = await pbCall({ action: 'send', deviceIds: ids, videoUrl: url, caption: captionFn ? captionFn() : '', name, note: name });
+      out.textContent = 'Queued for ' + ids.length + ' phone' + (ids.length > 1 ? 's' : '') + '. Waiting for the studio PC…';
+      for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 6000));
+        const j = ((await pbCall({ action: 'jobs' })).jobs || []).find(x => x.id === job.id);
+        if (!j) continue;
+        if (j.status === 'done') { const r = j.result || {}; out.innerHTML = '✓ In the gallery on ' + (r.on || []).length + ' phone(s)' + ((r.missing || []).length ? ', didn’t reach ' + r.missing.length : '') + '. Caption copied on each.'; return; }
+        if (j.status === 'failed') { out.textContent = '✕ ' + ((j.result || {}).message || 'Didn’t reach the phones.'); return; }
+        if (j.status === 'sent') out.textContent = 'The studio PC is loading it onto the phones…';
+      }
+      out.textContent = 'Still waiting. Check Settings > Phone Bridge for the result.';
+    } catch (e) { out.textContent = e.message; }
+  };
+}
 function lvDownloadAgain() {
   if (!window._lvBlobUrl) return;
   const a = document.createElement('a');
@@ -7958,6 +8047,7 @@ async function lvRun(record) {
         + (isMp4 ? '' : '<div style="color:var(--L-amber,#ffcf6b);margin-top:8px;">This browser can only record WebM, which some phones and apps won\'t open. For an MP4 that plays everywhere, export in Chrome or Safari.</div>')
         + '<div style="margin-top:8px;"><a onclick="lvToPlan()" style="color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;">Next: plan the rollout →</a></div>';
       if (videoUrl && !window._lvQuiet) lvPostPanel(videoUrl, Math.round(lvPlayDur), lvShape()).catch(e => console.error('post panel', e));
+      if (videoUrl && !window._lvQuiet) pbOffer('lv-phones', videoUrl, () => { const c = document.getElementById('lv-pc'); return c ? c.value : ''; }, document.getElementById('lv-title').value.trim() || 'lyric-video').catch(() => {});
     };
     lvRecorder.start();
     const lenSelStatus = document.getElementById('lv-length').value;
