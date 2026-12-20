@@ -5295,7 +5295,7 @@ const CB_STATUS = { planned: ['Planned', 'var(--muted)'], approved: ['Approved',
 function cbChip(status) { const s = CB_STATUS[status] || [status, 'var(--muted)']; return '<span style="font-size:10px;font-weight:800;color:' + s[1] + ';border:1px solid ' + s[1] + ';border-radius:99px;padding:1px 7px;white-space:nowrap;">' + s[0] + '</span>'; }
 function cbCopy(btn, text) { navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => btn.textContent = t, 1200); }); }
 async function cbOpen() {
-  if (!CB.day) { CB.day = cbLocalDay(); CB.week = cbMonday(CB.day); }
+  if (!CB.day) { CB.day = cbLocalDay(); CB.week = CB.day; }
   document.querySelectorAll('#cb-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === CB.tab); b.onclick = () => { CB.tab = b.dataset.tab; CB.sel.clear(); cbOpen(); }; });
   const body = document.getElementById('cb-body');
   try {
@@ -5361,12 +5361,12 @@ async function cbWeek(body) {
   CB.weekPosts = posts;
   const cell = (list) => list.map(p => '<button type="button" class="cb-pick" data-id="' + p.id + '" title="' + tmEsc(p.page + ' · phone ' + p.phone_no + ' · ' + (p.clip_name || '') + (p.campaign ? ' · ' + p.campaign : '')) + '" style="display:block;width:100%;text-align:left;font-size:10.5px;line-height:1.25;padding:3px 5px;margin-bottom:3px;border-radius:6px;cursor:pointer;font-family:inherit;background:' + (CB.sel.has(p.id) ? 'var(--neon)' : 'var(--L-surface2,#ffffff08)') + ';color:' + (CB.sel.has(p.id) ? '#05050a' : 'var(--L-text,#fff)') + ';border:1px solid ' + (CB_STATUS[p.status] || [, 'var(--border)'])[1] + ';overflow:hidden;white-space:nowrap;text-overflow:ellipsis;">' + (p.paid ? '$ ' : '') + tmEsc(p.page) + ' <span style="opacity:.7;">' + p.phone_no + '</span><br><span style="opacity:.7;">' + tmEsc(p.clip_name || 'clip') + '</span></button>').join('');
   body.innerHTML = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">'
-    + '<button type="button" class="result-btn" id="cb-wprev" style="flex:none;width:auto;padding:6px 10px;">‹</button><b style="color:var(--L-text,#fff);font-size:13px;">Week of ' + cbDayLabel(CB.week) + '</b><button type="button" class="result-btn" id="cb-wnext" style="flex:none;width:auto;padding:6px 10px;">›</button>'
+    + '<button type="button" class="result-btn" id="cb-wprev" style="flex:none;width:auto;padding:6px 10px;">‹</button><b style="color:var(--L-text,#fff);font-size:13px;">' + cbDayLabel(CB.week) + ' – ' + cbDayLabel(cbAdd(CB.week, 6), true) + '</b>' + (CB.week !== cbLocalDay() ? '<button type="button" class="result-btn" id="cb-wtoday" style="flex:none;width:auto;padding:5px 10px;">From today</button>' : '') + '<button type="button" class="result-btn" id="cb-wnext" style="flex:none;width:auto;padding:6px 10px;">›</button>'
     + '<span style="font-size:12px;color:var(--muted);">' + posts.length + ' posts · ' + planned.length + ' waiting for approval</span>'
     + (planned.length ? '<button type="button" class="result-btn primary" id="cb-appall" style="flex:none;width:auto;padding:7px 14px;margin-left:auto;">Approve all ' + planned.length + '</button>' : '') + '</div>'
     + '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Tap posts to select them, then approve, move, skip or delete. Border colour: ' + Object.values(CB_STATUS).map(s => '<span style="color:' + s[1] + ';">' + s[0] + '</span>').join(' · ') + '. $ = paid post.</div>'
     + '<div id="cb-selbar" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:8px;border:1px solid var(--neon);border-radius:10px;"></div>'
-    + (posts.length ? '<div style="overflow-x:auto;"><div style="display:grid;grid-template-columns:130px repeat(7,minmax(105px,1fr));gap:4px;min-width:880px;">'
+    + (posts.length ? '<div style="overflow-x:auto;"><div style="display:grid;grid-template-columns:120px repeat(7,minmax(92px,1fr));gap:4px;min-width:770px;">'
       + '<div></div>' + days.map(d => '<div style="font-size:10.5px;font-weight:800;color:' + (d === cbLocalDay() ? 'var(--neon)' : 'var(--muted)') + ';text-align:center;">' + tmEsc(cbDayLabel(d, true).toUpperCase()) + '</div>').join('')
       + Object.keys(brands).sort().map(b => { const list = brands[b], waiting = list.filter(p => p.status === 'planned');
         return '<div style="font-size:12px;font-weight:800;color:var(--L-text,#fff);padding-top:4px;">' + tmEsc(b) + '<div style="font-size:10.5px;font-weight:600;color:var(--muted);">' + list.length + ' posts</div>'
@@ -5375,6 +5375,7 @@ async function cbWeek(body) {
       + '</div></div>' : '<p style="color:var(--muted);font-size:12px;">Nothing on the board this week. Use Plan posts.</p>');
   document.getElementById('cb-wprev').onclick = () => { CB.week = cbAdd(CB.week, -7); CB.sel.clear(); cbOpen(); };
   document.getElementById('cb-wnext').onclick = () => { CB.week = cbAdd(CB.week, 7); CB.sel.clear(); cbOpen(); };
+  const wt = document.getElementById('cb-wtoday'); if (wt) wt.onclick = () => { CB.week = cbLocalDay(); CB.sel.clear(); cbOpen(); };
   const appall = document.getElementById('cb-appall');
   if (appall) appall.onclick = async () => { await cbCall({ action: 'approve', ids: planned.map(p => p.id) }); cbOpen(); };
   body.querySelectorAll('.cb-appbrand').forEach(b => b.onclick = async () => { await cbCall({ action: 'approve', ids: brands[b.dataset.brand].filter(p => p.status === 'planned').map(p => p.id) }); cbOpen(); });
@@ -5443,7 +5444,7 @@ async function cbPlan(body) {
         clips: [...body.querySelectorAll('.cb-clip:checked')].map(x => clips.clips[+x.dataset.i]), clipType: document.getElementById('cb-type').value,
         caption: document.getElementById('cb-cap').value, startDate: document.getElementById('cb-start').value, days: +document.getElementById('cb-days').value, postsPerPage: +document.getElementById('cb-per').value });
       out.innerHTML = '✓ Planned ' + r.planned + ' post' + (r.planned === 1 ? '' : 's') + '.' + (r.skipped.length ? ' Fewer on ' + r.skipped.length + ' page' + (r.skipped.length > 1 ? 's' : '') + ': ' + r.skipped.slice(0, 6).map(s => tmEsc(s.page) + ' (' + tmEsc(s.reason) + ')').join(', ') + (r.skipped.length > 6 ? '…' : '') : '')
-        + ' <button type="button" class="result-btn" style="flex:none;width:auto;padding:4px 10px;display:inline-flex;" onclick="CB.tab=\'week\';CB.week=cbMonday(document.getElementById(\'cb-start\').value||cbLocalDay());cbOpen();">Review the week</button>';
+        + ' <button type="button" class="result-btn" style="flex:none;width:auto;padding:4px 10px;display:inline-flex;" onclick="CB.tab=\'week\';CB.week=document.getElementById(\'cb-start\').value||cbLocalDay();cbOpen();">Review the week</button>';
     } catch (e) { out.textContent = e.message; }
     go.disabled = false;
   };
