@@ -5526,18 +5526,20 @@ async function clPlay(m, rec) {
     if (!rec || rec.state === 'inactive') return;
     const st = document.getElementById('cl-mstatus');
     if (document.hidden) { v.pause(); try { rec.pause(); } catch (e) {} if (st) st.dataset.was = st.textContent; }
-    else { try { rec.resume(); } catch (e) {} v.play().catch(() => {}); if (st && st.dataset.was) st.textContent = st.dataset.was; requestAnimationFrame(tick); }
+    else { try { rec.resume(); } catch (e) {} v.play().catch(() => {}); if (st && st.dataset.was) st.textContent = st.dataset.was; next(tick); }
   };
   document.addEventListener('visibilitychange', onVis);
   let resolveIt;
+  // recordings draw on their own ~60 fps timer, so a busy or throttled screen refresh can't make them choppy
+  const next = rec ? (f => setTimeout(f, 15)) : (f => requestAnimationFrame(f));
   const tick = () => {
     if (rec && document.hidden) return;   // waits for onVis
     const t = v.currentTime;
     if (token.stop || t >= m.end || v.ended) { document.removeEventListener('visibilitychange', onVis); v.pause(); if (rec && rec.state !== 'inactive') rec.stop(); if (CL.playing === token) CL.playing = null; resolveIt(); return; }
     clDraw(m, t, phrases);
-    requestAnimationFrame(tick);
+    next(tick);
   };
-  return new Promise(resolve => { resolveIt = resolve; if (rec && document.hidden) onVis(); requestAnimationFrame(tick); });
+  return new Promise(resolve => { resolveIt = resolve; if (rec && document.hidden) onVis(); next(tick); });
 }
 async function clRecord(m) {
   const c = document.getElementById('cl-canvas');
