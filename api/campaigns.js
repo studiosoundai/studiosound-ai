@@ -75,7 +75,7 @@ export default async function handler(req, res) {
       const days = clampInt(b.days, 1, 14, 7), per = clampInt(b.postsPerPage, 1, 28, 3);
       const base = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
       const clips = (Array.isArray(b.clips) ? b.clips : []).filter(c => c && typeof c.url === 'string' && c.url.startsWith(base + '/storage/v1/object/public/'))
-        .slice(0, 50).map(c => ({ url: c.url, name: String(c.name || '').slice(0, 80) || null }));
+        .slice(0, 50).map(c => ({ url: c.url, name: String(c.name || '').slice(0, 80) || null, caption: String(c.caption || '').slice(0, 2200) || null, type: c.type }));
       if (!clips.length) return res.status(400).json({ error: 'Pick at least one clip from My Assets.' });
       const want = new Set((Array.isArray(b.accountIds) ? b.accountIds : []).map(String));
       const pages = ((await db('phone_accounts?owner_id=eq.' + owner + '&select=id,phone_no,name,brand')) || []).filter(a => want.has(a.id));
@@ -106,7 +106,7 @@ export default async function handler(req, res) {
           if (tries >= days) break;
           const clip = order[ci++];
           rows.push({ owner_id: owner, campaign_id: campaign ? campaign.id : null, account_id: page.id, day, clip_url: clip.url, clip_name: clip.name,
-            clip_type: cleanType(b.clipType), caption: String(b.caption || '').slice(0, 2200) || null });
+            clip_type: cleanType(b.clipType) || cleanType(clip.type), caption: String(b.caption || '').slice(0, 2200) || clip.caption || null });   // empty caption box: each clip's own caption
           perDay[day] = (perDay[day] || 0) + 1; if (campaign && campaign.paid) paidDay[day] = (paidDay[day] || 0) + 1;
           placed++;
         }
@@ -209,7 +209,7 @@ export function addDays(day, n) {
   return d.toISOString().slice(0, 10);
 }
 function clampInt(v, lo, hi, dflt) { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; }
-function cleanType(t) { return ['performance', 'interview', 'behind the scenes', 'lyric', 'b-roll', 'merch', 'announcement', 'other'].includes(t) ? t : null; }
+function cleanType(t) { return ['performance', 'interview', 'behind the scenes', 'lyric', 'b-roll', 'merch', 'announcement', 'funny', 'story', 'other'].includes(t) ? t : null; }
 
 async function postsBetween(owner, from, to) {
   const posts = (await db('campaign_posts?owner_id=eq.' + owner + '&day=gte.' + from + '&day=lte.' + to + '&order=day.asc,created_at.asc&limit=2000&select=id,campaign_id,account_id,day,clip_url,clip_name,clip_type,caption,status,post_url,job_id,posted_at')) || [];
@@ -232,12 +232,12 @@ async function listClips(owner) {
     body: JSON.stringify({ prefix: owner + '/', limit: 200, sortBy: { column: 'created_at', order: 'desc' } }), signal: AbortSignal.timeout(10000) });
   const files = r.ok ? await r.json() : [];
   // the names people gave them in My Assets ("Light The Fire"), by video link
-  const named = {};
-  try { for (const a of (await db('assets?user_id=eq.' + owner + '&select=name,tool,url:data->>videoUrl&order=created_at.desc&limit=400')) || []) if (a.url && !named[a.url]) named[a.url] = (a.tool ? a.tool + ' · ' : '') + a.name; } catch (e) {}
+  const named = {}, extra = {};
+  try { for (const a of (await db('assets?user_id=eq.' + owner + '&select=name,tool,url:data->>videoUrl,caption:data->>caption,ctype:data->>type&order=created_at.desc&limit=400')) || []) if (a.url && !named[a.url]) { named[a.url] = (a.tool ? a.tool + ' · ' : '') + a.name; extra[a.url] = { caption: a.caption || null, type: a.ctype || null }; } } catch (e) {}
   return files.filter(f => f && f.name && /\.(mp4|mov|webm)$/i.test(f.name) && !/^transcribe-/.test(f.name)).slice(0, 120)
     .map(f => { const url = base + '/storage/v1/object/public/assets/' + owner + '/' + f.name;
       const fallback = (/^lyricvideo-/.test(f.name) ? 'Lyric video ' : /^clip-/.test(f.name) ? 'Custom clip ' : /^broll-/.test(f.name) ? 'B-roll ' : 'Video ') + (f.created_at ? f.created_at.slice(5, 10) : '');
-      return { url, name: String(named[url] || fallback).slice(0, 60), created_at: f.created_at }; });
+      return { url, name: String(named[url] || fallback).slice(0, 60), created_at: f.created_at, ...(extra[url] || {}) }; });
 }
 
 // clips a page already got through the Phone Bridge, so the planner doesn't repeat them

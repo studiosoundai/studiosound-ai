@@ -4,6 +4,9 @@
     "api/broll-originals.js": {
       "maxDuration": 300
     },
+    "api/clipper.js": {
+      "maxDuration": 300
+    },
     "api/*.js": {
       "maxDuration": 60
     },
