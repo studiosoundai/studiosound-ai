@@ -41,8 +41,8 @@ function ownClip(url, owner) {
 }
 const bad = (message, status = 400) => Object.assign(Error(message), { httpStatus: status });
 function visible(row) {
-  const { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id, clip_index, collaborators, ai } = row;
-  return { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id: series_id || null, clip_index: clip_index ?? null, collaborators: collaborators || '', ai: !!ai };
+  const { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id, clip_index, collaborators, ai, extra_media } = row;
+  return { id, caption, platform, destination, due_at, media_url, media_path, status, public_url, channel_label, revision, series_id: series_id || null, clip_index: clip_index ?? null, collaborators: collaborators || '', ai: !!ai, extra_media: Array.isArray(extra_media) ? extra_media : [] };
 }
 function values(b, owner) {
   if (!DESTINATIONS.includes(b.destination) || !PLATFORMS.includes(b.platform) || typeof b.caption !== 'string' || !b.caption.trim() || b.caption.length > 2200)
@@ -52,7 +52,12 @@ function values(b, owner) {
   if (b.due_at && !Number.isFinite(Date.parse(b.due_at))) throw bad('Choose a valid posting time.');
   const path = b.media_path || '';
   if (path && (typeof path !== 'string' || !path.startsWith(owner + '/') || !path.endsWith('.jpg') || !uuid.test(path.slice(owner.length + 1, -4)) || media)) throw bad('Attach your own cover or a public media link, not both.');
-  return { destination: b.destination, platform: b.platform, caption: b.caption.trim(), media_url: media, media_path: path, due_at: b.due_at ? new Date(b.due_at).toISOString() : null, collaborators: b.platform === 'instagram' ? collabs(b.collaborators) : '', ai: b.ai === true };   // ai: realistic AI visuals, labeled on the platform
+  // a carousel: the first photo is media_url, the rest (up to 9 more) ride along here
+  const extra = (Array.isArray(b.extra_media) ? b.extra_media : []).map(String).filter(Boolean);
+  if (extra.length && (b.platform === 'youtube' || !media)) throw bad(b.platform === 'youtube' ? 'YouTube takes one video, not a carousel.' : 'Add the first photo of the carousel.');
+  if (extra.length > 9) throw bad('A carousel can have up to 10 photos.');
+  for (const x of extra) { try { const u = new URL(x); if (u.protocol !== 'https:' || u.username || u.password || u.href.length > 2500) throw 0; } catch (e) { throw bad('Attach the carousel photos again.'); } }
+  return { destination: b.destination, platform: b.platform, caption: b.caption.trim(), media_url: media, media_path: path, due_at: b.due_at ? new Date(b.due_at).toISOString() : null, collaborators: b.platform === 'instagram' ? collabs(b.collaborators) : '', ai: b.ai === true, extra_media: extra.length ? extra : null };   // ai: realistic AI visuals, labeled on the platform
 }
 // Instagram collab post: up to 3 @handles (Instagram's limit), stored as "a,b,c"
 function collabs(v) {
@@ -410,6 +415,7 @@ export default async function handler(req, res) {
     if (post.platform === 'threads' && Array.from(post.caption).length > 500) throw bad('Threads captions can be up to 500 characters.');
     if (post.platform === 'youtube' && (post.media_path || !post.media_url || mediaType(post.media_url) !== 'video')) throw bad('YouTube needs a video link.');
     if (post.platform === 'tiktok' && !post.media_url && !post.media_path) throw bad('TikTok needs a video or image.');
+    if (Array.isArray(post.extra_media) && post.extra_media.length && [post.media_url, ...post.extra_media].some(u => mediaType(u) === 'video') && post.platform !== 'instagram') throw bad('Carousels on ' + post.platform + ' are photos only.');
     const linked = (await channels(await storedProfile(owner, post.destination))).find(c => c.platform === post.platform && c.id === b.channel_id);
     if (!linked) throw bad('The connected account changed. Refresh and approve again.', 409);
     const media = await mediaLink(post);

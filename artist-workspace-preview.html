@@ -439,7 +439,8 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <label>Caption<textarea id="postText" rows="3" maxlength="2200"></textarea></label>
     <div class="crewLinks"><button type="button" id="postSuggest">Use release-day caption</button><button type="button" id="postHooks">Hooks &amp; hashtags</button><button type="button" id="postUseKit" hidden>Use Dev’s campaign copy</button></div>
     <div id="postHookPack"></div>
-    <label>Photo or video from this device<input id="postFile" type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime"></label>
+    <label>Photo, video or carousel from this device <span class="help">(pick up to 10 photos at once for a carousel)</span><input id="postFile" type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" multiple></label>
+    <div id="postCarousel" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;margin:-4px 0 8px;"></div>
     <label>Or paste a public link<input id="postMedia" type="url" placeholder="https://… (.jpg, .png or .mp4)" maxlength="2500"></label>
     <div class="crewLinks"><button type="button" id="useKaiArt" hidden>Attach Kai’s cover</button><button type="button" id="removeKaiArt" hidden>Remove cover</button><span id="postAttachment"></span></div>
     <label id="postCollabWrap">Collab with <span class="help">(Instagram, up to 3 usernames; they accept the invite in Instagram)</span><input id="postCollab" placeholder="@stoponedistribution, @producer" maxlength="100"></label>
@@ -1634,27 +1635,27 @@ $('prepareRelease').onclick=async()=>{
 
 let igOnly=false;
 let postScope='',postGeneration=0,postRefresh=0,postChannels=[],postConfigured=false,postRecords=[],postBusy=false,postEdit=null;
-let attachedCover='',composerVersion=0;
+let attachedCover='',composerVersion=0,postExtra=[];   // postExtra: carousel photos after the first (the first is in postMedia)
 const checkedPosts=new Map();
 function resetPostDesk(){
   postGeneration++;postRefresh++;composerVersion++;attachedCover='';postScope='';igOnly=false;postChannels=[];postRecords=[];postConfigured=false;postEdit=null;postBusy=false;
   checkedPosts.clear();
   $('postRows').replaceChildren();$('postMessage').textContent='';$('socialIdentity').textContent='';
-  $('postText').value='';$('postMedia').value='';$('postTime').value='';
+  $('postText').value='';$('postMedia').value='';$('postTime').value='';postExtra=[];
 }
 const localPostsKey=()=>storageKey+'.dev-posts.'+deskScope();
 function postTimeLocal(iso){if(!iso)return '';const dt=new Date(iso);return new Date(dt.getTime()-dt.getTimezoneOffset()*60000).toISOString().slice(0,16);}
 function postFields(){
   const time=$('postTime').value;
   const ig=$('postPlatform').value==='instagram';
-  return {destination:$('postAudience').value,platform:$('postPlatform').value,caption:$('postText').value.trim(),media_url:$('postMedia').value.trim(),media_path:attachedCover,ai:$('postAi').checked||/\/assets\/(originals\/|[^/]+\/clip-)/.test($('postMedia').value),due_at:time?new Date(time).toISOString():null,collaborators:ig?$('postCollab').value.split(/[\s,]+/).map(h=>h.replace(/^@/,'').toLowerCase()).filter(Boolean).join(','):''};
+  return {destination:$('postAudience').value,platform:$('postPlatform').value,caption:$('postText').value.trim(),media_url:$('postMedia').value.trim(),media_path:attachedCover,extra_media:$('postMedia').value.trim()?postExtra.slice(0,9):[],ai:$('postAi').checked||/\/assets\/(originals\/|[^/]+\/clip-)/.test($('postMedia').value),due_at:time?new Date(time).toISOString():null,collaborators:ig?$('postCollab').value.split(/[\s,]+/).map(h=>h.replace(/^@/,'').toLowerCase()).filter(Boolean).join(','):''};
 }
 function setComposer(record=null){
   composerVersion++;attachedCover=record?.media_path||'';
   postEdit=record?{id:record.id,revision:record.revision}:null;
   $('postAudience').value=record?.destination||s.socialDestination||'artist_fan_page';
   $('postPlatform').value=record?.platform||'instagram';$('postText').value=record?.caption||'';
-  $('postMedia').value=record?.media_url||'';$('postTime').value=postTimeLocal(record?.due_at);
+  $('postMedia').value=record?.media_url||'';$('postTime').value=postTimeLocal(record?.due_at);postExtra=Array.isArray(record?.extra_media)?record.extra_media.slice(0,9):[];
   $('postCollab').value=(record?.collaborators||'').split(',').filter(Boolean).map(h=>'@'+h).join(', ');
   $('postAi').checked=!!(record?.ai||record?.media_path);   // Kai's covers are AI art
   $('postSave').textContent=record?'Save changes':'Save draft';
@@ -1667,6 +1668,7 @@ function paintPosts(){
   window.paintClips?.();
   const cloud=!!teamRuntime?.posts,selected=postFields(),linked=postChannels.find(c=>c.platform===selected.platform);
   $('postAttachment').textContent=attachedCover?'Kai’s cover attached':'';
+  paintCarousel();
   $('useKaiArt').hidden=!teamRuntime?.archive?.attach||!!attachedCover;$('removeKaiArt').hidden=!attachedCover;
   $('postMedia').disabled=!!attachedCover;$('useKaiArt').disabled=postBusy;
   $('socialIdentity').textContent=cloud?(linked?'Connected · '+linked.label:postConfigured?'Connect your '+({instagram:'Instagram (Business or Creator)',facebook:'Facebook Page',threads:'Threads',youtube:'YouTube channel',tiktok:'TikTok'})[selected.platform]+' to schedule a post.':'Social posting is being set up. You can save drafts now.'):'Preview drafts are saved on this device.';
@@ -1837,17 +1839,38 @@ window.addEventListener('focus',refreshOpenQueue);setInterval(refreshOpenQueue,6
 $('openDevDraft').onclick=()=>{openCrewTool('social');setComposer();$('postText').value=$('caption').value||suggestedCaption();paintPosts();};
 $('removeKaiArt').onclick=()=>{composerVersion++;attachedCover='';paintPosts();};
 $('postFile').onchange=async()=>{
-  const input=$('postFile'),file=input.files[0],rt=teamRuntime,epoch=postGeneration,version=++composerVersion,scope=deskScope();
-  if(!file)return;
+  const input=$('postFile'),files=[...input.files].slice(0,10),rt=teamRuntime,epoch=postGeneration,version=++composerVersion,scope=deskScope();
+  if(!files.length)return;
   const current=()=>version===composerVersion&&epoch===postGeneration&&scope===deskScope()&&teamRuntime===rt;
   if(!rt?.clips?.media){$('postMessage').textContent='Reload Studio Sound to upload from this device.';input.value='';return;}
+  if(files.length>1&&files.some(f=>!f.type.startsWith('image'))){$('postMessage').textContent='A carousel is photos only. Pick just the photos, or one video.';input.value='';return;}
+  if(input.files.length>10)$('postMessage').textContent='A carousel takes up to 10 photos, so the first 10 are used.';
   try{
-    $('postMessage').textContent='Uploading '+(file.type.startsWith('video')?'your video':'your photo')+'…';input.disabled=true;
-    const url=await rt.clips.media(file);if(!current())return;
-    attachedCover='';$('postMedia').value=url;$('postMessage').textContent=(file.type.startsWith('video')?'Video':'Photo')+' added. Save your draft.';paintPosts();
+    input.disabled=true;const urls=[];
+    for(let i=0;i<files.length;i++){
+      $('postMessage').textContent=files.length>1?'Uploading photo '+(i+1)+' of '+files.length+'…':'Uploading '+(files[0].type.startsWith('video')?'your video':'your photo')+'…';
+      urls.push(await rt.clips.media(files[i]));if(!current())return;
+    }
+    attachedCover='';$('postMedia').value=urls[0];postExtra=urls.slice(1);
+    $('postMessage').textContent=files.length>1?'Carousel of '+files.length+' photos added. Save your draft.':(files[0].type.startsWith('video')?'Video':'Photo')+' added. Save your draft.';paintPosts();
   }catch(e){if(current())$('postMessage').textContent=e.message;}
   finally{input.disabled=false;input.value='';}
 };
+// the carousel strip: every photo in order, tap ✕ to drop one
+function paintCarousel(){
+  const box=$('postCarousel');if(!box)return;
+  const all=$('postMedia').value.trim()?[$('postMedia').value.trim(),...postExtra]:[];
+  if(all.length<2){box.style.display='none';box.replaceChildren();return;}
+  box.style.display='flex';box.replaceChildren();
+  const label=document.createElement('span');label.className='help';label.textContent='Carousel · '+all.length+' photos, in this order:';box.append(label);
+  all.forEach((u,i)=>{
+    const cell=document.createElement('span');cell.style.cssText='position:relative;display:inline-block;';
+    const img=document.createElement('img');img.src=u;img.alt='Photo '+(i+1);img.style.cssText='width:48px;height:48px;object-fit:cover;border-radius:8px;display:block;';
+    const x=document.createElement('button');x.type='button';x.textContent='✕';x.title='Remove photo '+(i+1);x.style.cssText='position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;padding:0;font-size:10px;line-height:20px;';
+    x.onclick=()=>{const rest=all.filter((_,j)=>j!==i);$('postMedia').value=rest[0]||'';postExtra=rest.slice(1);composerVersion++;paintPosts();};
+    cell.append(img,x);box.append(cell);
+  });
+}
 $('useKaiArt').onclick=async()=>{
   const rt=teamRuntime,epoch=postGeneration,version=++composerVersion,scope=deskScope();if(!rt?.archive?.attach)return;
   const current=()=>version===composerVersion&&epoch===postGeneration&&scope===deskScope()&&teamRuntime===rt;

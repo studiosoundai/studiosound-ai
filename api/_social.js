@@ -141,10 +141,12 @@ function platformData(platform, caption, uploadIds, video, collaborators, ai) {
   return { text, uploadIds };   // threads
 }
 // One post (one or more platforms). referenceKey makes a retry find the first attempt instead of posting twice.
-async function createPost({ teamId, referenceKey, caption, media_url, due_at, platforms, collaborators, ai }) {
+async function createPost({ teamId, referenceKey, caption, media_url, extra_media, due_at, platforms, collaborators, ai }) {
   try { const existing = await bs('post/reference-key/' + encodeURIComponent(referenceKey)); if (existing && existing.id) return existing; } catch (e) { if (!e.notFound) throw e; }
-  const video = !!media_url && mediaType(media_url) === 'video';
-  const uploadIds = media_url ? [await upload(teamId, media_url)] : [];
+  const all = media_url ? [media_url, ...(Array.isArray(extra_media) ? extra_media.slice(0, 9) : [])] : [];
+  const video = all.length === 1 && mediaType(media_url) === 'video';   // several files = a carousel post
+  const uploadIds = [];
+  for (const u of all) uploadIds.push(await upload(teamId, u));   // in order: the carousel keeps the order they were added
   const when = due_at && Date.parse(due_at) > Date.now() + 60000 ? new Date(due_at).toISOString() : new Date().toISOString();
   return bs('post/', { method: 'POST', body: { teamId, title: ytTitle(caption), referenceKey, postDate: when, status: 'SCHEDULED',
     socialAccountTypes: platforms.map(p => TYPE[p]), data: Object.fromEntries(platforms.map(p => [TYPE[p], platformData(p, caption, uploadIds, video, collaborators, ai)])) } });
@@ -154,7 +156,7 @@ async function createPost({ teamId, referenceKey, caption, media_url, due_at, pl
 export async function schedule(post) {
   const teamId = await storedProfile(post.owner_id, post.destination);
   if (!teamId) throw fail('Connect the account first.', 409);
-  const d = await createPost({ teamId, referenceKey: 'ss-post-' + post.id, caption: post.caption, media_url: post.media_url, due_at: post.due_at, platforms: [post.platform], collaborators: post.collaborators, ai: !!post.ai });
+  const d = await createPost({ teamId, referenceKey: 'ss-post-' + post.id, caption: post.caption, media_url: post.media_url, extra_media: post.extra_media, due_at: post.due_at, platforms: [post.platform], collaborators: post.collaborators, ai: !!post.ai });
   return receipt(d, post);
 }
 // One clip to several platforms at once (Reels + Facebook Reels + Shorts + TikTok). targets: [{ platform, id }]
