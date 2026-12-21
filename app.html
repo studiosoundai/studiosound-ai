@@ -5390,7 +5390,7 @@ async function clFind() {
       if (error) throw new Error('The sound didn’t upload: ' + error.message);
       chunks.push({ url: sbAuth.storage.from('assets').getPublicUrl(path).data.publicUrl, offset: i / a.rate });
     }
-    clSay('Listening to every word (about ' + Math.max(1, Math.round(a.duration / 120)) + ' min)…');
+    clSay('Listening to every word (' + (a.duration > 600 ? 'a minute or two' : 'under a minute') + ')…');
     const tr = await clCall({ action: 'transcribe', chunks });
     CL.words = tr.words; CL.segments = tr.segments; CL.duration = a.duration;
     clSay('Picking the best moments…');
@@ -5521,15 +5521,23 @@ async function clPlay(m, rec) {
   clDraw(m, m.start, phrases);
   if (rec) rec.start(250);
   await v.play().catch(() => {});
-  return new Promise(resolve => {
-    const tick = () => {
-      const t = v.currentTime;
-      if (token.stop || t >= m.end || v.ended) { v.pause(); if (rec && rec.state !== 'inactive') rec.stop(); if (CL.playing === token) CL.playing = null; resolve(); return; }
-      clDraw(m, t, phrases);
-      requestAnimationFrame(tick);
-    };
+  // a hidden tab draws about once a second, which would make a choppy clip: pause while hidden, carry on when back
+  const onVis = () => {
+    if (!rec || rec.state === 'inactive') return;
+    const st = document.getElementById('cl-mstatus');
+    if (document.hidden) { v.pause(); try { rec.pause(); } catch (e) {} if (st) st.dataset.was = st.textContent; }
+    else { try { rec.resume(); } catch (e) {} v.play().catch(() => {}); if (st && st.dataset.was) st.textContent = st.dataset.was; requestAnimationFrame(tick); }
+  };
+  document.addEventListener('visibilitychange', onVis);
+  let resolveIt;
+  const tick = () => {
+    if (rec && document.hidden) return;   // waits for onVis
+    const t = v.currentTime;
+    if (token.stop || t >= m.end || v.ended) { document.removeEventListener('visibilitychange', onVis); v.pause(); if (rec && rec.state !== 'inactive') rec.stop(); if (CL.playing === token) CL.playing = null; resolveIt(); return; }
+    clDraw(m, t, phrases);
     requestAnimationFrame(tick);
-  });
+  };
+  return new Promise(resolve => { resolveIt = resolve; if (rec && document.hidden) onVis(); requestAnimationFrame(tick); });
 }
 async function clRecord(m) {
   const c = document.getElementById('cl-canvas');
@@ -5558,7 +5566,7 @@ async function clMake() {
   try {
     for (let i = 0; i < list.length; i++) {
       const m = list[i];
-      st.textContent = 'Recording clip ' + (i + 1) + ' of ' + list.length + ' (' + Math.round(m.end - m.start) + ' s). Keep this tab in front.';
+      st.textContent = 'Recording clip ' + (i + 1) + ' of ' + list.length + ' (' + Math.round(m.end - m.start) + ' s). Keep this tab in front; recording pauses if you switch away.';
       const { blob, ext, thumb } = await clRecord(m);
       st.textContent = 'Saving clip ' + (i + 1) + '…';
       const path = acctId() + '/clipper-' + Date.now() + '.' + ext;
