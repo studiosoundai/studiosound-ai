@@ -8512,7 +8512,7 @@ async function pbTest(btn) {
   if (!confirm('Send a short test clip to phone ' + no + '? It lands in that phone’s gallery (DCIM/StudioSound). Nothing gets posted.')) return;
   btn.disabled = true; out.textContent = 'Finding a clip…';
   try {
-    const r = await fetch('/api/broll-originals?q=skyline&shape=9:16', { headers: await authHeaders() });
+    const r = await fetch('/api/broll-originals?q=skyline&shape=vertical', { headers: await authHeaders() });
     const d = await r.json().catch(() => ({}));
     const clip = (d.clips || []).find(c => c.url && /\.mp4(\?|$)/i.test(c.url));
     if (!clip) throw new Error('No test clip found.');
