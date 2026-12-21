@@ -1,4 +1,4 @@
-import { accountUser, isFounder, checkAndCount, refundUse, logGeneration } from './_usage.js';
+import { accountUser, isOps, checkAndCount, refundUse, logGeneration } from './_usage.js';
 import { db } from './_watch.js';
 
 // StudioSound Originals: our own AI b-roll library (skylines, empty streets, cars with nobody around, smoke and light).
@@ -29,7 +29,7 @@ export default async function handler(req, res) {
   try {
     const user = await accountUser(req);
     if (!user || user.denied) return res.status(401).json({ error: 'Sign in first.' });
-    const founder = isFounder(user.actor_email || user.email);
+    const founder = isOps(user.actor_email || user.email);   // b-roll review and making library clips: back office only
 
     if (req.method === 'GET') {
       const words = String(req.query.q || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);

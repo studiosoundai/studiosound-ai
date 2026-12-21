@@ -18,8 +18,18 @@ const LIMITS = {
 // Team members (managed on the Team page, stored in the "team" table): Premium + early access to new tools.
 const emails = (v) => String(v || '').toLowerCase().split(',').map(x => x.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
 export function isFounder(email) { return !!email && emails(process.env.FOUNDER_EMAILS).includes(String(email).toLowerCase()); }
+// OPS_EMAILS: StudioSound's own back-office account(s): the clipping phones (Phone Bridge), the Campaign Board,
+// b-roll library review and the Staff page. Founders not on it (like the 1865 demo account) still get every artist
+// tool, just not the back office, so it never shows up when demoing to artists.
+const OPS_DEFAULT = ['thestudiosoundai@gmail.com'];
+export function isOps(email) {
+  if (!email) return false;
+  const list = emails(process.env.OPS_EMAILS);
+  return (list.length ? list : OPS_DEFAULT).includes(String(email).toLowerCase());
+}
 export function isOwner(email) {
   if (!email) return false;
+  if (isOps(email)) return true;
   const owners = emails(process.env.OWNER_EMAILS);
   const list = owners.length ? owners : emails(process.env.FOUNDER_EMAILS).slice(0, 1);
   return list.includes(String(email).toLowerCase());

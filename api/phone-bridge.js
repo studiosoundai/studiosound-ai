@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { accountUser, isFounder } from './_usage.js';
+import { accountUser, isOps } from './_usage.js';
 import { db } from './_watch.js';
 
 // StudioSound Phone Bridge: hands finished clips to the phones in a CXT box (Saad's studio PC).
@@ -66,7 +66,7 @@ export default async function handler(req, res) {
     // ---------- the Studio ----------
     const user = await accountUser(req);
     if (!user || user.denied) return res.status(401).json({ error: 'Sign in first.' });
-    if (!isFounder(user.actor_email || user.email)) return res.status(403).json({ error: 'The phone bridge is only for the StudioSound team right now.' });
+    if (!isOps(user.actor_email || user.email)) return res.status(403).json({ error: 'The phone bridge is only for the StudioSound team right now.' });
     const owner = user.id;
 
     if (b.action === 'key') {

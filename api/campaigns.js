@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { accountUser, isFounder } from './_usage.js';
+import { accountUser, isOps } from './_usage.js';
 import { db } from './_watch.js';
 
 // Campaign Board (team only): plan clips onto the pages on the numbered phones, approve a brand's week,
@@ -32,7 +32,7 @@ export default async function handler(req, res) {
   try {
     const user = await accountUser(req);
     if (!user || user.denied) return res.status(401).json({ error: 'Sign in first.' });
-    if (!isFounder(user.actor_email || user.email)) return res.status(403).json({ error: 'The Campaign Board is only for the StudioSound team.' });
+    if (!isOps(user.actor_email || user.email)) return res.status(403).json({ error: 'The Campaign Board is only for the StudioSound team.' });
     const owner = user.id;
     const ids = () => (Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => UUID.test(x)).slice(0, 500);
     const inIds = list => 'id=in.(' + list.join(',') + ')&owner_id=eq.' + owner;
