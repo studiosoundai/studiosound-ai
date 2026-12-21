@@ -1,4 +1,4 @@
-import { googleReady, pullAndSave } from './_youtube.js';
+import { googleReady, pullAndSave, refreshAccess, forgetYoutube, unlock } from './_youtube.js';
 import { syncLabel, db as billDb } from './_billing.js';
 import { db, spotifyReady, latestReleases, takeSnapshot, saveSnapshot, sendEmail, releaseEmail, followupEmail } from './_watch.js';
 
@@ -109,13 +109,15 @@ export default async function handler(req, res) {
         catch (e) { out.errors++; console.error('youtube pull', l.user_id, e.message); }
       }
     } catch (e) { console.error('youtube pass', e.message); }
-    // connections Google ended 30+ days ago and never reconnected: delete the key and the saved numbers (privacy policy, section 4)
+    // every day: is each connection still allowed by Google? If someone removed StudioSound.ai in their Google
+    // account, delete the key, numbers and upload receipts now (YouTube API policy: within 7 days; this does it within a day)
     try {
-      const old = await db(`youtube_links?select=user_id&last_error=eq.reconnect&last_pull_at=lt.${new Date(Date.now() - 30 * DAY).toISOString()}&limit=100`);
-      for (const l of old || []) {
-        await db(`youtube_snapshots?user_id=eq.${l.user_id}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
-        await db(`youtube_links?user_id=eq.${l.user_id}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
-        out.youtube_removed = (out.youtube_removed || 0) + 1;
+      const all = await db(`youtube_links?select=user_id,refresh_token,last_error&order=last_pull_at.asc.nullsfirst&limit=500`);
+      const checkStart = Date.now();
+      for (const l of all || []) {
+        if (Date.now() - started > 50000 || Date.now() - checkStart > 12000) break;
+        try { if (l.last_error === 'reconnect') throw Object.assign(new Error('ended'), { code: 'invalid_grant' }); await refreshAccess(unlock(l.refresh_token)); }
+        catch (e) { if (e.code === 'invalid_grant') { await forgetYoutube(l.user_id); out.youtube_removed = (out.youtube_removed || 0) + 1; } }
       }
     } catch (e) { console.error('youtube cleanup', e.message); }
   }

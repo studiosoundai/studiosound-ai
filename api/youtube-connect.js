@@ -1,7 +1,7 @@
 import { resolveAccount, hasEarlyAccess } from './_usage.js';
 import { inPilot } from './workspace.js';
 import { db } from './_watch.js';
-import { googleReady, authUrl, readState, exchangeCode, lock, unlock, revoke, myChannel, pullAndSave, baseUrl } from './_youtube.js';
+import { googleReady, authUrl, readState, exchangeCode, lock, unlock, revoke, myChannel, pullAndSave, baseUrl, forgetYoutube } from './_youtube.js';
 
 // Connect YouTube (read-only YouTube Studio numbers)
 // POST { action:'start' }        (signed in)  -> { url }  the Google sign-in page; the Studio sends the artist there
@@ -83,8 +83,7 @@ export default async function handler(req, res) {
     if (body.action === 'disconnect') {
       const old = (await db(`youtube_links?user_id=eq.${uid}&select=refresh_token`))[0];
       if (old) { try { await revoke(unlock(old.refresh_token)); } catch (e) {} }
-      await db(`youtube_links?user_id=eq.${uid}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
-      await db(`youtube_snapshots?user_id=eq.${uid}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      await forgetYoutube(uid);   // the key, saved numbers and upload receipts
       return res.status(200).json(Object.assign({ enabled: true, ready: googleReady() }, await state(uid)));
     }
     return res.status(400).json({ error: 'Unknown action' });

@@ -137,13 +137,24 @@ export async function pullStudio(access) {
   return out;
 }
 
-// connect / weekly: get a fresh access key, pull, save. Marks 'reconnect' when Google says the connection ended.
+// Everything we keep from YouTube for one person: the key, the saved numbers and the upload receipts.
+// Used on Disconnect, when Google says the access was removed, and when an account is deleted
+// (YouTube API policy: delete within 7 days). Nothing on YouTube itself is touched.
+export async function forgetYoutube(uid) {
+  const u = encodeURIComponent(uid);
+  await db(`youtube_snapshots?user_id=eq.${u}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+  try { await db(`workspace_youtube_uploads?owner_id=eq.${u}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); } catch (e) {}
+  await db(`youtube_links?user_id=eq.${u}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+}
+
+// connect / weekly: get a fresh access key, pull, save. When Google says the access was removed, forget it all.
 export async function pullAndSave(uid) {
   const link = (await db(`youtube_links?user_id=eq.${uid}&select=refresh_token`))[0];
   if (!link) return null;
   let access;
   try { access = (await refreshAccess(unlock(link.refresh_token))).access_token; }
   catch (e) {
+    if (e.code === 'invalid_grant') { await forgetYoutube(uid); return null; }   // access removed at Google: delete what we kept
     await db(`youtube_links?user_id=eq.${uid}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { last_error: e.code === 'invalid_grant' ? 'reconnect' : String(e.message || e).slice(0, 120), last_pull_at: new Date().toISOString() } });
     return null;
   }
