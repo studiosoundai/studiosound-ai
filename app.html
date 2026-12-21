@@ -8439,13 +8439,18 @@ async function pbLoad() {
     el.innerHTML = (st.connected ? '<b style="color:var(--L-ink,var(--neon));">● Bridge online</b>' : '<b style="color:var(--L-amber,#FFC83D);">● Bridge offline</b>')
       + ' · last check-in ' + pbAgo(st.last_seen) + (st.connected && !st.cxt_ok ? ' · <span style="color:var(--L-amber,#FFC83D);">CXT Group Control isn’t answering on the PC</span>' : '')
       + ' · ' + phones.length + ' phone' + (phones.length === 1 ? '' : 's') + (brands.length ? ' · brands: ' + brands.map(tmEsc).join(', ') : '')
-      + (phones.length ? '<div style="margin-top:10px;font-size:11px;color:var(--muted);">Optional: give a phone a brand (a group of pages, like “ATL New Music”) and the page it posts for. Leave them blank and phones just go by number. Groups you make in CXT fill in the brand on their own.</div>'
+      + (phones.length && (st.accounts || []).length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-top:10px;">'
+          + phones.slice().sort((a, b) => (a.no || 999) - (b.no || 999)).map(d => { const pg = st.accounts.filter(a => a.phone_no === d.no);
+            return '<div style="padding:8px 10px;border:0.5px solid var(--border);border-radius:10px;font-size:12px;"><b style="color:var(--L-text,#fff);">Phone ' + (d.no || '?') + '</b> <span style="color:var(--muted);">· ' + pg.length + ' page' + (pg.length === 1 ? '' : 's') + '</span><div style="color:var(--muted);font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + tmEsc(pg.map(a => a.name).join(', ')) + '">' + (pg.length ? tmEsc(pg.map(a => a.name).join(', ')) : 'No pages yet: add them below') + '</div>'
+              + (st.connected ? '<button type="button" class="result-btn pb-test" data-id="' + tmEsc(d.deviceId) + '" data-no="' + (d.no || '') + '" style="width:auto;padding:3px 10px;font-size:10.5px;margin-top:5px;">Send a test clip</button><span class="pb-test-st" style="font-size:10.5px;color:var(--muted);margin-left:6px;"></span>' : '') + '</div>'; }).join('') + '</div>'
+      : phones.length ? '<div style="margin-top:10px;font-size:11px;color:var(--muted);">Optional: give a phone a brand (a group of pages, like “ATL New Music”) and the page it posts for. Leave them blank and phones just go by number. Groups you make in CXT fill in the brand on their own.</div>'
         + '<div style="display:grid;grid-template-columns:110px 1fr 1fr;gap:6px;align-items:center;margin-top:6px;font-size:12px;">'
         + '<b style="color:var(--muted);font-size:10.5px;">PHONE</b><b style="color:var(--muted);font-size:10.5px;">BRAND (OPTIONAL)</b><b style="color:var(--muted);font-size:10.5px;">PAGE (OPTIONAL)</b>'
         + phones.map(d => '<span style="color:var(--L-text,#fff);">Phone ' + (d.no || '?') + '</span>'
           + '<input class="form-input pb-lab" data-id="' + tmEsc(d.deviceId) + '" data-k="brand" list="pb-brand-list" value="' + tmEsc(d.brand || '') + '" placeholder="ATL New Music" maxlength="40" style="padding:6px 8px;font-size:12px;">'
           + '<input class="form-input pb-lab" data-id="' + tmEsc(d.deviceId) + '" data-k="page" value="' + tmEsc(d.page || '') + '" placeholder="@atlnewmusic" maxlength="40" style="padding:6px 8px;font-size:12px;">').join('')
         + '</div><datalist id="pb-brand-list">' + brands.map(b => '<option value="' + tmEsc(b) + '">').join('') + '</datalist>' : '<br>No phones reported yet.');
+    el.querySelectorAll('.pb-test').forEach(b => b.onclick = () => pbTest(b));
     el.querySelectorAll('.pb-lab').forEach(inp => inp.onchange = async () => {
       const id = inp.dataset.id, row = [...el.querySelectorAll('.pb-lab[data-id="' + CSS.escape(id) + '"]')];
       const v = k => (row.find(x => x.dataset.k === k) || {}).value || '';
@@ -8500,6 +8505,29 @@ function pbAccountsEditor(accounts) {
     try { const r = await pbCall({ action: 'account_save', phoneNo: no, name, brand }); accounts.push(r.account); pbAccountsEditor(accounts); }
     catch (e) { msg(e.message); }
   };
+}
+// one short clip from the StudioSound b-roll library to one phone, to check it's working
+async function pbTest(btn) {
+  const out = btn.nextElementSibling, no = btn.dataset.no;
+  if (!confirm('Send a short test clip to phone ' + no + '? It lands in that phone’s gallery (DCIM/StudioSound). Nothing gets posted.')) return;
+  btn.disabled = true; out.textContent = 'Finding a clip…';
+  try {
+    const r = await fetch('/api/broll-originals?q=skyline&shape=9:16', { headers: await authHeaders() });
+    const d = await r.json().catch(() => ({}));
+    const clip = (d.clips || []).find(c => c.url && /\.mp4(\?|$)/i.test(c.url));
+    if (!clip) throw new Error('No test clip found.');
+    const { job } = await pbCall({ action: 'send', deviceIds: [btn.dataset.id], videoUrl: clip.url, caption: 'StudioSound test clip, you can delete this', name: 'test', note: 'Test clip', allowRepeats: true });
+    out.textContent = 'Sent. Waiting for the studio PC…';
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setTimeout(r, 4000));
+      const j = ((await pbCall({ action: 'jobs' })).jobs || []).find(x => x.id === job.id);
+      if (j && j.status === 'done') { const res = j.result || {}; out.textContent = (res.on || []).length ? '✓ In phone ' + no + '’s gallery' : '✕ Didn’t land on the phone'; btn.disabled = false; return; }
+      if (j && j.status === 'failed') { out.textContent = '✕ ' + ((j.result || {}).message || 'Failed'); btn.disabled = false; return; }
+      if (j && j.status === 'sent') out.textContent = 'Loading onto the phone…';
+    }
+    out.textContent = 'Still waiting. Is the bridge window open?';
+  } catch (e) { out.textContent = e.message; }
+  btn.disabled = false;
 }
 async function pbMakeKey(btn) {
   if (!confirm('Make a new bridge key? Any bridge using the old key stops until you paste the new one.')) return;
