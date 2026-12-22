@@ -2300,7 +2300,7 @@ function applyDeepLink() {
     '#forecast':'forecast', '#earnings':'forecast',
     '#meta':'meta', '#metadata':'meta', '#check':'check', '#checklist':'check',
     '#ads':'ads', '#ad':'ads', '#adgenerator':'ads', '#master':'master', '#mastering':'master', '#report':'report', '#reportcard':'report',
-    '#workspace':'workspace', '#artist-workspace':'workspace'
+    '#workspace':'workspace', '#artist-workspace':'workspace', '#news':'news', '#weekly':'news'
   };
   // A&R Check and the Studio Assistant live in the chat panel, not a tool screen.
   const wantsChat = h => /^#(ask|assistant|ar|ar-check|archeck)$/i.test(h || '');
@@ -5628,7 +5628,7 @@ async function nwOpen(week) {
   NW.week = d.week; NW.issue = d.issue;
   const i = d.issue, locked = i && ['sending', 'sent'].includes(i.status);
   const when = i && i.send_at ? new Date(i.send_at).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : 'Tuesday 11am';
-  const st = !i ? 'Not written yet. It writes itself Monday, or press Write it now.' : i.status === 'held' ? '⏸ Held. It won’t go out until you release it.' : i.status === 'draft' ? 'Goes out ' + when + ' to ' + d.audience + ' people.' : i.status === 'sending' ? 'Sending… ' + i.sent_count + ' so far.' : '✓ Sent to ' + i.sent_count + ' people.';
+  const st = !i ? 'Not written yet. It writes itself Monday, or press Write it now.' : i.status === 'held' ? '⏸ Held. It won’t go out until you un-hold and approve it.' : i.status === 'draft' && !i.approved_at ? 'Waiting for your OK. Approve it and it goes out ' + when + ' to ' + d.audience + ' people.' : i.status === 'draft' ? '✓ Approved. Goes out ' + when + ' to ' + d.audience + ' people.' : i.status === 'sending' ? 'Sending… ' + i.sent_count + ' so far.' : '✓ Sent to ' + i.sent_count + ' people.';
   const btn = (id, t, primary) => '<button type="button" class="result-btn' + (primary ? ' primary' : '') + '" id="' + id + '" style="flex:none;width:auto;padding:7px 14px;">' + t + '</button>';
   const inp = (k, v, ph, rows) => rows ? '<textarea class="form-input nw-f" data-k="' + k + '" rows="' + rows + '" placeholder="' + ph + '"' + (locked ? ' disabled' : '') + '>' + tmEsc(v || '') + '</textarea>' : '<input class="form-input nw-f" data-k="' + k + '" value="' + tmEsc(v || '') + '" placeholder="' + ph + '"' + (locked ? ' disabled' : '') + '>';
   const lab = t => '<div style="font-size:10.5px;font-weight:800;color:var(--muted);margin:12px 0 4px;">' + t + '</div>';
@@ -5637,7 +5637,8 @@ async function nwOpen(week) {
     + '<div style="font-size:11.5px;color:var(--muted);margin-top:4px;">' + d.audience + ' on the list · ' + d.unsubscribed + ' unsubscribed</div>'
     + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">'
     + (!locked ? btn('nw-build', i ? 'Rewrite with fresh research' : 'Write it now', !i) : '')
-    + (i && !locked ? btn('nw-save', 'Save changes', true) + btn('nw-test', 'Send me a test') + btn('nw-hold', i.status === 'held' ? 'Release (send on schedule)' : 'Hold') + btn('nw-send', 'Send now to everyone') : '')
+    + (i && !locked && i.status === 'draft' && !i.approved_at ? btn('nw-approve', 'Approve', true) : '')
+    + (i && !locked ? btn('nw-save', 'Save changes', i.status !== 'draft' || !!i.approved_at) + btn('nw-test', 'Send me a test') + btn('nw-hold', i.status === 'held' ? 'Un-hold' : 'Hold') + btn('nw-send', 'Send now to everyone') : '')
     + (i ? btn('nw-prev', 'Preview email') : '') + '</div><div id="nw-st" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>'
     + (i ? lab('SUBJECT') + inp('subject', i.subject, 'Subject line') + lab('LIL STOPPP’S INTRO') + inp('intro', i.intro, 'Two sentences', 2) + lab('LIL’S MOVE OF THE WEEK') + inp('move', i.move, 'One sentence', 2)
       + lab('STORIES (' + (i.stories || []).length + ')') + '<div id="nw-stories"></div>' + (!locked ? '<button type="button" class="result-btn" id="nw-add" style="width:auto;padding:5px 12px;margin-top:6px;">+ Add a story</button>' : '')
@@ -5656,6 +5657,7 @@ async function nwOpen(week) {
   };
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = async () => { el.disabled = true; try { await fn(); } catch (e) { say(e.message); } el.disabled = false; }; };
   on('nw-build', async () => { say('Researching this week across social, streaming, money and production… about a minute.'); await nwCall({ action: 'build', week: NW.week }); await nwOpen(); say('Written. Read it over, then save any changes.'); });
+  on('nw-approve', async () => { await nwCall({ action: 'save', ...gather() }); const r = await nwCall({ action: 'approve', id: i.id }); await nwOpen(); say(r.status === 'approved' ? 'Approved. It goes out ' + when + '.' : r.status === 'sent' ? 'Sent to ' + r.total + '.' : 'Sending: ' + r.total + ' so far.'); });
   on('nw-save', async () => { await nwCall({ action: 'save', ...gather() }); await nwOpen(); say('Saved.'); });
   on('nw-test', async () => { await nwCall({ action: 'save', ...gather() }); const r = await nwCall({ action: 'test', id: i.id }); say('Test sent to ' + r.to + '.'); });
   on('nw-hold', async () => { await nwCall({ action: i.status === 'held' ? 'release' : 'hold', id: i.id }); await nwOpen(); });

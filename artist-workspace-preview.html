@@ -979,7 +979,8 @@ $('deskForm').onsubmit=async e=>{
     }
     const result=id==='fox'?{report:assignChecklist()}:id==='lil'&&teamRuntime.posts?await lilDesk(input,update):await teamRuntime.run(id,{artist:s.artist,song:s.song,date:s.date,direction:s.direction,destination:destinationName()},input,update);
     if(!valid())return;
-    deskJobs.set(id,{result,status:id==='fox'?'Release checklist assigned':'Ready to review'});
+    const saved=await keepResult(id,result);
+    deskJobs.set(id,{result,status:id==='fox'?'Release checklist assigned':'Ready to review'+(saved?' · saved to My Assets':'')});
     void saveDeskRecord(id,deskJobs.get(id));
     if(id==='fox'&&!s.ran)$('run').click();
     else routeStudioWork('desk_'+id);
@@ -999,7 +1000,7 @@ async function lilDesk(input,update){
   // a whole release: Lil's release run (the plan card on the floor; the artist checks it, then the crew works through it)
   if(d.release_run&&window.lilReleaseRun){const files={song:isAudio?file:null,cover:file&&/^image\//.test(file.type||'')?file:null};$('deskMedia').value='';
     setTimeout(()=>{deskDialog.close();window.lilReleaseRun(input.note,files);},900);
-    return {text:(d.reply||'On it.')+' I’m laying out the release run now'+(files.song?' with '+file.name:'')+(files.cover?' and your cover':'')+'. Check the plan and tap Start.'};}
+    return {text:(d.reply||'On it.')+' I’m laying out the release run now'+(files.song?' with '+file.name:'')+(files.cover?' and your cover':'')+'. Check the plan card on your studio floor and tap Start. Everything it makes lands in My Assets, and I’ll email you when it needs your OK.'};}
   const MAP={design:'design',release:'release',ads:'social',checklist:'fox',engineer:'engineer',finance:'finance',merch:'design',clips:'social',youtube:'social'};
   const AUTO=['design','release','ads','checklist'],go=[];
   const ANCHOR={merch:'kaiMerch',clips:'clipDrops',youtube:'ytWork'};
@@ -1021,7 +1022,11 @@ async function lilDesk(input,update){
   if(designJob&&d.post_after)void designJob.then(r=>r&&lilPostArtwork(r.image,d.post_after)).catch(e=>notice(crewName('social')+' couldn’t set up the post: '+(e.message||'try again')+'.'));
   for(const g of d.go||[])if(g&&g.desk&&g.label)go.push(g);
   const page=d.page?{...d.page,flyer:d.page.show&&file&&file.type.startsWith('image')?media_url:(d.page.show?.flyerUrl||'')}:null;
-  return {text:d.reply||'Done.',drafts:d.drafts||[],go,page,split:d.split||null,hooks:d.hooks||null};
+  const extra=[];
+  if(d.post_after)extra.push('When the artwork is done, '+crewName('social')+' puts the post drafts on his desk for you to approve.');
+  if(page)extra.push('Check the Stop One page change below and tap Approve.');
+  const where=whereToFind(tasks,extra);
+  return {text:((d.reply||'Done.')+(where?' '+where:'')).trim(),drafts:d.drafts||[],go,page,split:d.split||null,hooks:d.hooks||null};
 }
 // Lil reads an A&R Check out loud: honest, encouraging, short enough to say in under a minute
 function arSpoken(r){
@@ -1035,6 +1040,32 @@ function arSpoken(r){
   if(L(r.promo).length)out.push('First move: '+L(r.promo)[0]+'.');
   return out.join(' ').replace(/\.\./g,'.')||'Your A&R Check is done. Open the Studio Assistant to see the full notes.';
 }
+// Finished crew work also saves to My Assets, so the artist can always find it (desk results can be cleared)
+const KEEP={design:r=>r.image&&['Cover Art',s.song+' — cover by '+crewName('design'),r.image,{prompt:'Made on '+crewName('design')+'’s desk'}],
+  release:r=>r.report&&['Release Plan',s.song+' — release plan',null,r.report],
+  social:r=>r.report&&r.report.primary_text&&['Ad Kit',s.song+' — ad copy',null,r.report]};
+async function keepResult(id,r){
+  const k=r&&!r.saved&&KEEP[id]?.(r);if(!k||!teamRuntime?.keep)return false;
+  try{const ok=await teamRuntime.keep(...k);if(ok){r.saved=true;return true;}}catch{}
+  return false;
+}
+// Where Lil's hand-offs end up, said in plain words at the end of his reply
+const DESK_THING={design:'artwork',release:'release plan',ads:'ad copy',checklist:'release checklist',merch:'merch mockup'};
+function whereToFind(tasks,extra=[]){
+  const ready=[],needs=[];
+  for(const t of tasks){
+    const id={design:'design',release:'release',ads:'social',checklist:'fox',merch:'design',engineer:'engineer',finance:'finance',clips:'social',youtube:'social'}[t.crew];if(!id)continue;
+    const who=crewName(id);
+    if(DESK_THING[t.crew]){const line='the '+DESK_THING[t.crew]+' on '+who+'’s desk';if(!ready.includes(line))ready.push(line);}
+    else needs.push({engineer:who+' needs your mix (drop it on '+who+'’s desk)',finance:who+' needs your earnings (add them on '+who+'’s desk)',clips:'pick the video on '+who+'’s clip desk',youtube:'add the video on '+who+'’s YouTube desk'}[t.crew]);
+  }
+  const out=[];
+  if(ready.length)out.push('Where to find it: '+ready.join(', ')+'. '+(tasks.some(t=>['design','release','ads','merch'].includes(t.crew))?'It also saves to My Assets when it’s done.':''));
+  if(needs.length)out.push('To finish: '+needs.filter(Boolean).join('; ')+'.');
+  out.push(...extra);
+  if(ready.length||needs.length)out.push('Tap the buttons below, or tap any crew member in your studio to make it yourself.');
+  return out.join(' ').replace(/\s+/g,' ').trim();
+}
 // Lil hands a crew member a job; it runs on their desk in the background and the result waits there
 async function crewRun(id,note,platform='meta'){
   const epoch=deskGeneration,scope=deskScope(),was=deskJobs.get(id)||{};
@@ -1045,9 +1076,10 @@ async function crewRun(id,note,platform='meta'){
   try{
     const result=id==='fox'?{report:assignChecklist()}:await teamRuntime.run(id,{artist:s.artist,song:s.song,date:s.date,direction:s.direction,destination:destinationName()},{note,genre:'',platform},update);
     if(!valid())return null;
-    deskJobs.set(id,{result,status:'Ready to review · from '+crewName('lil')});void saveDeskRecord(id,deskJobs.get(id));
+    const saved=await keepResult(id,result);
+    deskJobs.set(id,{result,status:'Ready to review · from '+crewName('lil')+(saved?' · saved to My Assets':'')});void saveDeskRecord(id,deskJobs.get(id));
     log(crewName(id)+' · '+studioTools[id][0]+' ready for '+s.song+' (sent by '+crewName('lil')+')');persist();draw();
-    notice(crewName(id)+' finished what '+crewName('lil')+' asked for.');
+    notice(crewName(id)+' finished what '+crewName('lil')+' asked for. It’s on '+crewName(id)+'’s desk'+(saved?' and in My Assets':'')+'.');
     if(deskId===id)drawDesk();
     return result;
   }catch(err){if(valid()){deskJobs.set(id,{status:err.message||'Try again.'});if(deskId===id)drawDesk();}throw err;}
@@ -1063,7 +1095,7 @@ async function lilMerch(brief,designJob){
   for(let i=0;i<40&&merchBusy;i++)await new Promise(r=>setTimeout(r,500));
   $('merchProduct').value=product;$('merchColor').value=c[0].toUpperCase()+c.slice(1).toLowerCase();$('merchFile').value='';
   await merchAction(false);
-  if(latestMerch?.image){notice(crewName('design')+' made the '+c.toLowerCase()+' '+product.toLowerCase()+' mockup. Check it on Kai’s desk, then send it to Zliing.');log(crewName('design')+' · '+product+' mockup ready for '+s.song+' (sent by '+crewName('lil')+')');persist();}
+  if(latestMerch?.image){notice(crewName('design')+' made the '+c.toLowerCase()+' '+product.toLowerCase()+' mockup. It’s on '+crewName('design')+'’s merch desk and in My Assets. Send it to Zliing from there when you like it.');log(crewName('design')+' · '+product+' mockup ready for '+s.song+' (sent by '+crewName('lil')+')');persist();}
   else throw Error($('merchState').textContent||'the mockup didn’t come back');
 }
 // What the crew's autopilot proposed: Stop One page links, the release-day fan email
@@ -1601,7 +1633,8 @@ async function merchAction(send){
     const product=send?last.productType:$('merchProduct').value,color=send?last.color:$('merchColor').value.trim()||'Black',title=send?last.title:s.song+' '+product;
     const result=await runtime.merch(image,product,color,title,send);if(!current())return;
     latestMerch=send?{...last,...result}:result;
-    const job={result:latestMerch,status:send?'Seller draft received by Zliing':'Mockup ready'};
+    let kept=false;if(!send&&result?.image&&teamRuntime?.keep){try{kept=!!(await teamRuntime.keep('Merch Mockup',(result.color||'')+' '+(result.productType||'merch')+' — '+s.song,result.image,{productType:result.productType,color:result.color,prompt:result.title||s.song}));}catch{}}
+    const job={result:latestMerch,status:send?'Seller draft received by Zliing':'Mockup ready'+(kept?' · saved to My Assets':'')};
     deskJobs.set('merch',job);await saveDeskRecord('merch',job);if(!current())return;
     $('merchState').textContent=job.status+(job.unsaved?' · Could not archive the mockup.':'');
     log('Kai · '+job.status+' · '+s.song);persist();routeStudioWork('desk_design');

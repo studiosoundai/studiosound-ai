@@ -140,7 +140,7 @@ export async function buildIssue(week = weekOf()) {
   const [charts, ...lists] = await Promise.all([spotifyTop10().catch(() => null), ...BEATS.map(b => research(b).catch(e => { console.error('news research', b.key, e.message); return []; }))]);
   const found = Object.fromEntries(BEATS.map((b, i) => [b.who, lists[i]]));
   const issue = await compose({ research: found, charts, stopOneCustom: existing && existing.stop_one_custom });
-  const row = { week, subject: issue.subject, intro: issue.intro, move: issue.move, stories: issue.stories, stop_one: issue.stop_one, charts, research: found, send_at: sendTimeFor(week), error: null, updated_at: new Date().toISOString() };
+  const row = { week, subject: issue.subject, intro: issue.intro, move: issue.move, stories: issue.stories, stop_one: issue.stop_one, charts, research: found, send_at: sendTimeFor(week), approved_at: null, approved_by: null, reminded_at: null, error: null, updated_at: new Date().toISOString() };
   const [saved] = existing
     ? (await db('news_issues?id=eq.' + existing.id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: row })) || []
     : (await db('news_issues', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { ...row, status: 'draft' } })) || [];
@@ -158,6 +158,25 @@ export function readUnsub(e64, k) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return null;
   const a = Buffer.from(unsubSig(email)), b = Buffer.from(String(k || ''));
   return a.length === b.length && crypto.timingSafeEqual(a, b) ? norm(email) : null;
+}
+
+// ---------- approve / send / hold from the team's email (signed per issue and action) ----------
+export const ACTS = ['approve', 'send', 'hold'];
+export const actSig = (id, act) => crypto.createHmac('sha256', secret()).update('news-act|' + id + '|' + act).digest('base64url').slice(0, 24);
+export const actUrl = (id, act) => SITE + '/api/news?act=' + act + '&i=' + id + '&k=' + actSig(id, act);
+export function readAct(id, act, k) {
+  if (!ACTS.includes(act) || !/^[0-9a-f-]{36}$/i.test(String(id || ''))) return false;
+  const a = Buffer.from(actSig(id, act)), b = Buffer.from(String(k || ''));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function actionBar(issue, heading) {
+  const when = issue.send_at ? new Date(issue.send_at).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'long', hour: 'numeric', minute: '2-digit' }) + ' New York' : 'Tuesday 11am New York';
+  const b = (href, label, bg, fg) => `<a href="${href}" style="display:inline-block;margin:4px;padding:11px 18px;border-radius:10px;background:${bg};color:${fg};font-weight:700;font-size:14px;text-decoration:none;font-family:Arial,sans-serif;">${label}</a>`;
+  return `<div style="background:#101a18;border-bottom:1px solid #1f3b36;padding:18px 16px;text-align:center;font-family:Arial,sans-serif;">
+<div style="color:#e9edf5;font-size:15px;font-weight:700;margin-bottom:4px;">${esc(heading)}</div>
+<div style="color:#9aa0b4;font-size:13px;margin-bottom:10px;">Nothing goes to readers until you approve it. Approve and it goes out ${esc(when)}.</div>
+${b(actUrl(issue.id, 'approve'), 'Approve', '#00FFD1', '#05050a')}${b(actUrl(issue.id, 'send'), 'Send now', '#1d2b45', '#ffffff')}${b(actUrl(issue.id, 'hold'), 'Hold', '#2a1a1a', '#ffb4b4')}${b(SITE + '/app.html#news', 'Edit in the Studio', 'transparent', '#00FFD1')}
+</div>`;
 }
 
 // everyone who gets it: StudioSound accounts + newsletter subscribers, minus unsubscribes
@@ -243,10 +262,11 @@ export async function sendBatch(issue, emails) {
   return emails.length;
 }
 // the team's preview copy (and "send me a test")
-export async function sendPreview(issue, to = PREVIEW_TO(), note = '') {
+export async function sendPreview(issue, to = PREVIEW_TO(), note = '', opts = {}) {
+  const bar = opts.actions ? actionBar(issue, opts.heading || 'This week’s StudioSound Weekly is ready for your OK') : '';
   for (const email of to) {
-    await resend('emails', { method: 'POST', body: JSON.stringify({ from: FROM(), to: [email], subject: '[Preview] ' + noEmoji(issue.subject), reply_to: 'hello@studiosound.ai',
-      html: newsHtml(issue, email).replace('<body style="', '<body style="').replace('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#05050a"', `<div style="background:#1d1708;color:#ffe08a;font-family:Arial,sans-serif;font-size:13px;padding:12px 16px;text-align:center;">${esc(note || 'Preview for the StudioSound team. It goes to everyone Tuesday 11am New York unless you hold it in the Studio: Weekly News.')}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#05050a"`),
+    await resend('emails', { method: 'POST', body: JSON.stringify({ from: FROM(), to: [email], subject: (opts.subjectPrefix || '[Preview] ') + noEmoji(issue.subject), reply_to: 'hello@studiosound.ai',
+      html: newsHtml(issue, email).replace('<body style="', '<body style="').replace('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#05050a"', `${bar}<div style="background:#1d1708;color:#ffe08a;font-family:Arial,sans-serif;font-size:13px;padding:12px 16px;text-align:center;">${esc(note || 'Preview for the StudioSound team.')}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#05050a"`),
       text: newsText(issue, email) }) });
   }
 }

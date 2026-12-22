@@ -190,5 +190,10 @@ export function createCrewRuntime({client,userId,isOwnAccount,host,signal,actAs=
     const rv=await api('ar-check',{action:'review',token:a.token,metrics:a.metrics,lyrics:{text:ly.text||'',first_vocal:ly.first_vocal},vibe:li.vibe||null,scene:li.scene||null,genreScene:li.genreScene||null,title:meta.title||'',artist:meta.artist||''});
     return rv.review||{};
   }
-  return {arCheck,orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),posts:body=>api('workspace-posts',body),ads:body=>api('ads',body),clips,files,master,command,lyricVideo,voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
+  // a crew result also goes to the artist's My Assets (same as making it in the tool itself), so it's never only on a desk
+  async function keep(tool,name,image,data){
+    if(signal.aborted||!isOwnAccount()||typeof host.saveAsset!=='function')return null;
+    return host.saveAsset(tool,String(name||tool).slice(0,120),image||null,data||null);
+  }
+  return {keep,arCheck,orders:()=>api('workspace-zliing'),stats:()=>api('release-watch'),readEarnings,lastReportCard,run,merch,lyricCover,youtube,inbox:body=>api('workspace-inbox',body),posts:body=>api('workspace-posts',body),ads:body=>api('ads',body),clips,files,master,command,lyricVideo,voice:body=>api('workspace-voice',body),archive:createDeskArchive(client,userId,session),room:body=>api('workspace-room',body),calendar:(body,week=0)=>api('workspace-calendar?week='+week,body)};
 }
