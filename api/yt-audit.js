@@ -112,7 +112,7 @@ function measure({ channel, videos }) {
     momentum_recent_vs_older: momentum, best_days: days.slice(0, 3),
     views_per_subscriber_recent: channel.subscribers ? round(med / channel.subscribers * 100, 1) : null,
     outliers: base.filter(v => med > 0 && v.views >= med * 3).slice(0, 5).map(v => ({ id: v.id, title: v.title, views: v.views, x: round(v.views / med, 1) })),
-    weakest: base.filter(v => v.age_days >= 7).sort((a, b) => a.vpd - b.vpd).slice(0, 6).map(v => ({ id: v.id, title: v.title, views: v.views })),
+    weakest: (base.some(v => !v.short) ? base.filter(v => !v.short) : base).filter(v => v.age_days >= 7).sort((a, b) => a.vpd - b.vpd).slice(0, 6).map(v => ({ id: v.id, title: v.title, views: v.views })),
   };
   const clamp = n => Math.max(5, Math.min(100, Math.round(n)));
   const sc = {
@@ -219,7 +219,7 @@ export default async function handler(req, res) {
     if (kind === 'quick') {
       report = await gpt('gpt-4o', SYS, facts(p, M, musicHint) + `
 
-Write a QUICK audit. JSON: {"kind":"musician"|"creator","summary":"2 sentences: what's working and the biggest thing holding the channel back","fixes":[3 items {"title":"short fix","why":"the number or video it comes from","how":"exactly what to do this week","impact":"high"|"medium"}],"rewrites":[2 items for videos in numbers.weakest {"video_id":"","old_title":"","title":"new title","why":"one line"}]}`, 1200);
+Write a QUICK audit. JSON: {"kind":"musician"|"creator","summary":"2 sentences: what's working and the biggest thing holding the channel back","fixes":[3 items {"title":"short fix","why":"the number or video it comes from","how":"exactly what to do this week","impact":"high"|"medium"}],"rewrites":[2 items, only for videos listed in numbers.weakest {"video_id":"","old_title":"","title":"new title","why":"one line"}]}`, 1200);
       report.fixes = (report.fixes || []).slice(0, 3); report.rewrites = (report.rewrites || []).slice(0, 2);
     } else {
       const sim = await similarChannels(p.channel, p.videos, musicHint);
@@ -232,7 +232,7 @@ Write the FULL audit. JSON:
 {"kind":"musician"|"creator",
 "summary":"3 sentences: what's working, what's holding it back, the one move that matters most",
 "fixes":[5 to 7 items ranked by impact {"title":"","why":"the number or video it comes from","how":"exactly what to do","impact":"high"|"medium"|"low"}],
-"rewrites":[5 items for the weakest videos {"video_id":"","old_title":"","title":"new title","description_opening":"the first 2 lines of a new description (what viewers see before 'more'): a hook, then the main link or call to action","why":""}],
+"rewrites":[up to 5 items, only for videos listed in numbers.weakest {"video_id":"","old_title":"","title":"new title","description_opening":"the first 2 lines of a new description (what viewers see before 'more'): a hook, then the main link or call to action","why":""}],
 "benchmark":{"takeaways":[3 to 5 lines comparing this channel with the similar channels: upload rhythm, Shorts mix, video length, title patterns; name the channels]},
 "topic_gaps":[4 to 6 items {"idea":"","why":"why it fits this channel or what's working for the similar channels"}],
 "thumbnails":[3 items {"for":"a video title or a new idea","brief":"what the thumbnail shows: subject, expression, 2-4 words of text at most, colours"}],
@@ -244,7 +244,8 @@ Space the plan to fit a realistic rhythm a little faster than the channel's curr
       report.plan = (report.plan || []).filter(x => x && x.day >= 1 && x.day <= 30).slice(0, 18).sort((a, c) => a.day - c.day).map(x => ({ ...x, date: new Date(start + (x.day - 1) * DAY).toISOString().slice(0, 10) }));
     }
     const titles = Object.fromEntries(p.videos.map(v => [v.id, { title: v.title, thumb: v.thumb, views: v.views }]));
-    report.rewrites = (report.rewrites || []).filter(r => r && r.title && titles[r.video_id]).map(r => ({ ...r, old_title: titles[r.video_id].title, thumb: titles[r.video_id].thumb, views: titles[r.video_id].views }));
+    const longIds = new Set(p.videos.filter(v => !v.short).map(v => v.id));
+    report.rewrites = (report.rewrites || []).filter(r => r && r.title && titles[r.video_id] && (!longIds.size || longIds.has(r.video_id))).map(r => ({ ...r, old_title: titles[r.video_id].title, thumb: titles[r.video_id].thumb, views: titles[r.video_id].views }));
     const audit = { kind, made: new Date().toISOString(), channel: p.channel, score: M.score, scores: M.scores, numbers: M.metrics,
       top: p.videos.filter(v => v.age_days >= 3).sort((a, c) => c.vpd - a.vpd).slice(0, 5).map(v => ({ id: v.id, title: v.title, views: v.views, thumb: v.thumb, short: v.short })),
       ...(kind === 'full' ? { videos: p.videos.slice(0, 50).map(v => ({ id: v.id, title: v.title, published: v.published.slice(0, 10), views: v.views, per_day: v.vpd, engagement: v.engagement, short: v.short, minutes: round(v.seconds / 60, 1), title_len: v.title_len, desc_len: v.desc_len, tags: v.tags, hashtags: v.hashtags })) } : {}),
