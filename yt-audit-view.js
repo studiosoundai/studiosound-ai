@@ -56,7 +56,7 @@
 .ya-plan .p small{display:block;color:var(--ya-muted);font-size:12.5px;margin-top:2px;}
 .ya-fmt{font-size:10px;font-weight:800;color:#05050a;background:var(--ya-neon);border-radius:99px;padding:2px 8px;margin-right:6px;vertical-align:1px;}
 .ya-fmt.Short{background:var(--ya-gold);}
-.ya-lock{position:relative;overflow:hidden;}
+.ya-lock{position:relative;overflow:hidden;min-height:250px;}
 .ya-lock .ya-blur{filter:blur(6px);opacity:.55;pointer-events:none;user-select:none;}
 .ya-lock .ya-cta{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;background:linear-gradient(180deg,rgba(5,5,10,.2),rgba(5,5,10,.85));}
 .ya-cta b{font-size:17px;}
@@ -74,7 +74,7 @@
   function inject() { if (document.getElementById('ya-css')) return; const s = document.createElement('style'); s.id = 'ya-css'; s.textContent = css; document.head.appendChild(s); }
   function copyBtn(text, label) { return `<button type="button" class="ya-copy" data-copy="${esc(text)}">${esc(label || 'Copy')}</button>`; }
   function lockCard(title, inner, why) {
-    return `<div class="ya-card ya-lock"><div class="ya-h">${esc(title)}</div><div class="ya-blur">${inner}</div>
+    return `<div class="ya-card ya-lock"><div class="ya-blur">${inner}</div>
 <div class="ya-cta"><b>${esc(title)}</b><p>${esc(why)}</p><button type="button" class="ya-btn" data-unlock="1">Get the full audit free</button></div></div>`;
   }
   window.renderAudit = function (el, a, opts = {}) {
@@ -84,15 +84,15 @@
     const best = (n.best_days || [])[0];
     const nums = [
       [num(n.median_views), 'typical views per video'],
-      [n.upload_every_days == null ? '–' : 'every ' + n.upload_every_days + ' days', 'upload rhythm'],
-      [n.last_upload_days_ago == null ? '–' : n.last_upload_days_ago + ' days ago', 'last upload'],
+      [n.upload_every_days == null ? '–' : n.upload_every_days <= 1 ? 'every day' : 'every ' + n.upload_every_days + ' days', 'upload rhythm'],
+      [n.last_upload_days_ago == null ? '–' : n.last_upload_days_ago < 1 ? 'today' : n.last_upload_days_ago < 2 ? 'yesterday' : n.last_upload_days_ago + ' days ago', 'last upload'],
       [n.shorts_share + '%', 'of uploads are Shorts'],
       [n.median_engagement_pct + '%', 'likes + comments per view'],
       [best ? DAYS[best.day] || best.day : '–', 'best day to post (from your numbers)'],
     ].map(([b, s]) => `<div class="ya-num"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
     const fixes = (a.fixes || []).map((f, i) => `<div class="ya-fix"><div class="ya-n">${i + 1}</div><div><b>${esc(f.title)}</b><span class="ya-chip ${esc(f.impact || 'medium')}">${esc(String(f.impact || 'medium').toUpperCase())}</span>
 <p>${esc(f.why)}</p><p class="how">${esc(f.how)}</p></div></div>`).join('');
-    const rws = (a.rewrites || []).map(r => `<div class="ya-rw">${r.thumb ? `<img src="${esc(r.thumb)}" alt="" loading="lazy">` : ''}<div style="min-width:0">
+    const rws = (a.rewrites || []).map(r => `<div class="ya-rw">${r.thumb ? `<img src="${esc(r.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<div style="min-width:0">
 <div class="ya-old">${esc(r.old_title)}</div><div class="ya-new">${esc(r.title)}</div>${r.description_opening ? `<div class="ya-desc">${esc(r.description_opening)}</div>` : ''}
 <div style="font-size:12px;color:var(--ya-muted);margin-top:5px;">${esc(r.why || '')}</div>
 ${copyBtn(r.title, 'Copy title')}${r.description_opening ? copyBtn(r.description_opening, 'Copy description') : ''}<a class="ya-copy" style="text-decoration:none;display:inline-block" href="https://studio.youtube.com/video/${esc(r.video_id)}/edit" target="_blank" rel="noopener">Edit in YouTube Studio</a></div></div>`).join('');
@@ -100,7 +100,7 @@ ${copyBtn(r.title, 'Copy title')}${r.description_opening ? copyBtn(r.description
 
     let html = `<div class="ya">
 <div class="ya-card"><div class="ya-top">
-  <div class="ya-ch">${ch.thumb ? `<img src="${esc(ch.thumb)}" alt="">` : ''}<div><b>${esc(ch.title)}</b><span>${esc(ch.handle || '')}${ch.subscribers != null ? ' · ' + num(ch.subscribers) + ' subscribers' : ''} · ${n.videos_checked} videos checked</span></div></div>
+  <div class="ya-ch">${ch.thumb ? `<img src="${esc(ch.thumb)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(ch.title)}</b><span>${esc(ch.handle || '')}${ch.subscribers != null ? ' · ' + num(ch.subscribers) + ' subscribers' : ''} · ${n.videos_checked} videos checked</span></div></div>
   <div class="ya-ring" style="background:conic-gradient(${color(a.score)} ${a.score * 3.6}deg,#1f1f2e 0)"><div><span><b>${a.score}</b><small>${grade(a.score)}</small></span></div></div>
 </div><div class="ya-bars">${bars}</div><div class="ya-sum">${esc(a.summary || '')}</div></div>
 <div class="ya-card"><div class="ya-h">Your numbers</div><div class="ya-nums">${nums}</div></div>
@@ -134,7 +134,7 @@ ${top ? `<div class="ya-card"><div class="ya-h">What's working best right now</d
       if (vids.length) html += `<div class="ya-card"><details><summary class="ya-h" style="cursor:pointer;list-style:none">Every video checked (${vids.length}) <span>Show ▾</span></summary><div class="ya-scroll"><table class="ya-tbl"><tr><th>Video</th><th>Views</th><th>Per day</th><th>Engage</th><th>Title</th><th>Desc</th><th>Tags</th></tr>`
         + vids.map(v => `<tr><td><a href="https://youtu.be/${esc(v.id)}" target="_blank" rel="noopener" style="color:inherit">${esc(v.title)}</a><br><span style="color:var(--ya-muted)">${esc(v.published)}${v.short ? ' · Short' : ' · ' + v.minutes + 'm'}</span></td><td>${num(v.views)}</td><td>${num(v.per_day)}</td><td>${v.engagement}%</td><td style="color:${v.title_len >= 30 && v.title_len <= 70 ? 'inherit' : 'var(--ya-gold)'}">${v.title_len} ch</td><td style="color:${v.desc_len >= 200 ? 'inherit' : 'var(--ya-gold)'}">${v.desc_len} ch</td><td>${v.tags || '–'}</td></tr>`).join('') + '</table></div></details></div>';
     }
-    html += `<div class="ya-foot">Audit from public YouTube data on ${esc(new Date(a.made).toLocaleDateString())}. Views per day count from each upload date. Shorts are counted by length.</div></div>`;
+    html += `<div class="ya-foot">Audit from public YouTube data on ${esc(new Date(a.made).toLocaleDateString())}. Views per day count from each upload date.</div></div>`;
     el.innerHTML = html;
     el.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); const t = b.textContent; b.textContent = 'Copied'; setTimeout(() => b.textContent = t, 1400); } catch (e) {} });
     el.querySelectorAll('[data-unlock]').forEach(b => b.onclick = () => opts.onUnlock && opts.onUnlock());
