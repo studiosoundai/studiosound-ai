@@ -135,7 +135,7 @@ Pick channels in the same niche and lane that are 2 to 20 times bigger and activ
   let text = '';
   try {
     const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'gpt-4o-mini-search-preview', web_search_options: {}, messages: [{ role: 'user', content: ask }] }), signal: AbortSignal.timeout(45000) });
+      body: JSON.stringify({ model: process.env.SEARCH_MODEL || 'gpt-5-search-api', web_search_options: {}, messages: [{ role: 'user', content: ask }] }), signal: AbortSignal.timeout(45000) });
     const d = await r.json(); text = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
     if (!text) console.error('yt-audit similar: empty', r.status, JSON.stringify(d).slice(0, 300));
   } catch (e) { console.error('yt-audit similar', e.message); }

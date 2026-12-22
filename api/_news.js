@@ -71,7 +71,7 @@ export async function research(beat) {
   const r = await fetch(OPENAI, {
     method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: process.env.NEWS_SEARCH_MODEL || 'gpt-4o-search-preview',
+      model: process.env.NEWS_SEARCH_MODEL || process.env.SEARCH_MODEL || 'gpt-5-search-api',
       web_search_options: { search_context_size: 'medium', user_location: { type: 'approximate', approximate: { country: 'US' } } },
       messages: [{ role: 'user', content: `Today is ${today}. Find up to 4 real, confirmed news items published between ${since} and ${today} about ${beat.topic}.
 Only use reliable outlets (trade press like Billboard, Music Business Worldwide, Digital Music News, Rolling Stone, The Verge, TechCrunch, Variety, or the companies' own announcements).

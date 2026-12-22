@@ -209,7 +209,7 @@ Return JSON: {"lane":"exact lane name from the map, or Other","lane_why":"what y
     let research = '';
     try {
       research = await openai({
-        model: 'gpt-4o-mini-search-preview', web_search_options: { search_context_size: 'medium' },
+        model: process.env.SEARCH_MODEL || 'gpt-5-search-api', web_search_options: { search_context_size: 'medium' },
         messages: [{ role: 'user', content: `Music marketing research for an independent ${givenGenre || (lane ? lane.name : genre) || 'artist'} song${genreScene && genreScene.artists.length ? ' (scene: ' + genreScene.artists.slice(0, 6).join(', ') + ')' : ''}${refs ? ' that sounds like ' + refs : (lane ? ' in the ' + lane.name + ' lane (' + lane.artists.join(', ') + ')' : '')}${scene && scene.neighbors.length ? ' (same scene as ' + scene.neighbors.slice(0, 6).map(x => x.name).join(', ') + ')' : ''}${city ? ', artist based in ' + city : ''}${artist ? ' (artist: ' + artist + ')' : ''}. Focus on that exact lane and its scene, not mainstream hip-hop in general. Search the live web and give concise bullet notes on: who listens to this lane now (age, platforms), the cities and countries where it is strongest, the Spotify/Apple/YouTube playlists and curators that feature it, the TikTok/Reels trends and content formats working for it right now, and 2-3 independent artists in this lane growing fast. Be specific and current.` }],
       });
     } catch (e) { console.error('ar research', e.message); }

@@ -11,7 +11,7 @@ async function researchArtist(artistName, artistHandle, genre, city) {
         'Authorization': 'Bearer ' + process.env.OPENAI_API_KEY
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini-search-preview',
+        model: process.env.SEARCH_MODEL || 'gpt-5-search-api',
         web_search_options: { search_context_size: 'medium' },
         messages: [
           {
