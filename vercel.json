@@ -7,6 +7,9 @@
     "api/clipper.js": {
       "maxDuration": 300
     },
+    "api/news.js": {
+      "maxDuration": 300
+    },
     "api/*.js": {
       "maxDuration": 60
     },
@@ -26,6 +29,10 @@
     {
       "path": "/api/cron-post-watch",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/news",
+      "schedule": "7 16-18 * * 1,2"
     }
   ],
   "buildCommand": "node scripts/protect-build.mjs",

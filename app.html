@@ -644,6 +644,7 @@ body{overflow:auto;height:auto;}
     <button class="sidebar-item" onclick="switchTool('assets',this)"><i class="ti ti-folder"></i> My Assets</button>
     <button class="sidebar-item" onclick="switchTool('settings',this)"><i class="ti ti-settings"></i> Settings</button>
     <button class="sidebar-item cl-gate" style="display:none;" onclick="switchTool('clipper',this)"><i class="ti ti-scissors"></i> Clipper <span class="badge">PILOT</span></button>
+    <button class="sidebar-item nw-gate" style="display:none;" onclick="switchTool('news',this)"><i class="ti ti-news"></i> Weekly News <span class="badge">TEAM</span></button>
     <button class="sidebar-item cb-gate" style="display:none;" onclick="switchTool('campaigns',this)"><i class="ti ti-calendar-event"></i> Campaign Board <span class="badge">TEAM</span></button>
     <button class="sidebar-item tm-gate" style="display:none;" onclick="switchTool('team',this)"><i class="ti ti-tool"></i> Staff</button>
     <button class="sidebar-item mg-own-only" onclick="window.location.href='pricing.html'"><i class="ti ti-crown"></i> Upgrade Plan</button>
@@ -1976,6 +1977,14 @@ body{overflow:auto;height:auto;}
         <video id="cl-video" playsinline preload="auto" style="display:none;"></video>
       </div>
     </div>
+    <!-- WEEKLY NEWS (back office) -->
+    <div id="tool-news" class="hidden">
+      <div class="gen-panel" style="max-width:1100px;margin-bottom:16px;">
+        <div class="gen-title">📰 StudioSound Weekly</div>
+        <div class="gen-sub">The crew's weekly music news for every StudioSound account and newsletter subscriber. Written Monday, previewed to the team, sent Tuesday 11am New York unless you hold it. Readers can unsubscribe with one click.</div>
+        <div id="nw-body" style="margin-top:10px;"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
+      </div>
+    </div>
     <!-- CAMPAIGN BOARD (team only) -->
     <div id="tool-campaigns" class="hidden">
       <div class="gen-panel" style="max-width:1100px;margin-bottom:16px;">
@@ -2921,8 +2930,9 @@ function switchTool(tool, sidebarBtn) {
   if (tool === 'lyric' && typeof lvBrollInit === 'function') lvBrollInit();
   if (tool === 'settings' && typeof pbLoad === 'function') pbLoad();
   if (tool === 'campaigns' && typeof cbOpen === 'function') cbOpen();
+  if (tool === 'news' && typeof nwOpen === 'function') nwOpen();
   document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c.dataset.tool === tool));
-  const titles = {art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff', campaigns:'Campaign Board', clipper:'Clipper', workspace:'Studio Sound Artist Workspace'};
+  const titles = {art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff', campaigns:'Campaign Board', clipper:'Clipper', news:'StudioSound Weekly', workspace:'Studio Sound Artist Workspace'};
   document.getElementById('topbar-title').textContent = titles[tool] || 'Dashboard';
   if(tool === 'workspace') { if (prevTool && prevTool !== 'workspace') wsPrevTool = prevTool; wsSetMode(true); wsOpen(); } else {  wsSetMode(false); wsClose(); }
   if(tool === 'assets') showAssetsPanel();
@@ -5603,6 +5613,68 @@ function clInit() {
   clCall({ action: 'ping' }).then(() => document.querySelectorAll('.cl-gate').forEach(el => { el.style.display = ''; })).catch(() => {});
 }
 clInit();
+// ===== StudioSound Weekly (back office): review, edit, hold or send this week's issue =====
+const NW = { issue: null, week: null };
+async function nwCall(body) {
+  const r = await fetch('/api/news', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, await authHeaders()), body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Weekly error');
+  return d;
+}
+const NW_CREW = ['Lil Stoppp', 'Dev', 'Jules', 'Carmen', 'Nova'];
+async function nwOpen(week) {
+  const body = document.getElementById('nw-body');
+  let d; try { d = await nwCall({ action: 'issue', week: week || NW.week }); } catch (e) { body.innerHTML = '<p style="color:#ff6b6b;font-size:12px;">' + tmEsc(e.message) + '</p>'; return; }
+  NW.week = d.week; NW.issue = d.issue;
+  const i = d.issue, locked = i && ['sending', 'sent'].includes(i.status);
+  const when = i && i.send_at ? new Date(i.send_at).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : 'Tuesday 11am';
+  const st = !i ? 'Not written yet. It writes itself Monday, or press Write it now.' : i.status === 'held' ? '⏸ Held. It won’t go out until you release it.' : i.status === 'draft' ? 'Goes out ' + when + ' to ' + d.audience + ' people.' : i.status === 'sending' ? 'Sending… ' + i.sent_count + ' so far.' : '✓ Sent to ' + i.sent_count + ' people.';
+  const btn = (id, t, primary) => '<button type="button" class="result-btn' + (primary ? ' primary' : '') + '" id="' + id + '" style="flex:none;width:auto;padding:7px 14px;">' + t + '</button>';
+  const inp = (k, v, ph, rows) => rows ? '<textarea class="form-input nw-f" data-k="' + k + '" rows="' + rows + '" placeholder="' + ph + '"' + (locked ? ' disabled' : '') + '>' + tmEsc(v || '') + '</textarea>' : '<input class="form-input nw-f" data-k="' + k + '" value="' + tmEsc(v || '') + '" placeholder="' + ph + '"' + (locked ? ' disabled' : '') + '>';
+  const lab = t => '<div style="font-size:10.5px;font-weight:800;color:var(--muted);margin:12px 0 4px;">' + t + '</div>';
+  body.innerHTML = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">'
+    + '<b style="color:var(--L-text,#fff);font-size:13px;">Week of ' + new Date(d.week + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'long', day: 'numeric', timeZone: 'UTC' }) + '</b><span style="font-size:12px;color:var(--muted);">' + tmEsc(st) + '</span></div>'
+    + '<div style="font-size:11.5px;color:var(--muted);margin-top:4px;">' + d.audience + ' on the list · ' + d.unsubscribed + ' unsubscribed</div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">'
+    + (!locked ? btn('nw-build', i ? 'Rewrite with fresh research' : 'Write it now', !i) : '')
+    + (i && !locked ? btn('nw-save', 'Save changes', true) + btn('nw-test', 'Send me a test') + btn('nw-hold', i.status === 'held' ? 'Release (send on schedule)' : 'Hold') + btn('nw-send', 'Send now to everyone') : '')
+    + (i ? btn('nw-prev', 'Preview email') : '') + '</div><div id="nw-st" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>'
+    + (i ? lab('SUBJECT') + inp('subject', i.subject, 'Subject line') + lab('LIL STOPPP’S INTRO') + inp('intro', i.intro, 'Two sentences', 2) + lab('LIL’S MOVE OF THE WEEK') + inp('move', i.move, 'One sentence', 2)
+      + lab('STORIES (' + (i.stories || []).length + ')') + '<div id="nw-stories"></div>' + (!locked ? '<button type="button" class="result-btn" id="nw-add" style="width:auto;padding:5px 12px;margin-top:6px;">+ Add a story</button>' : '')
+      + lab('STOP ONE UPDATE') + '<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">Write this week’s Stop One news yourself (Lil tidies it on the next rewrite), or edit what Lil wrote below.</div>'
+      + inp('stop_one_custom', i.stop_one_custom, 'Your Stop One news for this week (optional): new releases, wins, a deadline…', 3)
+      + '<div style="display:grid;gap:6px;margin-top:6px;">' + inp('s1title', i.stop_one && i.stop_one.title, 'Stop One update title') + inp('s1body', i.stop_one && i.stop_one.body, 'Stop One update', 3) + '</div>'
+      + (i.charts ? lab(tmEsc(i.charts.chart.toUpperCase())) + '<div style="font-size:12.5px;color:var(--L-text,#fff);columns:2;">' + i.charts.rows.map(r => '<div>' + r.pos + '. ' + tmEsc(r.title) + ' <span style="color:var(--muted);">· ' + tmEsc(r.artist) + '</span></div>').join('') + '</div>' : lab('SPOTIFY TOP 10') + '<div style="font-size:12px;color:var(--muted);">The chart couldn’t be read this week; the email goes out without it.</div>')
+      + '<div id="nw-frame" style="margin-top:14px;"></div>' : '')
+    + (d.past.length ? lab('PAST ISSUES') + d.past.map(p => '<div style="font-size:12px;color:var(--muted);">' + p.week + ' · ' + tmEsc(p.subject || '') + ' · ' + p.status + (p.sent_count ? ' to ' + p.sent_count : '') + '</div>').join('') : '');
+  if (i) nwStories(i.stories || [], locked);
+  const say = t => { document.getElementById('nw-st').textContent = t; };
+  const gather = () => {
+    const get = k => { const el = body.querySelector('.nw-f[data-k="' + k + '"]'); return el ? el.value : undefined; };
+    const stories = [...body.querySelectorAll('.nw-story')].map(row => ({ who: row.querySelector('[data-s="who"]').value, title: row.querySelector('[data-s="title"]').value.trim(), body: row.querySelector('[data-s="body"]').value.trim(), url: row.querySelector('[data-s="url"]').value.trim(), important: row.querySelector('[data-s="important"]').checked })).filter(s => s.title && s.body);
+    return { id: i.id, subject: get('subject'), intro: get('intro'), move: get('move'), stop_one_custom: get('stop_one_custom'), stop_one: { title: get('s1title'), body: get('s1body') }, stories };
+  };
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = async () => { el.disabled = true; try { await fn(); } catch (e) { say(e.message); } el.disabled = false; }; };
+  on('nw-build', async () => { say('Researching this week across social, streaming, money and production… about a minute.'); await nwCall({ action: 'build', week: NW.week }); await nwOpen(); say('Written. Read it over, then save any changes.'); });
+  on('nw-save', async () => { await nwCall({ action: 'save', ...gather() }); await nwOpen(); say('Saved.'); });
+  on('nw-test', async () => { await nwCall({ action: 'save', ...gather() }); const r = await nwCall({ action: 'test', id: i.id }); say('Test sent to ' + r.to + '.'); });
+  on('nw-hold', async () => { await nwCall({ action: i.status === 'held' ? 'release' : 'hold', id: i.id }); await nwOpen(); });
+  on('nw-send', async () => { if (!confirm('Send this issue to all ' + d.audience + ' people now?')) return; await nwCall({ action: 'save', ...gather() }); const r = await nwCall({ action: 'send_now', id: i.id }); await nwOpen(); say(r.status === 'sent' ? 'Sent to ' + r.total + '.' : 'Sending: ' + r.total + ' so far; the rest go out on the next run.'); });
+  on('nw-prev', async () => { const r = await nwCall({ action: 'preview', id: i.id }); const fr = document.createElement('iframe'); fr.style.cssText = 'width:100%;max-width:620px;height:900px;border:0.5px solid var(--border);border-radius:12px;background:#05050a;'; fr.srcdoc = r.html; const box = document.getElementById('nw-frame'); box.replaceChildren(fr); fr.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  on('nw-add', async () => { const list = [...(NW.issue.stories || [])]; const g = gather(); g.stories.push({ who: 'Lil Stoppp', title: '', body: '', url: '', important: false }); nwStories(g.stories, false, true); });
+}
+function nwStories(stories, locked, keepBlank) {
+  const box = document.getElementById('nw-stories'); if (!box) return;
+  box.innerHTML = stories.filter(s => keepBlank || s.title).map(s => '<div class="nw-story" style="padding:10px;border:0.5px solid var(--border);border-radius:10px;margin-bottom:6px;display:grid;gap:5px;">'
+    + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><select class="form-input" data-s="who" style="width:auto;padding:5px 8px;"' + (locked ? ' disabled' : '') + '>' + NW_CREW.map(w => '<option' + (w === s.who ? ' selected' : '') + '>' + w + '</option>').join('') + '</select>'
+    + '<label style="font-size:11.5px;color:var(--L-text,#fff);display:flex;gap:4px;align-items:center;"><input type="checkbox" data-s="important"' + (s.important ? ' checked' : '') + (locked ? ' disabled' : '') + '> Big one</label>'
+    + (!locked ? '<button type="button" class="result-btn" data-rm="1" style="flex:none;width:auto;padding:3px 10px;margin-left:auto;">Remove</button>' : '') + '</div>'
+    + '<input class="form-input" data-s="title" value="' + tmEsc(s.title) + '" placeholder="Headline" style="font-weight:800;padding:6px 8px;"' + (locked ? ' disabled' : '') + '>'
+    + '<textarea class="form-input" data-s="body" rows="3" placeholder="What happened, then “For you:” …" style="padding:6px 8px;"' + (locked ? ' disabled' : '') + '>' + tmEsc(s.body) + '</textarea>'
+    + '<input class="form-input" data-s="url" value="' + tmEsc(s.url || '') + '" placeholder="Source link (https://…)" style="padding:5px 8px;font-size:12px;"' + (locked ? ' disabled' : '') + '></div>').join('');
+  box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => b.closest('.nw-story').remove());
+}
+nwCall({ action: 'ping' }).then(() => document.querySelectorAll('.nw-gate').forEach(el => { el.style.display = ''; })).catch(() => {});
 // ===== Campaign Board (team only): plan, approve, send to phones, log posts =====
 const CB = { tab: 'today', day: null, week: null, accounts: null, clips: null, camps: null, sel: new Set() };
 async function cbCall(body) {
