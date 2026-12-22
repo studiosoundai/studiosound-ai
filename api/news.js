@@ -98,10 +98,11 @@ export default async function handler(req, res) {
       if (typeof b.subject === 'string') patch.subject = b.subject.trim().slice(0, 90);
       if (typeof b.intro === 'string') patch.intro = b.intro.trim().slice(0, 600);
       if (typeof b.move === 'string') patch.move = b.move.trim().slice(0, 300);
+      if (typeof b.yt_tip === 'string') patch.yt_tip = b.yt_tip.trim().slice(0, 300);
       if (typeof b.stop_one_custom === 'string') patch.stop_one_custom = b.stop_one_custom.trim().slice(0, 1500) || null;
       if (b.stop_one && typeof b.stop_one === 'object') patch.stop_one = b.stop_one.body ? { title: String(b.stop_one.title || 'Stop One update').slice(0, 120), body: String(b.stop_one.body).slice(0, 1000) } : null;
       if (Array.isArray(b.stories)) patch.stories = b.stories.filter(s => s && who.includes(s.who) && s.title && s.body)
-        .map(s => ({ who: s.who, title: String(s.title).slice(0, 140), body: String(s.body).slice(0, 1200), url: /^https:\/\//.test(s.url || '') ? String(s.url).slice(0, 500) : '', important: s.important === true })).slice(0, 20);
+        .map(s => ({ who: s.who, title: String(s.title).slice(0, 140), body: String(s.body).slice(0, 1200), url: /^https:\/\//.test(s.url || '') ? String(s.url).slice(0, 500) : '', important: s.important === true, ...(s.section === 'youtube' ? { section: 'youtube' } : {}) })).slice(0, 20);
       const [issue] = (await db('news_issues?id=eq.' + i.id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: patch })) || [];
       return res.json({ issue });
     }

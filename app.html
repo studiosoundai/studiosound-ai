@@ -5697,7 +5697,7 @@ async function nwOpen(week) {
     + (i && !locked && i.status === 'draft' && !i.approved_at ? btn('nw-approve', 'Approve', true) : '')
     + (i && !locked ? btn('nw-save', 'Save changes', i.status !== 'draft' || !!i.approved_at) + btn('nw-test', 'Send me a test') + btn('nw-hold', i.status === 'held' ? 'Un-hold' : 'Hold') + btn('nw-send', 'Send now to everyone') : '')
     + (i ? btn('nw-prev', 'Preview email') : '') + '</div><div id="nw-st" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>'
-    + (i ? lab('SUBJECT') + inp('subject', i.subject, 'Subject line') + lab('LIL STOPPP’S INTRO') + inp('intro', i.intro, 'Two sentences', 2) + lab('LIL’S MOVE OF THE WEEK') + inp('move', i.move, 'One sentence', 2)
+    + (i ? lab('SUBJECT') + inp('subject', i.subject, 'Subject line') + lab('LIL STOPPP’S INTRO') + inp('intro', i.intro, 'Two sentences', 2) + lab('LIL’S MOVE OF THE WEEK') + inp('move', i.move, 'One sentence', 2) + lab('YOUTUBE MOVE OF THE WEEK (in the YouTube section)') + inp('yt_tip', i.yt_tip, 'One practical YouTube move for artists and creators', 2)
       + lab('STORIES (' + (i.stories || []).length + ')') + '<div id="nw-stories"></div>' + (!locked ? '<button type="button" class="result-btn" id="nw-add" style="width:auto;padding:5px 12px;margin-top:6px;">+ Add a story</button>' : '')
       + lab('STOP ONE UPDATE') + '<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">Write this week’s Stop One news yourself (Lil tidies it on the next rewrite), or edit what Lil wrote below.</div>'
       + inp('stop_one_custom', i.stop_one_custom, 'Your Stop One news for this week (optional): new releases, wins, a deadline…', 3)
@@ -5709,8 +5709,8 @@ async function nwOpen(week) {
   const say = t => { document.getElementById('nw-st').textContent = t; };
   const gather = () => {
     const get = k => { const el = body.querySelector('.nw-f[data-k="' + k + '"]'); return el ? el.value : undefined; };
-    const stories = [...body.querySelectorAll('.nw-story')].map(row => ({ who: row.querySelector('[data-s="who"]').value, title: row.querySelector('[data-s="title"]').value.trim(), body: row.querySelector('[data-s="body"]').value.trim(), url: row.querySelector('[data-s="url"]').value.trim(), important: row.querySelector('[data-s="important"]').checked })).filter(s => s.title && s.body);
-    return { id: i.id, subject: get('subject'), intro: get('intro'), move: get('move'), stop_one_custom: get('stop_one_custom'), stop_one: { title: get('s1title'), body: get('s1body') }, stories };
+    const stories = [...body.querySelectorAll('.nw-story')].map(row => ({ who: row.querySelector('[data-s="who"]').value, title: row.querySelector('[data-s="title"]').value.trim(), body: row.querySelector('[data-s="body"]').value.trim(), url: row.querySelector('[data-s="url"]').value.trim(), important: row.querySelector('[data-s="important"]').checked, section: row.querySelector('[data-s="yt"]').checked ? 'youtube' : null })).filter(s => s.title && s.body);
+    return { id: i.id, subject: get('subject'), intro: get('intro'), move: get('move'), yt_tip: get('yt_tip'), stop_one_custom: get('stop_one_custom'), stop_one: { title: get('s1title'), body: get('s1body') }, stories };
   };
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = async () => { el.disabled = true; try { await fn(); } catch (e) { say(e.message); } el.disabled = false; }; };
   on('nw-build', async () => { say('Researching this week across social, streaming, money and production… about a minute.'); await nwCall({ action: 'build', week: NW.week }); await nwOpen(); say('Written. Read it over, then save any changes.'); });
@@ -5727,6 +5727,7 @@ function nwStories(stories, locked, keepBlank) {
   box.innerHTML = stories.filter(s => keepBlank || s.title).map(s => '<div class="nw-story" style="padding:10px;border:0.5px solid var(--border);border-radius:10px;margin-bottom:6px;display:grid;gap:5px;">'
     + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><select class="form-input" data-s="who" style="width:auto;padding:5px 8px;"' + (locked ? ' disabled' : '') + '>' + NW_CREW.map(w => '<option' + (w === s.who ? ' selected' : '') + '>' + w + '</option>').join('') + '</select>'
     + '<label style="font-size:11.5px;color:var(--L-text,#fff);display:flex;gap:4px;align-items:center;"><input type="checkbox" data-s="important"' + (s.important ? ' checked' : '') + (locked ? ' disabled' : '') + '> Big one</label>'
+    + '<label style="font-size:11.5px;color:var(--L-text,#fff);display:flex;gap:4px;align-items:center;"><input type="checkbox" data-s="yt"' + (s.section === 'youtube' ? ' checked' : '') + (locked ? ' disabled' : '') + '> YouTube section</label>'
     + (!locked ? '<button type="button" class="result-btn" data-rm="1" style="flex:none;width:auto;padding:3px 10px;margin-left:auto;">Remove</button>' : '') + '</div>'
     + '<input class="form-input" data-s="title" value="' + tmEsc(s.title) + '" placeholder="Headline" style="font-weight:800;padding:6px 8px;"' + (locked ? ' disabled' : '') + '>'
     + '<textarea class="form-input" data-s="body" rows="3" placeholder="What happened, then “For you:” …" style="padding:6px 8px;"' + (locked ? ' disabled' : '') + '>' + tmEsc(s.body) + '</textarea>'
