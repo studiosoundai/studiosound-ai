@@ -171,7 +171,8 @@ Rules for advice:
 - Every "why" quotes at least one real number from the data (views, views per day, a percentage, days between uploads, a video title). Every "how" is a concrete action for this week with specifics (how many, how long, which video, which day), never "be more engaging" or "optimize".
 - Compare against the channel's own numbers: e.g. Shorts median views vs long-video median views, best posting day vs the rest, the outliers vs the median.
 - Keep what already works. If the channel uses a consistent series or brand format in its titles (like "Artist - Song | Series name"), keep that format in rewrites and improve only what's weak. For music, keep artist name and song title in the title.
-- Rewrites only for videos that clearly underperform the channel median; the new title must be truthful to the video.
+- Rewrites only for videos that clearly underperform the channel median; the new title must be truthful to the video. Prefer rewriting long videos. Shorts titles can stay casual and short in the channel's own voice; if you rewrite one, keep that voice.
+- Similar channels can be smaller or bigger; compare what they do, not who is bigger.
 Reply only with JSON.`;
 
 function facts(p, M, kindHint) {
