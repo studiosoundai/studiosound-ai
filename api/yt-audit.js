@@ -30,7 +30,11 @@ export async function resolveChannel(input, { allowSearch = true } = {}) {
   const vid = s.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([0-9A-Za-z_-]{11})/);
   if (vid) { const v = await yt('videos?part=snippet&id=' + vid[1]); const c = v.items && v.items[0] && v.items[0].snippet.channelId; if (c) return c; }
   const h = s.match(/@([0-9A-Za-z._·-]{2,100})/);
-  if (h) { const c = await yt('channels?part=id&forHandle=' + encodeURIComponent('@' + h[1])); if (c.items && c.items[0]) return c.items[0].id; throw bad('We couldn’t find @' + h[1] + ' on YouTube. Check the spelling.', 404); }
+  if (h) {
+    const c = await yt('channels?part=id&forHandle=' + encodeURIComponent('@' + h[1])); if (c.items && c.items[0]) return c.items[0].id;
+    if (allowSearch) { const r = await yt('search?part=snippet&type=channel&maxResults=1&q=' + encodeURIComponent(h[1])).catch(() => ({})); const it = r.items && r.items[0]; if (it) return it.id.channelId || it.snippet.channelId; }
+    throw bad('We couldn’t find @' + h[1] + ' on YouTube. Check the spelling.', 404);
+  }
   const u = s.match(/youtube\.com\/user\/([0-9A-Za-z._-]{2,100})/);
   if (u) { const c = await yt('channels?part=id&forUsername=' + encodeURIComponent(u[1])); if (c.items && c.items[0]) return c.items[0].id; }
   const name = (s.match(/youtube\.com\/c\/([^/?#]+)/) || [])[1] || (!/[/.]/.test(s) ? s : '');
@@ -71,6 +75,9 @@ async function pull(cid, count = 50) {
           title_len: (sn.title || '').length, desc_len: desc.length, desc_links: (desc.match(/https?:\/\//g) || []).length, hashtags: (desc.match(/#\w+/g) || []).length,
           tags: (sn.tags || []).length, desc_start: desc.replace(/\s+/g, ' ').slice(0, 160), thumb: (sn.thumbnails && (sn.thumbnails.medium || sn.thumbnails.default) || {}).url || '' };
       }).sort((a, b) => Date.parse(b.published) - Date.parse(a.published));
+      await Promise.all(videos.filter(v => v.seconds > 0 && v.seconds <= 180).map(async v => {
+        try { const r = await fetch('https://www.youtube.com/shorts/' + v.id, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(4000) }); if (r.status === 200) v.short = true; else if (r.status >= 300 && r.status < 400) v.short = false; } catch (e) {}
+      }));
     }
   }
   const sn = ch.snippet || {}, st = ch.statistics || {}, br = (ch.brandingSettings && ch.brandingSettings.channel) || {};
@@ -130,21 +137,25 @@ Pick channels in the same niche and lane that are 2 to 20 times bigger and activ
     const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: 'gpt-4o-mini-search-preview', web_search_options: {}, messages: [{ role: 'user', content: ask }] }), signal: AbortSignal.timeout(45000) });
     const d = await r.json(); text = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
-  } catch (e) { return []; }
+    if (!text) console.error('yt-audit similar: empty', r.status, JSON.stringify(d).slice(0, 300));
+  } catch (e) { console.error('yt-audit similar', e.message); }
   const own = String(ch.handle || '').toLowerCase();
   const handles = [...new Set((text.match(/@[0-9A-Za-z._-]{3,60}/g) || []).map(h => h.replace(/[.]+$/, '')))].filter(h => h.toLowerCase() !== own).slice(0, 6);
-  const out = [];
-  for (const h of handles) {
-    if (out.length >= 4) break;
-    try {
-      const c = await yt('channels?part=id&forHandle=' + encodeURIComponent(h));
-      const cid = c.items && c.items[0] && c.items[0].id; if (!cid || cid === ch.id) continue;
-      const p = await pull(cid, 15); if (!p.videos.length || p.videos[0].age_days > 120) continue;
-      const mm = measure(p).metrics;
-      out.push({ title: p.channel.title, handle: p.channel.handle, subscribers: p.channel.subscribers, median_views: mm.median_views, upload_every_days: mm.upload_every_days, shorts_share: mm.shorts_share,
-        median_long_minutes: mm.median_long_minutes, median_title_len: mm.median_title_len, top_titles: p.videos.slice().sort((a, b) => b.vpd - a.vpd).slice(0, 4).map(v => v.title) });
-    } catch (e) {}
+  const ids = [];
+  for (const h of handles) { try { const c = await yt('channels?part=id&forHandle=' + encodeURIComponent(h)); const cid = c.items && c.items[0] && c.items[0].id; if (cid && cid !== ch.id && !ids.includes(cid)) ids.push(cid); } catch (e) {} }
+  if (ids.length < 3) {   // YouTube's own search for the channel's lane (uses the search allowance, so only when the web search came up short)
+    const words = (kind === 'musician' ? 'music artist ' : '') + (videos.slice(0, 5).map(v => v.title).join(' ').replace(/[|()\[\]"“”]/g, ' ').split(/\s+/).filter(w => w.length > 3).slice(0, 6).join(' '));
+    try { const r = await yt('search?part=snippet&type=channel&maxResults=8&q=' + encodeURIComponent(words)); for (const it of r.items || []) { const cid = it.id && it.id.channelId; if (cid && cid !== ch.id && !ids.includes(cid)) ids.push(cid); } } catch (e) { console.error('yt-audit similar search', e.message); }
   }
+  const got = await Promise.all(ids.slice(0, 7).map(async cid => {
+    try {
+      const p = await pull(cid, 15); if (!p.videos.length || p.videos[0].age_days > 120) return null;
+      const mm = measure(p).metrics;
+      return { title: p.channel.title, handle: p.channel.handle, subscribers: p.channel.subscribers, median_views: mm.median_views, upload_every_days: mm.upload_every_days, shorts_share: mm.shorts_share,
+        median_long_minutes: mm.median_long_minutes, median_title_len: mm.median_title_len, top_titles: p.videos.slice().sort((x, y) => y.vpd - x.vpd).slice(0, 4).map(v => v.title) };
+    } catch (e) { return null; }
+  }));
+  const out = got.filter(Boolean).slice(0, 4);
   return out;
 }
 
@@ -213,6 +224,7 @@ Write a QUICK audit. JSON: {"kind":"musician"|"creator","summary":"2 sentences: 
       const sim = await similarChannels(p.channel, p.videos, musicHint);
       report = await gpt('gpt-4o', SYS, facts(p, M, musicHint) + `
 SIMILAR CHANNELS (real numbers): ${JSON.stringify(sim)}
+${sim.length ? 'Compare only with these channels, by name, using their numbers. Never mention any other channel.' : 'No similar channels could be checked this time: return benchmark.takeaways as an empty list and never mention other channels anywhere.'}
 Today (New York): ${new Date().toISOString().slice(0, 10)}.
 
 Write the FULL audit. JSON:
