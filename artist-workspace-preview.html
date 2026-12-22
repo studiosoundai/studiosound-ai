@@ -1005,8 +1005,13 @@ async function lilDesk(input,update){
   const ANCHOR={merch:'kaiMerch',clips:'clipDrops',youtube:'ytWork'};
   const WHAT={engineer:'Attach the mix on Nova’s desk',finance:'Add your earnings on Carmen’s desk',merch:'Pick the product on Kai’s merch desk',clips:'Pick the video on Dev’s clip desk',youtube:'Add the video on Dev’s YouTube desk'};
   let designJob=null;
-  for(const t of d.tasks||[]){
+  const tasks=(d.tasks||[]).slice().sort((a,b)=>(a.crew==='merch')-(b.crew==='merch'));   // the cover first, merch after it
+  for(const t of tasks){
     const id=MAP[t.crew];if(!id)continue;
+    if(t.crew==='merch'&&teamRuntime?.merch){   // Kai really makes the mockup; listing it on Zliing still waits for the artist
+      lilMerch(t.brief,designJob).catch(e=>notice(crewName('design')+' couldn’t make the merch: '+(e.message||'try again')+'.'));
+      go.push({desk:'design',anchor:'kaiMerch',label:'See '+crewName('design')+'’s merch mockup'});continue;
+    }
     if(AUTO.includes(t.crew)){
       const job=crewRun(id,t.brief,t.crew==='ads'&&/tiktok/i.test(t.brief)?'tiktok':'meta');
       job.catch(()=>{});if(t.crew==='design')designJob=job;
@@ -1046,6 +1051,20 @@ async function crewRun(id,note,platform='meta'){
     if(deskId===id)drawDesk();
     return result;
   }catch(err){if(valid()){deskJobs.set(id,{status:err.message||'Try again.'});if(deskId===id)drawDesk();}throw err;}
+}
+// Lil asked for merch: product and colour from what the artist said, Kai's cover (made first if there isn't one), then the mockup on Kai's merch desk
+async function lilMerch(brief,designJob){
+  const product=/hood/i.test(brief)?'Hoodie':/tote/i.test(brief)?'Tote bag':'T-shirt';
+  const c=(String(brief).match(/\b(black|white|grey|gray|navy|red|blue|green|pink|cream|brown|purple|yellow|orange|beige|olive|maroon)\b/i)||[,'Black'])[1];
+  let cover=deskJobs.get('design')?.result?.image;
+  if(!cover&&designJob){try{cover=(await designJob)?.image;}catch{}}
+  if(!cover)cover=(await crewRun('design','Cover artwork for '+s.song+' by '+s.artist+' that also works printed on merch. '+brief))?.image;
+  if(!cover)throw Error('Kai needs a cover first');
+  for(let i=0;i<40&&merchBusy;i++)await new Promise(r=>setTimeout(r,500));
+  $('merchProduct').value=product;$('merchColor').value=c[0].toUpperCase()+c.slice(1).toLowerCase();$('merchFile').value='';
+  await merchAction(false);
+  if(latestMerch?.image){notice(crewName('design')+' made the '+c.toLowerCase()+' '+product.toLowerCase()+' mockup. Check it on Kai’s desk, then send it to Zliing.');log(crewName('design')+' · '+product+' mockup ready for '+s.song+' (sent by '+crewName('lil')+')');persist();}
+  else throw Error($('merchState').textContent||'the mockup didn’t come back');
 }
 // What the crew's autopilot proposed: Stop One page links, the release-day fan email
 async function loadLilAuto(){
