@@ -12,7 +12,7 @@ const DAY = 864e5;
 const enc = encodeURIComponent;
 export const ADDRESS = 'Stop One Digital LLC · 700 Marietta Street NW, Atlanta, GA 30318';
 export const PREVIEW_TO = () => (process.env.NEWS_PREVIEW_TO || 'thestudiosoundai@gmail.com').split(',').map(s => s.trim()).filter(Boolean);
-const FROM = () => process.env.NEWS_FROM || 'StudioSound Weekly <updates@studiosound.ai>';
+const FROM = () => process.env.NEWS_FROM || ('StudioSound Weekly <' + (((process.env.SS_INBOX_FROM || process.env.EMAIL_FROM || '').match(/<([^>]+)>/) || [])[1] || (process.env.SS_INBOX_FROM || process.env.EMAIL_FROM || '').trim() || 'updates@studiosound.ai') + '>');
 
 // Monday of this week in New York, as YYYY-MM-DD
 export function weekOf(d = new Date()) {
