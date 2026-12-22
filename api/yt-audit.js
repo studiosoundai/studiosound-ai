@@ -155,7 +155,13 @@ async function gpt(model, sys, user, max = 3500) {
   try { return JSON.parse(d.choices[0].message.content); } catch (e) { throw bad('The audit couldn’t finish just now. Try again in a minute.', 503); }
 }
 
-const SYS = `You are the YouTube strategist inside StudioSound, for independent music artists AND content creators. You audit a channel from real numbers and give plain-language, specific advice: no jargon, no hype, no generic tips. Every point must name the actual video, number or pattern it comes from. Music artists: think official videos, lyric videos, visualizers, Shorts from song hooks, behind-the-scenes, premieres, YouTube Music. Creators: think their niche, series, hooks, retention, Shorts to long-form. Titles: clear, curiosity or payoff up front, under 70 characters, no clickbait that the video doesn't deliver, no ALL CAPS spam, no emojis. Never invent numbers. Reply only with JSON.`;
+const SYS = `You are the YouTube strategist inside StudioSound, for independent music artists AND content creators. You audit a channel from real numbers and give plain-language, specific advice: no jargon, no hype, no generic tips. Every point must name the actual video, number or pattern it comes from. Music artists: think official videos, lyric videos, visualizers, Shorts from song hooks, behind-the-scenes, premieres, YouTube Music. Creators: think their niche, series, hooks, retention, Shorts to long-form. Titles: clear, curiosity or payoff up front, under 70 characters, no clickbait that the video doesn't deliver, no ALL CAPS spam, no emojis. Never invent numbers.
+Rules for advice:
+- Every "why" quotes at least one real number from the data (views, views per day, a percentage, days between uploads, a video title). Every "how" is a concrete action for this week with specifics (how many, how long, which video, which day), never "be more engaging" or "optimize".
+- Compare against the channel's own numbers: e.g. Shorts median views vs long-video median views, best posting day vs the rest, the outliers vs the median.
+- Keep what already works. If the channel uses a consistent series or brand format in its titles (like "Artist - Song | Series name"), keep that format in rewrites and improve only what's weak. For music, keep artist name and song title in the title.
+- Rewrites only for videos that clearly underperform the channel median; the new title must be truthful to the video.
+Reply only with JSON.`;
 
 function facts(p, M, kindHint) {
   const vids = p.videos.slice(0, 30).map(v => ({ id: v.id, title: v.title, days_old: Math.round(v.age_days), length: v.short ? 'Short' : Math.round(v.seconds / 60) + 'm', views: v.views, per_day: v.vpd, engagement_pct: v.engagement, tags: v.tags, desc_chars: v.desc_len, desc_start: v.desc_start.slice(0, 110) }));
@@ -199,7 +205,7 @@ export default async function handler(req, res) {
 
     let report;
     if (kind === 'quick') {
-      report = await gpt('gpt-4o-mini', SYS, facts(p, M, musicHint) + `
+      report = await gpt('gpt-4o', SYS, facts(p, M, musicHint) + `
 
 Write a QUICK audit. JSON: {"kind":"musician"|"creator","summary":"2 sentences: what's working and the biggest thing holding the channel back","fixes":[3 items {"title":"short fix","why":"the number or video it comes from","how":"exactly what to do this week","impact":"high"|"medium"}],"rewrites":[2 items for videos in numbers.weakest {"video_id":"","old_title":"","title":"new title","why":"one line"}]}`, 1200);
       report.fixes = (report.fixes || []).slice(0, 3); report.rewrites = (report.rewrites || []).slice(0, 2);
