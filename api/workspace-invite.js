@@ -14,7 +14,7 @@
 // Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, FOUNDER_EMAILS / OWNER_EMAILS
 
 import { resolveAccount, isOwner, planOf } from './_usage.js';
-import { resend } from './_crew.js';
+import { resend, TEAM_ALERTS } from './_crew.js';
 import { inPilot } from './workspace.js';
 
 const env = () => ({ url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY });
@@ -59,7 +59,7 @@ async function alertOwner(r) {
   try {
     const big = r.followers >= 10000 ? ' (' + (r.followers >= 1e6 ? (r.followers / 1e6).toFixed(1) + 'M' : Math.round(r.followers / 1000) + 'K') + ' followers)' : '';
     await resend('emails', { method: 'POST', body: JSON.stringify({
-      from: 'StudioSound.ai <hello@studiosound.ai>', to: ['hello@studiosound.ai'], subject: 'Workspace invite request: ' + (r.artist_name || r.email) + big,
+      from: 'StudioSound.ai <hello@studiosound.ai>', to: TEAM_ALERTS(), reply_to: r.email, subject: 'Workspace invite request: ' + (r.artist_name || r.email) + big,
       html: mail(`<p><b>${esc(r.artist_name || '')}</b> asked for an Artist Workspace invite.</p>
         <p>${esc(r.platform || '')} ${esc(r.handle || '')} · ${r.followers != null ? Number(r.followers).toLocaleString('en-US') + ' followers' : 'followers not given'}<br>
         ${r.genre ? esc(r.genre) + '<br>' : ''}${r.link ? `<a href="${esc(r.link)}">${esc(r.link)}</a><br>` : ''}${esc(r.email)}</p>

@@ -19,6 +19,8 @@ export const DEFAULT_PREFS = { daily: false, weekly: true, release: true, alerts
 export const prefsOf = t => ({ ...DEFAULT_PREFS, ...((t && t.prefs) || {}) });
 export const sendReady = () => !!process.env.RESEND_API_KEY;
 export const replyReady = () => !!(process.env.RESEND_API_KEY && process.env.SS_REPLY_DOMAIN && process.env.RESEND_WEBHOOK_SECRET);
+// Where team alerts go (invite requests, new signups): inboxes the team actually reads. Env TEAM_ALERT_EMAILS, comma-separated.
+export const TEAM_ALERTS = () => String(process.env.TEAM_ALERT_EMAILS || 'info@stoponedistribution.com,thestudiosoundai@gmail.com').split(',').map(s => s.trim()).filter(Boolean);
 const FROM = () => process.env.SS_INBOX_FROM || process.env.EMAIL_FROM || 'StudioSound <updates@studiosound.ai>';
 const insertRow = { Prefer: 'resolution=ignore-duplicates,return=representation' };
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

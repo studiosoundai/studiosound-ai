@@ -3,6 +3,7 @@
 // (sent here if the account is already confirmed, e.g. Google sign-in; otherwise by /api/welcome on their first visit).
 
 import { authUser, sendWelcome } from './_welcome.js';
+import { TEAM_ALERTS } from './_crew.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -34,7 +35,7 @@ export default async function handler(req, res) {
     // 2. Signup alert to you
     await send({
       from: 'StudioSound.ai <hello@studiosound.ai>',
-      to: ['hello@studiosound.ai'],
+      to: TEAM_ALERTS(),
       subject: 'New signup: ' + (record.full_name || record.email),
       html: `<p><strong>New StudioSound.ai user</strong></p>
              <p>Name: ${record.full_name || '—'}<br/>Email: ${record.email}<br/>Time: ${new Date().toUTCString()}</p>`
