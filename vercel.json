@@ -10,6 +10,9 @@
     "api/news.js": {
       "maxDuration": 300
     },
+    "api/yt-audit.js": {
+      "maxDuration": 300
+    },
     "api/*.js": {
       "maxDuration": 60
     },
@@ -79,6 +82,18 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/youtube-audit",
+      "destination": "/audit"
+    },
+    {
+      "source": "/channel-audit",
+      "destination": "/audit"
+    },
+    {
+      "source": "/yt",
+      "destination": "/audit"
+    },
     {
       "source": "/go/:code",
       "destination": "/api/go?c=:code"
