@@ -870,6 +870,14 @@ function drawDesk(){
   else if(r.audio){const player=document.createElement('audio');player.controls=true;player.src=r.audio;result.append(player);}
   else if(r.report)result.append(reportNode(r.report));
   else if(r.text)result.append(tag('p',r.text));
+  if(r.image||r.audio||r.report||r.text){   // clear a finished result off the desk (it stays wherever it was already saved, like My Assets)
+    const id=deskId,clr=document.createElement('button');clr.type='button';clr.className='askLil';clr.textContent='Clear this from the desk';
+    clr.style.cssText='display:block;margin:10px 0 0;font-size:12px;padding:6px 12px;background:transparent;border:1px solid rgba(255,255,255,.25);color:inherit;';
+    clr.onclick=async()=>{if(!confirm('Clear this from '+crewName(id)+'’s desk? Anything already saved to My Assets stays there.'))return;
+      const empty={status:'Cleared'};deskJobs.set(id,empty);if(id==='merch'||id==='design'){latestMerch=null;paintMerch();}
+      await saveDeskRecord(id,empty);if(deskId===id)drawDesk();};
+    result.append(clr);
+  }
   if(deskId==='lil'&&r.page){   // Lil's Stop One page change waits for the artist's OK
     const box=tag('div','','lilPage');box.style.cssText='margin:12px 0;padding:12px 14px;border:1px solid #00ffd1;border-radius:12px;background:rgba(0,255,209,.06)';
     box.append(tag('b',r.page.done?'On your Stop One page':(r.page.show?'Add to your Stop One Shows':'Update your Stop One page')),tag('p',r.page.summary));
