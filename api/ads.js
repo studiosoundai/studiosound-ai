@@ -1,7 +1,8 @@
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { db } from './_watch.js';
 import { profile } from './_billing.js';
-import { adsReady, quote, startCheckout, campaigns, FEE_PCT } from './_ads.js';
+import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph } from './_ads.js';
+import { isOps, isFounder } from './_usage.js';
 
 // Ads on Dev's desk. POST { action: 'list' } -> { ready, feePct, campaigns }
 //                  POST { action: 'quote', daily, days } -> { budget_cents, fee_cents, total_cents, ... }
@@ -16,6 +17,19 @@ export default async function handler(req, res) {
     const w = await workspaceAccess(req);
     if (!w.ok) return res.status(w.status || 403).json({ error: w.reason === 'signin' ? 'Sign in to Studio Sound.' : 'Ads are part of the Artist Workspace.' });
     const b = req.body || {}, owner = w.accountId;
+    // Team-only, read-only: can the Meta token see our Page and ad account? Returns names and statuses, never the token.
+    if (b.action === 'meta_check') {
+      const em = w.accountEmail || '';
+      if (!isOps(em) && !isFounder(em)) return res.status(403).json({ error: 'Team only.' });
+      const out = { ready: adsReady() };
+      const tryit = async (k, fn) => { try { out[k] = await fn(); } catch (e) { out[k] = { error: String(e.message || e).slice(0, 200) }; } };
+      await tryit('me', async () => { const d = await graph('me?fields=id,name'); return { name: d.name }; });
+      await tryit('permissions', async () => { const d = await graph('me/permissions'); return (d.data || []).filter(p => p.status === 'granted').map(p => p.permission); });
+      await tryit('page', async () => { const d = await graph(process.env.META_PAGE_ID + '?fields=id,name,is_published'); return { id: d.id, name: d.name, published: d.is_published }; });
+      await tryit('ad_account', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '?fields=name,account_status,currency,timezone_name,disable_reason,funding_source_details'); return { name: d.name, status: d.account_status, currency: d.currency, timezone: d.timezone_name, disable_reason: d.disable_reason, has_payment_method: !!d.funding_source_details }; });
+      await tryit('page_on_account', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '/promote_pages?fields=id,name'); return (d.data || []).map(p => p.name + ' ' + p.id); });
+      return res.json(out);
+    }
     if (b.action === 'list') return res.json({ ready: adsReady(), feePct: FEE_PCT(), campaigns: await campaigns(owner) });
     if (b.action === 'quote') return res.json(quote(b.daily, b.days));
     if (b.action === 'checkout') {
