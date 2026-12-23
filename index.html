@@ -262,10 +262,33 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 .footer-bottom-link{color:var(--dim);font-size:12px;text-decoration:none;}
 .footer-bottom-link:hover{color:var(--muted);}
 
+.yta{border:1px solid var(--line);border-radius:22px;background:radial-gradient(120% 140% at 100% 0%,rgba(255,61,61,0.12),transparent 55%),var(--surface);padding:40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,0.9fr);gap:40px;align-items:center;}
+.yta .tag{font-size:11px;font-weight:800;letter-spacing:0.1em;color:#ff6b6b;}
+.yta h2{margin-top:10px;}
+.yta-form{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px;max-width:560px;}
+.yta-form input{flex:1;min-width:220px;background:var(--bg);border:1px solid var(--line);color:#fff;border-radius:999px;padding:14px 18px;font:inherit;font-size:15px;}
+.yta-form input:focus{outline:none;border-color:#ff6b6b;}
+.yta-form button{background:#ff3d3d;color:#fff;border:0;border-radius:999px;font:inherit;font-weight:800;font-size:15px;padding:14px 22px;cursor:pointer;}
+.yta-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+.yta-chips span{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:5px 12px;}
+.yta-card{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:22px;}
+.yta-top{display:flex;align-items:center;gap:16px;}
+.yta-ring{width:84px;height:84px;border-radius:50%;background:conic-gradient(#FFC83D 0 259deg,#1f1f2e 0);display:grid;place-items:center;flex:none;}
+.yta-ring div{width:66px;height:66px;border-radius:50%;background:var(--bg);display:grid;place-items:center;text-align:center;line-height:1;}
+.yta-ring b{font-size:24px;display:block;} .yta-ring small{font-size:8.5px;color:var(--muted);font-weight:800;letter-spacing:.06em;}
+.yta-bars{display:grid;grid-template-columns:1fr 1fr;gap:9px 16px;flex:1;}
+.yta-bar label{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px;}
+.yta-bar i{display:block;height:5px;border-radius:9px;background:#1f1f2e;overflow:hidden;} .yta-bar u{display:block;height:100%;border-radius:9px;}
+.yta-fix{display:flex;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:13.5px;line-height:1.5;}
+.yta-fix em{font-style:normal;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:11px;font-weight:800;flex:none;}
+.yta-fix b{display:block;font-size:14px;} .yta-fix span{color:var(--muted);}
+.yta-rw{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--surface);font-size:13.5px;}
+.yta-rw s{color:var(--dim);display:block;font-size:12.5px;} .yta-rw b{display:block;margin-top:3px;}
 @media(max-width:1000px){
   .navlinks{display:none;}
   .menu-btn{display:flex;}
-  .hero-grid,.works-grid,.faq-grid,.crew{grid-template-columns:1fr;gap:36px;}
+  .hero-grid,.works-grid,.faq-grid,.crew,.yta{grid-template-columns:1fr;gap:36px;}
+  .yta{padding:24px;gap:28px;}
   .crew{padding:24px;gap:28px;}
   .crew-grid{grid-template-columns:1fr;}
   .chain{grid-template-columns:repeat(2,1fr);row-gap:36px;}
@@ -360,6 +383,10 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
           <div class="dropdown-name">Ad Generator <span class="tag">NEW</span></div>
           <div class="dropdown-desc">Instagram, TikTok &amp; YouTube ads, ready to run</div>
         </a>
+        <a class="dropdown-item" href="/audit">
+          <div class="dropdown-name">YouTube Channel Audit <span class="tag">FREE</span></div>
+          <div class="dropdown-desc">Your score, top fixes and better titles in 30 seconds</div>
+        </a>
         <a class="dropdown-item" href="tools.html">
           <div class="dropdown-name">Free tools <span class="tag">NO ACCOUNT</span></div>
           <div class="dropdown-desc">Resizer, MP3 to WAV, trimmer, split sheet, metadata, checklist</div>
@@ -382,6 +409,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 </nav>
 <div class="mobilemenu" id="mobilemenu">
   <a href="#crew" onclick="toggleMenu()">Artist Workspace</a>
+  <a href="/audit">YouTube Channel Audit</a>
   <a href="forecast.html" onclick="return go('forecast')">Earnings Forecast</a>
   <a href="signup.html" onclick="return go('master')">Mastering</a>
   <a href="signup.html" onclick="return go('report')">Song Report Card</a>
@@ -474,6 +502,37 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
         <div class="mate"><img src="assets/crew/nova.png" alt="" loading="lazy"/><div><b>Nova</b><small>Mastering and studio sessions</small></div></div>
         <div class="mate"><img src="assets/crew/carmen.png" alt="" loading="lazy"/><div><b>Carmen</b><small>Earnings and ad budgets</small></div></div>
         <div class="mate"><img src="assets/crew/blixy.png" alt="" loading="lazy"/><div><b>Blixy</b><small>Merch orders and fulfillment</small></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="youtube-audit" style="padding-bottom:0;">
+  <div class="wrap">
+    <div class="yta">
+      <div>
+        <div class="tag">FREE · YOUTUBE CHANNEL AUDIT</div>
+        <h2>Find out what’s holding your YouTube back.</h2>
+        <p class="crew-lede">For artists and creators. Paste your channel and Dev scores it from your real numbers, ranks the fixes that matter and rewrites your weakest titles, in about 30 seconds. Free, no YouTube sign-in.</p>
+        <form class="yta-form" id="yta-form" autocomplete="off">
+          <input id="yta-in" type="text" inputmode="url" placeholder="youtube.com/@yourchannel" aria-label="Your YouTube channel link or @handle"/>
+          <button type="submit">Audit my channel</button>
+        </form>
+        <div class="yta-chips"><span>Music artists</span><span>Creators</span><span>Podcasts</span><span>Labels &amp; managers</span></div>
+        <p class="crew-note" style="margin-top:14px;">With a free account: similar channels compared, every video checked and a 30-day YouTube plan.</p>
+      </div>
+      <div class="yta-card" aria-hidden="true">
+        <div class="yta-top">
+          <div class="yta-ring"><div><span><b>72</b><small>GOOD</small></span></div></div>
+          <div class="yta-bars">
+            <div class="yta-bar"><label><span>Upload rhythm</span><b>85</b></label><i><u style="width:85%;background:#00FFD1"></u></i></div>
+            <div class="yta-bar"><label><span>Titles</span><b>64</b></label><i><u style="width:64%;background:#FFC83D"></u></i></div>
+            <div class="yta-bar"><label><span>Shorts mix</span><b>88</b></label><i><u style="width:88%;background:#00FFD1"></u></i></div>
+            <div class="yta-bar"><label><span>Descriptions</span><b>41</b></label><i><u style="width:41%;background:#ff7a7a"></u></i></div>
+          </div>
+        </div>
+        <div class="yta-fix"><em>1</em><div><b>Post Shorts from your song hooks</b><span>Your Shorts get 3x the views of your long videos. Cut 3 a week from your last single.</span></div></div>
+        <div class="yta-rw"><s>new song out now!!</s><b>She Left Me in Atlanta (Official Video)</b></div>
       </div>
     </div>
   </div>
@@ -826,6 +885,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
       <a class="footer-link" href="signup.html" onclick="return go('lyric')">Lyric Videos</a>
       <a class="footer-link" href="signup.html" onclick="return go('merch')">Merch Mockups</a>
       <a class="footer-link" href="signup.html" onclick="return go('ads')">Ad Generator</a>
+      <a class="footer-link" href="/audit">YouTube Channel Audit</a>
       <a class="footer-link" href="tools.html">Free tools</a>
     </div>
     <div>
@@ -863,6 +923,9 @@ window.__ssSignedIn = false;
 // Free tools are public pages for everyone. The forecast preview is public too,
 // but signed-in artists open the full version in their Studio.
 const SS_PUBLIC = { forecast: 'forecast.html', tools: 'tools.html', resize: 'cover-resizer.html', audio: 'mp3-to-wav.html', trim: 'audio-trimmer.html', split: 'split-sheet.html', meta: 'metadata-formatter.html', check: 'release-checklist.html' };
+
+// YouTube Channel Audit box: straight to the audit page with the channel filled in
+(function(){ const f=document.getElementById('yta-form'); if(!f) return; f.addEventListener('submit',e=>{ e.preventDefault(); const v=document.getElementById('yta-in').value.trim(); location.href='/audit'+(v?'?c='+encodeURIComponent(v):''); }); })();
 function go(tool) {
   if (window.__ssSignedIn) { window.location.href = 'app.html#' + tool; return false; }
   if (SS_PUBLIC[tool]) { window.location.href = SS_PUBLIC[tool]; return false; }
