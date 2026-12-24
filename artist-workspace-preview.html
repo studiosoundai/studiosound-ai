@@ -522,8 +522,13 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
 
 'use strict';
 const $ = id => document.getElementById(id);
-const blackFlagPilot=!new URLSearchParams(location.search).has('demo');
 const hostStorageScope=window.parent!==window&&/^ss-artist-workspace-[a-f0-9-]{36}$/i.test(window.name)?'.'+window.name:'';
+// Black Flag pilot content (its Stop One page, WAVE, samples) belongs to the 1865 Black Flag account only. Inside Studio Sound every other
+// account gets its own room; the standalone preview page keeps the pilot as its showcase.
+const BLACK_FLAG_ACCOUNT='5c3b728c-a9a5-4a32-9b8d-c2b82f1deaba';
+const frameAccount=hostStorageScope?window.name.slice('ss-artist-workspace-'.length).toLowerCase():'';
+const blackFlagPilot=!new URLSearchParams(location.search).has('demo')&&(!hostStorageScope||frameAccount===BLACK_FLAG_ACCOUNT);
+function hostArtistName(){try{const n=window.parent!==window&&typeof window.parent.wsArtistName==='function'?String(window.parent.wsArtistName()||'').trim():'';return n.slice(0,80);}catch{return '';}}
 const storageKey=(blackFlagPilot?'studiosound.artist-world.black-flag.v1':'studiosound.artist-world.preview.v1')+hostStorageScope;
 function dayOffset(day, amount){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+amount);return d.toISOString().slice(0,10);}
 function stamp(day){return new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));}
@@ -532,7 +537,15 @@ function row(title,detail){const item=tag('div','','row');item.append(tag('h3',t
 function action(label,fn){const b=tag('button',label);b.type='button';b.addEventListener('click',fn);return b;}
 const blank={artist:'Demo artist',agent:'Lil Stoppp',song:'After Midnight',date:dayOffset(new Date().toISOString().slice(0,10),21),direction:'After-hours Atlanta. Deep indigo, silver type and a single orange light.',ran:false,caption:'',captionApproved:false,lyrics:'',merchDetails:'',inboxTask:false,inboxDone:false,history:[],money:null};
 let saved;try{saved=JSON.parse(localStorage.getItem(storageKey));}catch{}
-let s={...blank,...(blackFlagPilot?{artist:'1865 Black Flag',song:'WAVE'}:{}),...(saved && typeof saved==='object'?saved:{})};
+let s={...blank,...(blackFlagPilot?{artist:'1865 Black Flag',song:'WAVE'}:hostStorageScope?{artist:hostArtistName()||'Your artist name',song:'Your next release'}:{}),...(saved && typeof saved==='object'?saved:{})};
+// an account that picked up the old Black Flag defaults gets its own name back (also run on what the cloud room sends)
+function scrubPilotState(st){
+  if(blackFlagPilot||!st||typeof st!=='object')return st;
+  const pilot=/^(1865 )?black flag$/i.test(String(st.artist||'').trim());
+  if(pilot){st.artist=hostArtistName()||'Your artist name';if(/^wave$/i.test(String(st.song||'').trim()))st.song='Your next release';delete st.studioCover;if(/black.?flag/i.test(String(st.artistId||'')))delete st.artistId;}
+  return st;
+}
+scrubPilotState(s);
 if(!/^\d{4}-\d\d-\d\d$/.test(s.date)||!Number.isFinite(Date.parse(s.date)))s.date=blank.date;
 if(!Array.isArray(s.history))s.history=[];
 if(!Array.isArray(s.reminders))s.reminders=[];
@@ -1972,7 +1985,8 @@ function mountRoomSync(runtime,current){
   function restore(state){
     incoming=true;
     try{for(const k of cloudRoomFields){if(k in state)s[k]=state[k];else delete s[k];}
-      persist();draw();resetMoneyForm();}
+      const before=s.artist;scrubPilotState(s);
+      persist();draw();resetMoneyForm();if(before!==s.artist)setTimeout(()=>document.dispatchEvent(new Event('studio-workspace-changed')),0);}
     finally{incoming=false;}
   }
   function splitEdits(original,local,remote){
@@ -2195,7 +2209,7 @@ function createYouTubeDesk() {
   setTimeout(()=>{if(teamRuntime)loadSocial();},4000);   // fill Dev's crew-rail number too
   el('ytSample').onclick=()=>{
     if(teamRuntime)return;
-    sample=true;report={connected:true,link:{channel_title:'Black Flag · Sample'},latest:{taken_on:'2026-12-11',data:{
+    sample=true;report={connected:true,link:{channel_title:isBlackFlag()?'Black Flag · Sample':'Sample channel'},latest:{taken_on:'2026-12-11',data:{
       period:{week:['2026-12-02','2026-12-08']},week:{views:18400,subscribers_gained:126,watch_hours:412},prev_week:{views:15400},
       top_videos:[{title:'WAVE · hook preview',views:11200}],formats:[{type:'Shorts',views:15400},{type:'Videos',views:3000}],
       cities:[{city:'Atlanta',views:5400}],traffic:[{source:'Shorts feed',views:13600}]}}};paint();
@@ -2458,7 +2472,7 @@ const StopOneArtistPage = (() => {
 
 const pageNumber = n => Number.isSafeInteger(n) ? n.toLocaleString('en-US') : '—';
 const pilotNames = new Set(['1865 black flag','black flag']);
-const isBlackFlag = () => pilotNames.has(String(s.artist).trim().toLowerCase());
+const isBlackFlag = () => blackFlagPilot && pilotNames.has(String(s.artist).trim().toLowerCase());
 const blankInsights = {views:null,clicks:null,signups:null,window:'Awaiting report'};
 let pilotReport = null, pilotStatus = 'signed_out', pilotReader = null;
 function currentPilotInsights() {
@@ -2782,7 +2796,7 @@ function makeActivityBoard(onUpdate){
   }
   function sampleOrder(){
     const b=record();b.sampleNumber=(b.sampleNumber||1048)+1;
-    addOrder(String(b.sampleNumber),'Black Flag tee · M × 1',true);
+    addOrder(String(b.sampleNumber),(isBlackFlag()?'Black Flag tee':'Logo tee')+' · M × 1',true);
   }
   el('boardDemoOrder').onclick=sampleOrder;
   // Read-only fulfillment projection. Never call shipping or payment APIs from browser events.
