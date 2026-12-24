@@ -461,7 +461,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
       <p id="collabOut" role="status"></p>
       <h4>Comment-to-DM</h4>
       <p class="help">When a fan comments your word on any Instagram or Facebook post, they get your message and link in a DM, and a “check your DMs” reply under their comment.</p>
-      <label>Word fans comment<input id="funnelWord" maxlength="40" placeholder="WAVE"></label>
+      <label>Word fans comment<input id="funnelWord" maxlength="40" placeholder="LINK"></label>
       <label>DM they get<textarea id="funnelText" rows="2" maxlength="900" placeholder="Here it is 🔥 https://…"></textarea></label>
       <div class="crewLinks"><button type="button" id="funnelOn">Turn on comment-to-DM</button><button type="button" id="funnelOff" hidden>Turn it off</button></div>
       <p id="funnelOut" role="status"></p>
@@ -542,7 +542,8 @@ let s={...blank,...(blackFlagPilot?{artist:'1865 Black Flag',song:'WAVE'}:hostSt
 function scrubPilotState(st){
   if(blackFlagPilot||!st||typeof st!=='object')return st;
   const pilot=/^(1865 )?black flag$/i.test(String(st.artist||'').trim());
-  if(pilot){st.artist=hostArtistName()||'Your artist name';if(/^wave$/i.test(String(st.song||'').trim()))st.song='Your next release';delete st.studioCover;if(/black.?flag/i.test(String(st.artistId||'')))delete st.artistId;}
+  if(pilot){st.artist=hostArtistName()||'Your artist name';delete st.studioCover;if(/black.?flag/i.test(String(st.artistId||'')))delete st.artistId;}
+  if(/^wave$/i.test(String(st.song||'').trim()))st.song='Your next release';   // WAVE is Black Flag's release
   return st;
 }
 scrubPilotState(s);
@@ -2211,7 +2212,7 @@ function createYouTubeDesk() {
     if(teamRuntime)return;
     sample=true;report={connected:true,link:{channel_title:isBlackFlag()?'Black Flag · Sample':'Sample channel'},latest:{taken_on:'2026-12-11',data:{
       period:{week:['2026-12-02','2026-12-08']},week:{views:18400,subscribers_gained:126,watch_hours:412},prev_week:{views:15400},
-      top_videos:[{title:'WAVE · hook preview',views:11200}],formats:[{type:'Shorts',views:15400},{type:'Videos',views:3000}],
+      top_videos:[{title:(isBlackFlag()?'WAVE':'New single')+' · hook preview',views:11200}],formats:[{type:'Shorts',views:15400},{type:'Videos',views:3000}],
       cities:[{city:'Atlanta',views:5400}],traffic:[{source:'Shorts feed',views:13600}]}}};paint();
   };
   el('ytTab').onclick=()=>switchTab(true);el('stopTab').onclick=()=>switchTab(false);
@@ -3761,7 +3762,7 @@ draw();
  const brief=el('brief').closest('.card'),details=node('details',''),summary=node('summary','Edit release brief');
  brief.before(details);details.className='card';details.append(summary,brief);brief.querySelector('h2').hidden=true;
  for(const id of ['artist','agent'])el(id).closest('label').hidden=true;
- const pace=el('paceHeading').closest('section'),hero=node('section','','card currentDrop'),title=node('h2',''),milestone=node('p',''),art=el('pilotCover').cloneNode();art.removeAttribute('id');art.alt='Release artwork';
+ const pace=el('paceHeading').closest('section'),hero=node('section','','card currentDrop'),title=node('h2',''),milestone=node('p',''),art=el('pilotCover').cloneNode();art.removeAttribute('id');art.alt='Release artwork';if(!isBlackFlag()){art.removeAttribute('src');art.hidden=true;}
  const copy=node('div','');copy.append(node('small','CURRENT RELEASE','eye'),title,milestone,btn('Release timeline',()=>{setTab('calendar');el('dates').scrollIntoView({block:'center'})}),btn('Playlist placements',()=>el('aPlacement').click()));hero.append(art,copy);pace.before(hero);
  const design=node('div','','card');design.append(node('h2','Creative desk'),btn('Cover art · Kai',()=>openCrewTool('design')),btn('Mix · Nova',()=>openCrewTool('engineer')),btn('Post drafts · Dev',()=>openCrewTool('social')),btn('Orders · Blixy',()=>openCrewTool('fox')));el('drafts').prepend(design);
  const creativeButtons=Array.from(design.querySelectorAll('button'));const toggle=node('div','','actions');
@@ -3789,7 +3790,7 @@ draw();
  reviewDialog.append(btn('Approve cover',()=>decide(true)),btn('Request changes',()=>decide(false)),btn('Close',()=>reviewDialog.close()));
  function openReview(){reviewing=cover();if(!reviewing)return;preview.src=reviewing;result.textContent='';comment.value=currentReview()?.note||'';reviewDialog.showModal()}
  function update(){
-  const next=milestones().find(x=>x.day>=localDay());title.textContent=s.song+' · '+stamp(s.date);art.src=el('pilotCover').src;
+  const next=milestones().find(x=>x.day>=localDay());title.textContent=s.song+' · '+stamp(s.date);{const own=s.studioCover||(isBlackFlag()?el('pilotCover').src:'');art.hidden=!own;if(own&&art.getAttribute('src')!==own)art.src=own;}
   const source=cover(),prior=currentReview(),match=source&&prior?.signature===signature(source);
   milestone.textContent=(match?(prior.approved?'Cover approved · ':'Kai has revision notes · '):'')+'Jules · '+(next?next.title+' · '+stamp(next.day):'Release planning');
   pace.hidden=!s.ran||!s.money;
