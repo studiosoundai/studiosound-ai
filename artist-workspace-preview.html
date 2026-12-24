@@ -865,6 +865,52 @@ function reportNode(value,depth=0){
     item.append(reportNode(v,depth+1));group.append(item);
   }return group;
 }
+// Jules's release plan, readable, ending with Add to my calendar (same two choices as the Studio's Release Planner)
+function planDays(r){
+  const rel=/^\d{4}-\d{2}-\d{2}$/.test(r.release_date||'')?r.release_date:(/^\d{4}-\d{2}-\d{2}$/.test(s.date||'')?s.date:null);
+  return (r.timeline||[]).map(t=>{let iso=/^\d{4}-\d{2}-\d{2}$/.test(t.iso||'')?t.iso:/^\d{4}-\d{2}-\d{2}$/.test(t.date||'')?t.date:null;
+    if(!iso&&rel&&Number.isFinite(+t.days_from_release))iso=dayOffset(rel,Math.round(+t.days_from_release));
+    return iso?{iso,title:String(t.task||'Release step').trim(),detail:String(t.detail||'').trim(),tool:String(t.tool||'').trim()}:null;}).filter(Boolean).sort((a,b)=>a.iso.localeCompare(b.iso));
+}
+function planIcs(events){
+  const esc=x=>String(x||'').replaceAll('\\','\\\\').replaceAll('\n','\\n').replaceAll(',','\\,').replaceAll(';','\\;');
+  const now=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),name=songShown(),link='https://studiosound.ai/app.html#workspace';
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//StudioSound//Release Plan//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:'+esc(name+' release plan')];
+  events.forEach((e,i)=>{const d=e.iso.replace(/-/g,''),next=dayOffset(e.iso,1).replace(/-/g,'');
+    L.push('BEGIN:VEVENT','UID:plan-'+calSlug(s.artist+'-'+s.song)+'-'+d+'-'+i+'@studiosound','DTSTAMP:'+now,'DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+next,'SUMMARY:'+esc(name+' · '+e.title),
+      'DESCRIPTION:'+esc((e.detail?e.detail+'\n\n':'')+'Do it in your Studio Sound workspace: '+link),'URL:'+link,'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(e.title),'TRIGGER:PT9H','END:VALARM','END:VEVENT');});
+  L.push('END:VCALENDAR');
+  const enc=new TextEncoder();return L.map(line=>{let out='',w=0;for(const ch of line){const b=enc.encode(ch).length;if(w+b>74){out+='\r\n ';w=1;}out+=ch;w+=b;}return out;}).join('\r\n')+'\r\n';
+}
+function planNode(r){
+  const box=tag('div','','toolReportGroup'),events=planDays(r);
+  if(r.summary)box.append(tag('p',r.summary));
+  if(r.artist_snapshot)box.append(tag('p',r.artist_snapshot,'muted'));
+  if(Array.isArray(r.trend_tactics)&&r.trend_tactics.length){box.append(tag('b','What’s working right now'));const ul=document.createElement('ul');for(const t of r.trend_tactics)ul.append(tag('li',String(t)));box.append(ul);}
+  if(Array.isArray(r.budget_breakdown)&&r.budget_breakdown.length){box.append(tag('b','Budget'));const ul=document.createElement('ul');for(const b of r.budget_breakdown)ul.append(tag('li',(b.amount?b.amount+' · ':'')+(b.item||'')+(b.why?' — '+b.why:'')));box.append(ul);}
+  if(events.length){box.append(tag('b','Timeline'));const ol=document.createElement('ol');ol.style.paddingLeft='18px';
+    for(const e of events){const li=document.createElement('li');li.style.margin='8px 0';li.append(tag('strong',stamp(e.iso)+' · '+e.title));if(e.detail)li.append(tag('div',e.detail,'muted'));ol.append(li);}box.append(ol);}
+  // Add to my calendar
+  const cal=tag('div','');cal.style.cssText='margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.15);';
+  cal.append(tag('b','Add to my calendar'),tag('p','Every step lands on its date with a reminder that morning.','muted'));
+  const row=tag('div','','crewLinks'),st=tag('p','','help');st.setAttribute('role','status');
+  const apple=tag('button','iPhone, Mac or Outlook'),google=tag('button',googleMode==='connected'?'Add plan to Google Calendar':'Google Calendar');apple.type=google.type='button';
+  apple.onclick=()=>{if(!events.length){st.textContent='This plan has no dates to add.';return;}
+    const url=URL.createObjectURL(new Blob([planIcs(events)],{type:'text/calendar;charset=utf-8'})),a=document.createElement('a');a.href=url;
+    a.download=(songShown().replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')||'release')+'-release-plan.ics';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+    st.textContent='Downloaded '+events.length+' steps. Open the file and choose Add All (iPhone or Mac Calendar) or Import (Outlook).';};
+  google.onclick=async()=>{
+    if(!events.length){st.textContent='This plan has no dates to add.';return;}
+    if(!teamRuntime?.calendar){st.textContent='Sign in to Studio Sound to use your Google Calendar.';return;}
+    if(googleMode!=='connected'){st.textContent='Connect Google Calendar first (Inbox & calendar tab), then press this again.';const c=document.querySelector('[data-google-action="connect"]');if(c&&!c.hidden)c.click();return;}
+    google.disabled=true;st.textContent='Adding '+events.length+' steps…';
+    try{const res=await teamRuntime.calendar({action:'push',events:events.map((e,i)=>({key:'ss-plan-'+calSlug(s.song)+'-'+i+'-'+e.iso,title:songShown()+' · '+e.title,date:e.iso,note:e.detail||('Release: '+songShown())}))});
+      st.textContent='Done: '+res.added+' added'+(res.updated?', '+res.updated+' updated':'')+' in your Google Calendar.';log(crewName('release')+' put the release plan in Google Calendar');}
+    catch(e){st.textContent=({reconnect:'Reconnect Google Calendar, then try again.',not_connected:'Connect Google Calendar first.',calendar_setup:'Google Calendar isn’t switched on yet.'})[e.message]||'Couldn’t add the steps. Try again.';}
+    finally{google.disabled=false;}};
+  row.append(apple,google);cal.append(row,st);box.append(cal);
+  return box;
+}
 function drawDesk(){
   if(!deskId)return;
   const d=studioTools[deskId],job=deskJobs.get(deskId)||{};
@@ -888,6 +934,7 @@ function drawDesk(){
   const r=job.result;
   if(r.image){const img=document.createElement('img');img.src=r.image;img.alt=s.song+' cover artwork';result.append(img);const a=tag('a','Download cover');a.href=r.image;a.download='release-cover.png';result.append(a);}
   else if(r.audio){const player=document.createElement('audio');player.controls=true;player.src=r.audio;result.append(player);}
+  else if(r.report&&deskId==='release'&&Array.isArray(r.report.timeline))result.append(planNode(r.report));
   else if(r.report)result.append(reportNode(r.report));
   else if(r.text)result.append(tag('p',r.text));
   if(r.image||r.audio||r.report||r.text){   // clear a finished result off the desk (it stays wherever it was already saved, like My Assets)
