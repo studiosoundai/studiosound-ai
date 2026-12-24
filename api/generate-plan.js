@@ -70,6 +70,7 @@ ${research}`
       },
       body: JSON.stringify({
         model: 'gpt-4o-mini',
+        response_format: { type: 'json_object' },   // always valid JSON (it once wrote "days_from_release": +2)
         messages: [
           {
             role: 'system',
@@ -114,7 +115,12 @@ Rules: 12-14 timeline items covering 4 weeks pre-release through 1 week post-rel
 
     let content = data.choices[0].message.content;
     content = content.replace(/```json/g, '').replace(/```/g, '').trim();
-    const plan = JSON.parse(content);
+    let plan;
+    try { plan = JSON.parse(content); }
+    catch (e) {
+      try { plan = JSON.parse(content.replace(/:\s*\+(\d)/g, ': $1').replace(/,\s*([}\]])/g, '$1')); }   // "+2" and trailing commas
+      catch (e2) { console.error('generate-plan parse', e2.message); return res.status(502).json({ error: 'The plan didn’t come back right. Press Build release plan again.' }); }
+    }
 
     // Real calendar dates for every step (so the plan can go straight onto the artist's calendar)
     const TOOLS = ['art', 'lyric', 'ads', 'master', 'check', 'merch', 'trim', 'writer', 'forecast'];
