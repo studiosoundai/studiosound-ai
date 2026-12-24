@@ -544,6 +544,9 @@ function scrubPilotState(st){
   const pilot=/^(1865 )?black flag$/i.test(String(st.artist||'').trim());
   if(pilot){st.artist=hostArtistName()||'Your artist name';delete st.studioCover;if(/black.?flag/i.test(String(st.artistId||'')))delete st.artistId;}
   if(/^wave$/i.test(String(st.song||'').trim()))st.song='Your next release';   // WAVE is Black Flag's release
+  const wave=t=>/\b(WAVE|1865 Black Flag)\b/i.test(String(t||''));
+  if(Array.isArray(st.history))st.history=st.history.filter(h=>!wave(h));
+  if(Array.isArray(st.studioBoards))st.studioBoards=st.studioBoards.filter(b=>b&&!/black flag/i.test(String(b.owner||''))).map(b=>({...b,events:(b.events||[]).filter(e=>!wave(e&&e.text)),orders:(b.orders||[]).filter(o=>!wave(o&&(o.item||o.text||o.title)))}));
   return st;
 }
 scrubPilotState(s);
@@ -556,7 +559,9 @@ function log(message){s.history=[message,...s.history].slice(0,7);}
 function notice(text){$('notice').textContent=text;}
 function setTab(id){for(const panel of ['release','drafts','calendar','earnings'])$(panel).hidden=panel!==id;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===id)));}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
-function layout(){['artist','agent','song','date','direction'].forEach(k=>$(k).value=s[k]);$('releaseName').textContent=s.song;$('worldName').textContent=s.artist+' / Studio Sound Artist Workspace';$('subtitle').textContent=s.agent+' · Release day '+stamp(s.date);$('commandTitle').textContent='Message '+s.agent;$('shortArtist').placeholder=s.artist;$('shortSong').placeholder=s.song;$('run').textContent=s.ran?'Review release setup':'Run release setup';}
+const NO_SONG='Your next release';
+const songShown=()=>!s.song||s.song===NO_SONG?'Name your release':s.song;
+function layout(){['artist','agent','song','date','direction'].forEach(k=>$(k).value=s[k]===NO_SONG?'':s[k]);$('releaseName').textContent=songShown();$('worldName').textContent=s.artist+' / Studio Sound Artist Workspace';$('subtitle').textContent=s.agent+' · Release day '+stamp(s.date);$('commandTitle').textContent='Message '+s.agent;$('shortArtist').placeholder=s.artist;$('shortSong').placeholder=s.song;$('run').textContent=s.ran?'Review release setup':'Run release setup';}
 function ownPage(){return s.socialDestination==='artist_own_page';}
 function destinationName(){return s.artist+(ownPage()?'’s own artist page':' fan page');}
 function defaultCaption(){
@@ -3108,7 +3113,7 @@ function setupArtistDashboard({cast,faces,board,placements,focus}){
       lil:[needs,'need you',routes.lil||'Checking tasks'],fox:[orders,queue.some(o=>o.sample)?'open incl. samples':'open orders',orders?'Orders & fulfillment':routes.fox||'Orders & fulfillment'],
       engineer:[v.mix==='Approved'?0:1,v.mix==='Approved'?'mixes pending':'current mix',v.mix+' · '+v.song],
       design:[s.ran||sample?4:0,'creative briefs',s.ran?'Release briefs ready':sample?'Cover art and merch concepts':'Waiting for a release brief'],
-      release:[Math.max(0,days),days<0?'days remaining':'days to release',v.song+' · '+v.date],
+      release:!s.song||s.song===NO_SONG?['—','no release set','Name your release in the brief']:[Math.max(0,days),days<0?'days remaining':'days to release',v.song+' · '+v.date],
       social:(()=>{const acc=(window.__ssSocial?.accounts||[]).filter(a=>a.followers!=null);if(!acc.length)return null;
         const tot=acc.reduce((n,a)=>n+a.followers,0),ch=acc.reduce((n,a)=>n+(a.followers_change||0),0);
         return [tot>=1e4?(tot/1e3).toFixed(tot>=1e5?0:1).replace(/\.0$/,'')+'K':tot.toLocaleString(),ch?'followers ('+(ch>0?'+':'−')+Math.abs(ch).toLocaleString()+' this week)':'followers',s.captionApproved?'Social copy approved':'Posting for '+(s.socialDestination==='artist_own_page'?'the artist page':'the fan page')];})()||[pageNumber(ins.clicks),'stream clicks',s.captionApproved?'Social copy approved':'Preparing '+(s.socialDestination==='artist_own_page'?'artist-page':'fan-page')+' copy'],
@@ -3142,7 +3147,7 @@ function setupArtistDashboard({cast,faces,board,placements,focus}){
     el('aProgress').value=Math.min(1,v.annual.actual/v.annual.goal);
     if(v.annual.sample&&s.artist!=='Demo artist'){assign('aEarn','—');assign('aGoal','Set your yearly goal');assign('aPercent','');el('aProgress').value=0;}
     assign('aWindow',ins.window);assign('aViews',pageNumber(ins.views));assign('aClicks',pageNumber(ins.clicks));assign('aVips',pageNumber(ins.signups));
-    assign('aSong',v.song);assign('aDate',v.date+' · Jules');assign('aBookingName',next?next.artist||next.title:d.cal||d.sample?'No upcoming bookings':'Connect Google Calendar');
+    assign('aSong',v.song===NO_SONG?'Name your release':v.song);assign('aDate',v.date+' · Jules');assign('aBookingName',next?next.artist||next.title:d.cal||d.sample?'No upcoming bookings':'Connect Google Calendar');
     assign('aBookingTime',next?[next.brief,next.room].filter(Boolean).join(' · '):'View schedule');
     assign('aPlaylistName',p?p.name:'Log a placement');assign('aPlaylistTrack',p?p.track+' · '+p.platform+' · '+active+' active':'Team-confirmed playlist credits');
     const line=board.entries(v).slice(0,8).map(e=>e.who.toUpperCase()+'  /  '+(e.sample?'Sample · ':'')+e.text).join('     ◆     ')+'     ◆     ';
@@ -3790,7 +3795,7 @@ draw();
  reviewDialog.append(btn('Approve cover',()=>decide(true)),btn('Request changes',()=>decide(false)),btn('Close',()=>reviewDialog.close()));
  function openReview(){reviewing=cover();if(!reviewing)return;preview.src=reviewing;result.textContent='';comment.value=currentReview()?.note||'';reviewDialog.showModal()}
  function update(){
-  const next=milestones().find(x=>x.day>=localDay());title.textContent=s.song+' · '+stamp(s.date);{const own=s.studioCover||(isBlackFlag()?el('pilotCover').src:'');art.hidden=!own;if(own&&art.getAttribute('src')!==own)art.src=own;}
+  const next=milestones().find(x=>x.day>=localDay());title.textContent=songShown()+' · '+stamp(s.date);{const own=s.studioCover||(isBlackFlag()?el('pilotCover').src:'');art.hidden=!own;if(own&&art.getAttribute('src')!==own)art.src=own;}
   const source=cover(),prior=currentReview(),match=source&&prior?.signature===signature(source);
   milestone.textContent=(match?(prior.approved?'Cover approved · ':'Kai has revision notes · '):'')+'Jules · '+(next?next.title+' · '+stamp(next.day):'Release planning');
   pace.hidden=!s.ran||!s.money;
