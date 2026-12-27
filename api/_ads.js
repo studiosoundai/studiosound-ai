@@ -5,7 +5,7 @@ import { sendCrewEmail, crewEmailHtml, SITE } from './_crew.js';
 
 // Ads (Dev): the artist picks a published Instagram post, a daily amount ($5–$100) and how many days (1–30), and pays
 // one all-in price up front (daily × days). StudioSound's share (ADS_FEE_PCT, 20%) is kept inside that price: the rest is
-// the Meta ad budget (daily_cents is the daily budget sent to Meta, budget_cents its total). StudioSound launches it from its own Meta ad account as a
+// the ad budget (daily_cents is what the artist pays per day; the platform gets budget_cents / days a day). StudioSound launches it from its own Meta ad account as a
 // partnership ad on the artist's post (the artist approves StudioSound once as a brand partner in Instagram), the
 // morning run reports results, and whatever budget Meta didn't spend is refunded when it ends. If the ad can't run,
 // the budget is refunded in full (the fee too).
@@ -23,7 +23,7 @@ export function quote(daily, days) {
   if (!(d >= 500 && d <= 10000)) throw fail('Pick a daily budget between $5 and $100.');
   if (!(n >= 1 && n <= 30)) throw fail('Run it for 1 to 30 days.');
   const adDaily = Math.round(d * (100 - FEE_PCT()) / 100), total = d * n, budget = adDaily * n;
-  return { daily_cents: adDaily, days: n, budget_cents: budget, fee_cents: total - budget, total_cents: total, price_daily_cents: d };
+  return { daily_cents: d, days: n, budget_cents: budget, fee_cents: total - budget, total_cents: total, price_daily_cents: d, ad_daily_cents: adDaily };
 }
 
 // Where the ad sends people (the artist's music link page) and who sees it.
@@ -139,7 +139,7 @@ export async function startCheckout({ owner, email, customer, post, daily, days,
   if (post.platform !== 'instagram') throw fail('Ads run on Instagram posts for now.');
   if (post.status !== 'published' || !post.provider_id) throw fail('Boost a post after it’s live on Instagram.');
   const q = quote(daily, days);
-  const { price_daily_cents, ...fields } = q;
+  const { price_daily_cents, ad_daily_cents, ...fields } = q;
   const link_url = tagLink(cleanLink(link), post.id), targeting = cleanAudience(audience) || await devAudience(owner);
   const [row] = (await db(T, { method: 'POST', headers: { Prefer: 'return=representation' }, body: { owner_id: owner, post_id: post.id, platform: 'instagram', link_url, targeting, ...fields } })) || [];
   if (!row) throw fail('Couldn’t start that ad. Try again.', 503);
@@ -253,7 +253,7 @@ export async function launch(row) {
     const name = 'StudioSound · ' + row.id.slice(0, 8);
     const creative = row.meta_creative_id ? { id: row.meta_creative_id } : await partnerCreative(name, media, found.ig, row.link_url || null);
     await patch({ meta_creative_id: creative.id });
-    const { campaign, adset, ad } = await buildAd({ name, daily_cents: row.daily_cents, start, end, creativeId: creative.id, campaignId: row.meta_campaign_id, status: 'ACTIVE', link: row.link_url || null, audience: row.targeting || null });
+    const { campaign, adset, ad } = await buildAd({ name, daily_cents: adDaily(row), start, end, creativeId: creative.id, campaignId: row.meta_campaign_id, status: 'ACTIVE', link: row.link_url || null, audience: row.targeting || null });
     await patch({ status: 'active', meta_campaign_id: campaign.id, meta_adset_id: adset.id, meta_ad_id: ad.id, starts_at: start.toISOString(), ends_at: end.toISOString(), error: null });
     return 'active';
   } catch (e) {
@@ -273,6 +273,9 @@ export async function refund(row, cents, reason) {
   await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { refunded_cents: (row.refunded_cents || 0) + amount, ...(full ? { status: 'refunded' } : {}), updated_at: new Date().toISOString() } });
   return amount;
 }
+
+// what the platform gets per day (the artist's daily price minus our share)
+export const adDaily = row => Math.floor(row.budget_cents / Math.max(1, row.days));
 
 // ----- Results, in words a 16-year-old gets -----
 const num = n => Math.round(n).toLocaleString('en-US');

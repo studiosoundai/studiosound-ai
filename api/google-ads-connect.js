@@ -1,4 +1,5 @@
 import { resolveAccount, isOps } from './_usage.js';
+import { buildYouTubeAd, ytCopy } from './_ytads.js';
 import { gadsConfigured, gadsReady, serviceAccountEmail, consentUrl, readState, exchangeCode, saveAuth, authInfo, gads, gaql, CID, LOGIN_CID, GADS_VERSION } from './_gads.js';
 
 // Team-only: connect StudioSound's Google Ads account once (YouTube boosts run through it).
@@ -27,6 +28,13 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const q = req.query || {};
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      if (q.trial === 'yt1') {   // TEMPORARY format check: Google validates a fixed sample ad and saves nothing (no inputs taken)
+        res.setHeader('Content-Type', 'application/json');
+        try { const r = await buildYouTubeAd({ name: 'StudioSound format check', videoId: 'dQw4w9WgXcQ', link: 'https://www.stoponeartists.com/release/1865-black-flag', dailyCents: 560, days: 3,
+          audience: { countries: ['US', 'GB'] }, fans: ['bandman rill', 'mcvertt', 'jersey club'], copy: ytCopy({ artist: '1865 Black Flag', song: 'WAVE' }), validateOnly: true });
+          return res.status(200).send(JSON.stringify(r)); }
+        catch (e) { return res.status(200).send(JSON.stringify({ ok: false, error: String(e.message).slice(0, 400), detail: e.detail })); }
+      }
       if (q.status) {   // public yes/no health check: no ids, names or tokens
         res.setHeader('Content-Type', 'application/json');
         const out = { ready: gadsReady(), service_account: !!serviceAccountEmail() };
