@@ -29,6 +29,7 @@ export default async function handler(req, res) {
       await tryit('ad_account', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '?fields=name,account_status,currency,timezone_name,disable_reason,funding_source_details'); return { name: d.name, status: d.account_status, currency: d.currency, timezone: d.timezone_name, disable_reason: d.disable_reason, has_payment_method: !!d.funding_source_details }; });
       await tryit('brand', async () => brandIds());
       if (b.permalink && /^https:\/\/(www\.)?instagram\.com\//.test(b.permalink)) await tryit('post_lookup', async () => partnerMedia(b.permalink));
+      if (b.interest_q) await tryit('interest_search', async () => (await graph('search', { type: 'adinterest', q: String(b.interest_q).slice(0, 60), limit: 6 }, 'GET')).data);
       if (b.fans_for) await tryit('fans', async () => fanSignals(b.fans_for, b.song, b.genre));
       if (b.preflight && out.post_lookup && out.post_lookup.id) await tryit('creative', async () => ({ id: (await partnerCreative('StudioSound check · ' + new Date().toISOString().slice(0, 16), out.post_lookup.id, out.post_lookup.ig, b.link ? cleanLink(b.link) : null)).id }));   // builds the ad creative only: nothing runs, nothing is spent
       if (b.preflight === 'full' && out.creative && out.creative.id) await tryit('paused_ad', async () => {   // whole ad, paused, then deleted: nothing runs, nothing is spent
