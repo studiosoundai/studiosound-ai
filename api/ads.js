@@ -29,6 +29,11 @@ export default async function handler(req, res) {
       await tryit('ad_account', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '?fields=name,account_status,currency,timezone_name,disable_reason,funding_source_details'); return { name: d.name, status: d.account_status, currency: d.currency, timezone: d.timezone_name, disable_reason: d.disable_reason, has_payment_method: !!d.funding_source_details }; });
       await tryit('brand', async () => brandIds());
       if (b.permalink && /^https:\/\/(www\.)?instagram\.com\//.test(b.permalink)) await tryit('post_lookup', async () => partnerMedia(b.permalink));
+      if (b.pixel && /^\d{10,20}$/.test(String(b.pixel))) await tryit('pixel', async () => {   // can our ad account use this pixel?
+        const px = await graph(b.pixel + '?fields=id,name,owner_business,last_fired_time,is_unavailable', null, 'GET');
+        let on_account = null; try { const l = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '/adspixels?fields=id,name&limit=50', null, 'GET'); on_account = (l.data || []).some(p => p.id === String(b.pixel)); } catch (e) { on_account = 'unknown: ' + e.message.slice(0, 80); }
+        return { name: px.name, owner: px.owner_business && px.owner_business.name, last_fired: px.last_fired_time, unavailable: px.is_unavailable, on_account };
+      });
       if (b.interest_q) await tryit('interest_search', async () => (await graph('search', { type: 'adinterest', q: String(b.interest_q).slice(0, 60), limit: 6 }, 'GET')).data);
       if (b.fans_for) await tryit('fans', async () => fanSignals(b.fans_for, b.song, b.genre, b.caption));
       if (b.preflight && out.post_lookup && out.post_lookup.id) await tryit('creative', async () => ({ id: (await partnerCreative('StudioSound check · ' + new Date().toISOString().slice(0, 16), out.post_lookup.id, out.post_lookup.ig, b.link ? cleanLink(b.link) : null)).id }));   // builds the ad creative only: nothing runs, nothing is spent
