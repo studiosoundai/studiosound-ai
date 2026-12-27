@@ -132,9 +132,44 @@ export async function graph(path, params = null, method = params ? 'POST' : 'GET
 // the creator hasn't allowed StudioSound to boost their posts yet (partnership ad permission)
 const PERMISSION = e => e && e.meta && (/partner|branded|permission|not authorized|ad.?account.*access|sponsor/i.test(String(e.meta.msg || '') + ' ' + e.message) || [10, 200, 294].includes(e.meta.code));
 
+// Which post to boost: the one already winning on its own (views per day, weighted by how much people engage)
+export async function rankPosts(owner) {
+  const posts = (await db('workspace_social_posts?owner_id=eq.' + enc(owner) + '&platform=eq.instagram&status=eq.published&provider_id=not.is.null&order=created_at.desc&limit=20&select=id,provider_id,caption,created_at').catch(() => null)) || [];
+  if (!posts.length) return { pick: null, ranked: [] };
+  let res = [];
+  try { res = (await bs('analytics/post/bulk?platformType=INSTAGRAM&limit=20&' + posts.map(p => 'postIds=' + encodeURIComponent(p.provider_id)).join('&'))).results || []; } catch (e) { return { pick: null, ranked: [], error: e.message }; }
+  const byProv = Object.fromEntries(res.map(x => [x.postId, (x.items || []).slice().sort((a, b) => Date.parse(b.updatedAt || b.createdAt || 0) - Date.parse(a.updatedAt || a.createdAt || 0))[0]]));
+  const ranked = posts.map(p => {
+    const a = byProv[p.provider_id]; if (!a) return null;
+    const views = Math.max(a.views || 0, a.impressions || 0), days = Math.max(1, (Date.now() - Date.parse(p.created_at)) / 864e5);
+    const eng = views ? ((a.likes || 0) + 2 * (a.comments || 0) + 3 * (a.shares || 0) + 3 * (a.saves || 0)) / views : 0;
+    return { post_id: p.id, views, likes: a.likes || 0, comments: a.comments || 0, shares: a.shares || 0, saves: a.saves || 0, eng: Math.round(eng * 1000) / 10, score: Math.sqrt(views / days) * (1 + 20 * eng) };
+  }).filter(x => x && x.views > 0).sort((a, b) => b.score - a.score);
+  if (!ranked.length) return { pick: null, ranked: [] };
+  const top = ranked[0], rest = ranked.slice(1), avg = rest.length ? rest.reduce((n, x) => n + x.eng, 0) / rest.length : 0;
+  const why = rest.length && avg > 0 && top.eng >= avg * 1.4 ? 'People engage with it ' + (top.eng / avg).toFixed(1) + 'x more than your other posts.' : top.views + ' views on its own, the strongest of your recent posts.';
+  return { pick: top.post_id, why, ranked: ranked.slice(0, 8) };
+}
+
+// StudioSound-wide benchmark: cost per tap of finished boosts on the same platform (gets sharper as more boosts run)
+let benchCache = { at: 0, data: {} };
+async function benchmarks() {
+  if (Date.now() - benchCache.at < 30 * 60e3) return benchCache.data;
+  const rows = (await db(T + '?status=in.(completed,active)&select=platform,results&limit=500').catch(() => null)) || [];
+  const data = {};
+  for (const r of rows) { const x = r.results || {}; const taps = x.page_visits || x.link_taps || 0; if (taps >= 5 && x.spend_cents > 0) (data[r.platform] = data[r.platform] || []).push(x.spend_cents / taps); }
+  benchCache = { at: Date.now(), data }; return data;
+}
+function betterThan(row, r, bench) {
+  const list = (bench || {})[row.platform] || []; const taps = r && (r.page_visits || r.link_taps);
+  if (list.length < 8 || !taps) return null;
+  const mine = r.spend_cents / taps; return Math.round(100 * list.filter(c => c > mine).length / list.length);
+}
+
 export async function campaigns(owner) {
   const rows = (await db(T + '?owner_id=eq.' + enc(owner) + '&status=neq.pending_payment&order=created_at.desc&limit=30&select=id,post_id,platform,daily_cents,days,budget_cents,fee_cents,total_cents,status,starts_at,ends_at,results,refunded_cents,error,created_at,link_url,targeting')) || [];
-  return rows.map(r => ({ ...r, report: boostReport(r, r.results) }));
+  const bench = await benchmarks().catch(() => ({}));
+  return rows.map(r => ({ ...r, report: boostReport(r, r.results, bench) }));
 }
 
 // 1. checkout: a campaign row waiting for payment + a Stripe Checkout session for budget + fee
@@ -155,9 +190,11 @@ export async function startCheckout({ owner, email, customer, post, video, yt = 
     if (!link_url) throw fail('Add the link to your music page: YouTube boosts send people there.');
     const fans = (Array.isArray(yt.fans) ? yt.fans : []).map(x => String(x).slice(0, 60)).filter(Boolean).slice(0, 10);
     const logo = /^https:\/\/[^\s]{5,500}$/.test(String(yt.logo || '')) ? yt.logo : null;
-    targeting = { ...targeting, yt: { video_id: video.id, title: String(video.title || '').slice(0, 120), artist: String(yt.artist || '').slice(0, 60), song: String(yt.song || '').slice(0, 80), fans, logo } };
+    const also = (Array.isArray(yt.also) ? yt.also : []).map(v => String(v)).filter(v => /^[\w-]{11}$/.test(v) && v !== video.id).slice(0, 2);
+    targeting = { ...targeting, yt: { video_id: video.id, also, title: String(video.title || '').slice(0, 120), artist: String(yt.artist || '').slice(0, 60), song: String(yt.song || '').slice(0, 80), fans, logo } };
     // Google checks the whole ad before the artist pays (nothing is saved or spent)
-    try { await buildYouTubeAd({ name: 'StudioSound check', videoId: video.id, link: link_url, dailyCents: q.ad_daily_cents, days: q.days, audience: targeting, fans, copy: ytCopy({ ...targeting.yt, title: targeting.yt.title }), logoUrl: logo, validateOnly: true }); }
+    const check = extra => buildYouTubeAd({ name: 'StudioSound check', videoId: video.id, extraVideos: extra, link: link_url, dailyCents: q.ad_daily_cents, days: q.days, audience: targeting, fans, copy: ytCopy({ ...targeting.yt, title: targeting.yt.title }), logoUrl: logo, validateOnly: true });
+    try { try { await check(also); } catch (e) { if (!also.length) throw e; await check([]); targeting.yt.also = []; } }   // a second video is a bonus, never a blocker
     catch (e) { console.error('yt preflight', e.message); throw fail('YouTube won’t accept this ad yet: ' + String(e.message).slice(0, 160)); }
   }
   const [row] = (await db(T, { method: 'POST', headers: { Prefer: 'return=representation' }, body: { owner_id: owner, post_id: postId, platform, link_url, targeting, ...fields } })) || [];
@@ -236,9 +273,24 @@ export async function partnerCreative(name, media, ig, link = null) {
   throw Object.assign(fail('Meta is still processing the video. Trying again shortly.'), { retry: true });
 }
 
+// People who already tapped a streaming button on this music page (pixel StreamClick, last 180 days): no point paying to reach them again
+const streamersCache = {};
+export async function streamersAudience(link) {
+  const path = new URL(link).pathname.replace(/\/+$/, '') || '/';
+  if (streamersCache[path]) return streamersCache[path];
+  const act = 'act_' + process.env.META_AD_ACCOUNT_ID, name = 'StudioSound streamed ' + path.slice(0, 80);
+  const list = await graph(act + '/customaudiences?fields=id,name&limit=200', null, 'GET');
+  let hit = (list.data || []).find(a => a.name === name);
+  if (!hit) hit = await graph(act + '/customaudiences', { name, prefill: true, description: 'Tapped a streaming button on ' + path,
+    rule: { inclusions: { operator: 'or', rules: [{ event_sources: [{ id: PIXEL(), type: 'pixel' }], retention_seconds: 15552000,
+      filter: { operator: 'and', filters: [{ field: 'event', operator: 'eq', value: 'StreamClick' }, { field: 'url', operator: 'i_contains', value: path }] } }] } } });
+  return (streamersCache[path] = hit.id);
+}
+
 // campaign -> ad set -> ad. status PAUSED is the no-spend trial run.
 export async function buildAd({ name, daily_cents, start, end, creativeId, campaignId = null, status = 'ACTIVE', link = null, audience = null }) {
   const pixel = link && /(^|\.)stoponeartists\.com$/i.test(new URL(link).hostname) && await pixelReady() ? PIXEL() : null;
+  let exclude = null; if (pixel) { try { exclude = await streamersAudience(link); } catch (e) { console.error('streamers audience', e.message); } }
   const aud = audience || { countries: ['US'], age_min: 18, age_max: 65 };
   const act = 'act_' + process.env.META_AD_ACCOUNT_ID;
   const campaign = campaignId ? { id: campaignId } : await graph(act + '/campaigns', { name, objective: link ? 'OUTCOME_TRAFFIC' : 'OUTCOME_ENGAGEMENT', status, special_ad_categories: [], is_adset_budget_sharing_enabled: false });
@@ -247,9 +299,9 @@ export async function buildAd({ name, daily_cents, start, end, creativeId, campa
    
     bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status,
     targeting: { geo_locations: { countries: aud.countries }, age_min: Math.min(aud.age_min, 25), age_max: 65,   // with Advantage+ audience the hard limits stay wide; the artist's range goes in as a suggestion
-      ...(aud.age_min > 18 || aud.age_max < 65 ? { age_range: [aud.age_min, aud.age_max] } : {}), ...(aud.interests && aud.interests.length ? { flexible_spec: [{ interests: aud.interests }] } : {}), publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story'], targeting_automation: { advantage_audience: 1 } } });
+      ...(aud.age_min > 18 || aud.age_max < 65 ? { age_range: [aud.age_min, aud.age_max] } : {}), ...(aud.interests && aud.interests.length ? { flexible_spec: [{ interests: aud.interests }] } : {}), ...(exclude ? { excluded_custom_audiences: [{ id: exclude }] } : {}), publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story'], targeting_automation: { advantage_audience: 1 } } });
   const ad = await graph(act + '/ads', { name, adset_id: adset.id, creative: { creative_id: creativeId }, status, ...(pixel ? { tracking_specs: [{ 'action.type': ['offsite_conversion'], fb_pixel: [pixel] }] } : {}) });
-  return { campaign, adset, ad, pixel };
+  return { campaign, adset, ad, pixel, excluded: exclude };
   } catch (e) { e.step = e.step || 'adset/ad'; if (!campaignId) { try { await graph(campaign.id, { status: 'DELETED' }); } catch (x) { /* best effort */ } } throw e; }   // don't leave a half-built campaign behind
 }
 
@@ -260,8 +312,8 @@ async function launchYouTube(row) {
   const attempts = (row.attempts || 0) + 1, t = row.targeting || {}, y = t.yt || {};
   const patch = body => db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { ...body, attempts, updated_at: new Date().toISOString() } });
   try {
-    const args = { name: 'StudioSound · ' + row.id.slice(0, 8), videoId: y.video_id, link: row.link_url, dailyCents: adDaily(row), days: row.days, audience: t, fans: y.fans || [], copy: ytCopy(y), logoUrl: y.logo };
-    let built; try { built = await buildYouTubeAd(args); } catch (e) { if (!(y.fans || []).length) throw e; built = await buildYouTubeAd({ ...args, fans: [] }); }   // the fan audience is a bonus, never a blocker
+    const args = { name: 'StudioSound · ' + row.id.slice(0, 8), videoId: y.video_id, extraVideos: y.also || [], link: row.link_url, dailyCents: adDaily(row), days: row.days, audience: t, fans: y.fans || [], copy: ytCopy(y), logoUrl: y.logo };
+    let built; try { built = await buildYouTubeAd(args); } catch (e) { if (!(y.fans || []).length && !(y.also || []).length) throw e; built = await buildYouTubeAd({ ...args, fans: [], extraVideos: [] }); }   // the fan audience is a bonus, never a blocker
     await patch({ status: 'active', meta_campaign_id: built.campaign, meta_adset_id: built.adGroup, meta_ad_id: built.ad, starts_at: built.start.toISOString(), ends_at: built.end.toISOString(), targeting: { ...t, geo: built.geo }, error: null });
     return 'active';
   } catch (e) {
@@ -335,7 +387,7 @@ async function readResults(row) {
     frequency: Number(x.frequency || 0), by_age: split(byAge, 'age'), by_country: split(byCountry, 'country'), by_place: split(byPlace, 'platform_position'), at: new Date().toISOString() };
 }
 // the report card: what happened, why, and whether to keep going
-export function boostReport(row, r) {
+export function boostReport(row, r, bench = null) {
   if (!r || !r.impressions) return null;
   const finished = row.status === 'completed' || (row.ends_at && Date.now() > Date.parse(row.ends_at));
   const hours = row.starts_at ? (Math.min(Date.now(), Date.parse(row.ends_at || Date.now())) - Date.parse(row.starts_at)) / 36e5 : 0;
@@ -350,6 +402,8 @@ export function boostReport(row, r) {
     if (r.stream_taps) lines.push(num(r.stream_taps) + ' of them hit a streaming button.');
   } else lines.push(num(taps) + ' likes, comments, shares and saves' + (oneIn ? ': about 1 in ' + num(oneIn) + ' people who saw it.' : '.'));
   if (taps) lines.push('Each ' + (link ? 'visit' : 'action') + ' cost about ' + money(per) + ' (' + money(r.spend_cents) + ' spent so far).');
+  const pct = link ? betterThan(row, r, bench) : null;
+  if (pct !== null) lines.push(pct >= 50 ? 'That’s cheaper per listener than ' + pct + '% of boosts on StudioSound.' : 'Most boosts on StudioSound get listeners cheaper than this one so far.');
   // grade: link taps ~1 in 100 is a normal result for music ads; engagement ~1 in 30
   // YouTube taps run lower than Instagram's, so its bar is lower
   const good = yt ? rate >= 0.006 && per <= 60 : link ? rate >= 0.012 && per <= 60 : rate >= 0.04, great = yt ? rate >= 0.012 && per <= 35 : link ? rate >= 0.025 && per <= 30 : rate >= 0.08, weak = yt ? rate < 0.003 || per > 120 : link ? rate < 0.006 || per > 120 : rate < 0.015;
@@ -376,6 +430,20 @@ async function emailReport(row, r) {
   try { await sendCrewEmail(t, { subject: 'Your boost results: ' + rep.lines[1].replace(/:.*$/, ''), html: crewEmailHtml({ ...content, owner: t.owner_id }), text, key: 'boost-report-' + row.id }); } catch (e) { console.error('boost report email', e.message); }
 }
 
+// Mid-run check-in: if a boost is clearly not working after its first day, Dev says so while there's budget left
+async function midRunAlert(row, results) {
+  if ((row.results || {}).alerted || results.alerted) return results;
+  const r = boostReport(row, results);
+  if (!r || r.finished || r.call !== 'change') return results;
+  const [t] = (await db('ss_inbox_threads?owner_id=eq.' + enc(row.owner_id) + '&select=owner_id,email,reply_key')) || [];
+  if (t && t.email) {
+    const lines = [...r.lines, r.verdict, 'You can leave it running (Meta and Google keep learning), or start a new boost with a different clip. Whatever isn’t spent comes back to you.'];
+    const content = { title: 'Dev’s check-in on your boost', intro: 'Your boost is live, but it’s off to a slow start.', sections: [{ who: 'dev', lines }], links: [{ label: 'Open Dev’s desk', url: SITE + '/app.html#my-studio' }] };
+    try { await sendCrewEmail(t, { subject: 'Your boost is off to a slow start', html: crewEmailHtml({ ...content, owner: t.owner_id }), text: [content.intro, '', ...lines].join('\n'), key: 'boost-midrun-' + row.id }); } catch (e) { console.error('midrun email', e.message); }
+  }
+  return { ...results, alerted: true };
+}
+
 // every 10 minutes: launch paid boosts that are waiting (e.g. Meta still processing the video)
 export async function adsLaunchPending() {
   if (!adsReady()) return 0;
@@ -384,7 +452,7 @@ export async function adsLaunchPending() {
   // and keep running boosts' numbers fresh (hourly)
   const live = (await db(T + '?status=eq.active&limit=20&select=*')) || [];
   for (const row of live.filter(r => !r.results || !r.results.at || Date.now() - Date.parse(r.results.at) > 55 * 60e3).slice(0, 6)) {
-    try { const results = await readResults(row); await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { results, updated_at: new Date().toISOString() } }); } catch (e) { console.error('ads refresh', row.id, e.message); }
+    try { let results = await readResults(row); if ((row.results || {}).alerted) results.alerted = true; results = await midRunAlert(row, results); await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { results, updated_at: new Date().toISOString() } }); } catch (e) { console.error('ads refresh', row.id, e.message); }
   }
   return n;
 }

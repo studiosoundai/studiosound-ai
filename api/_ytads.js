@@ -86,7 +86,7 @@ export async function streamGoal() {
 }
 
 // Build the whole ad. Returns resource names (or, with validateOnly, just that Google accepted it).
-export async function buildYouTubeAd({ name, videoId, link, dailyCents, days, start, audience = {}, fans = [], copy, logoUrl, validateOnly = false, status = 'ENABLED' }) {
+export async function buildYouTubeAd({ name, videoId, extraVideos = [], link, dailyCents, days, start, audience = {}, fans = [], copy, logoUrl, validateOnly = false, status = 'ENABLED' }) {
   if (!link) throw fail('YouTube boosts need your music page link.');
   const c = cust(), tmp = n => `${c}/${n}/-${tmp.i++}`; tmp.i = 1;
   const geo = await geoTargets(audience.countries);
@@ -94,6 +94,7 @@ export async function buildYouTubeAd({ name, videoId, link, dailyCents, days, st
   const logo = (await logoBytes(logoUrl)).toString('base64');
   const goal = await streamGoal();
   const budget = tmp('campaignBudgets'), campaign = tmp('campaigns'), adGroup = tmp('adGroups'), video = tmp('assets'), logoAsset = tmp('assets');
+  const extras = (extraVideos || []).slice(0, 2).map(id => ({ id, rn: tmp('assets') }));   // Google rotates the videos and leans into the one that works
   // starts now; ends at midnight (New York) of its last day: today counts as day one, so it can't spend more than days x daily
   const startAt = start || new Date(), endAt = new Date(startAt.getTime() + (days - 1) * 864e5);
   const ops = [
@@ -105,10 +106,11 @@ export async function buildYouTubeAd({ name, videoId, link, dailyCents, days, st
     ...Object.values(geo).map(g => ({ adGroupCriterionOperation: { create: { adGroup, status: 'ENABLED', location: { geoTargetConstant: g } } } })),
     ...(aud && aud.audience ? [{ adGroupCriterionOperation: { create: { adGroup, status: 'ENABLED', audience: { audience: aud.audience } } } }] : []),
     { assetOperation: { create: { resourceName: video, name: name + ' video', youtubeVideoAsset: { youtubeVideoId: videoId } } } },
+    ...extras.map((x, i) => ({ assetOperation: { create: { resourceName: x.rn, name: name + ' video ' + (i + 2), youtubeVideoAsset: { youtubeVideoId: x.id } } } })),
     { assetOperation: { create: { resourceName: logoAsset, name: name + ' logo', type: 'IMAGE', imageAsset: { data: logo } } } },
     { adGroupAdOperation: { create: { adGroup, status: 'ENABLED', ad: { name, finalUrls: [link], demandGenVideoResponsiveAd: {
       businessName: { text: copy.business }, headlines: copy.headlines.map(text => ({ text })), longHeadlines: [{ text: copy.long }], descriptions: copy.descriptions.map(text => ({ text })),
-      videos: [{ asset: video }], logoImages: [{ asset: logoAsset }] } } } } },
+      videos: [{ asset: video }, ...extras.map(x => ({ asset: x.rn }))], logoImages: [{ asset: logoAsset }] } } } } },
   ];
   const d = await gads(c + '/googleAds:mutate', { mutateOperations: ops, validateOnly, partialFailure: false });
   if (validateOnly) return { ok: true, goal, countries: Object.keys(geo), fans: aud && (aud.checked || aud.terms) || [], fan_error: aud && aud.error };

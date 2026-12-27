@@ -1,7 +1,7 @@
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { db } from './_watch.js';
 import { profile } from './_billing.js';
-import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph, brandIds, partnerMedia, partnerCreative, buildAd, devAudience, cleanLink, fanSignals } from './_ads.js';
+import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph, brandIds, partnerMedia, partnerCreative, buildAd, devAudience, cleanLink, fanSignals, rankPosts } from './_ads.js';
 import { isOps, isFounder } from './_usage.js';
 import { gadsReady } from './_gads.js';
 import { ytVideoId, ytVideoInfo } from './_ytads.js';
@@ -43,7 +43,7 @@ export default async function handler(req, res) {
         const start = new Date(Date.now() + 3600e3), end = new Date(start.getTime() + 864e5);
         const built = await buildAd({ name: 'StudioSound check · paused', daily_cents: 400, start, end, creativeId: out.creative.id, status: 'PAUSED', link: b.link ? cleanLink(b.link) : null, audience: { countries: ['US', 'GB'], age_min: 18, age_max: 34, interests: (out.fans && out.fans.interests) || [] } });
         let deleted = false; try { await graph(built.campaign.id, { status: 'DELETED' }); deleted = true; } catch (e) { /* left paused */ }
-        return { campaign: built.campaign.id, adset: built.adset.id, ad: built.ad.id, pixel: built.pixel || null, deleted };
+        return { campaign: built.campaign.id, adset: built.adset.id, ad: built.ad.id, pixel: built.pixel || null, excluded_streamers: built.excluded || null, deleted };
       });
       if (b.preflight === 'full') await tryit('cleanup', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '/campaigns?fields=id,name,effective_status&limit=50'); let n = 0;
         for (const c of d.data || []) if (c.name === 'StudioSound check · paused' && c.effective_status !== 'DELETED') { try { await graph(c.id, { status: 'DELETED' }); n++; } catch (e) { /* skip */ } } return n; });
@@ -51,6 +51,7 @@ export default async function handler(req, res) {
       return res.json(out);
     }
     if (b.action === 'list') return res.json({ ready: adsReady(), feePct: FEE_PCT(), campaigns: await campaigns(owner), audience: await devAudience(owner).catch(() => ({ countries: ['US'], age_min: 18, age_max: 65, source: 'default' })) });
+    if (b.action === 'ig_rank') return res.json(await rankPosts(owner).catch(e => ({ pick: null, ranked: [], error: e.message })));   // Dev's pick of which post to boost
     if (b.action === 'fans') {   // Dev's research: fans of similar artists for the audience
       if (!adsReady()) return res.json({ artists: [], interests: [] });
       return res.json(await fanSignals(b.artist, b.song, b.genre, b.caption));
@@ -75,7 +76,7 @@ export default async function handler(req, res) {
       if (!id) return res.status(400).json({ error: 'Paste a YouTube link, or pick one of your videos.' });
       const video = await ytVideoInfo(id);
       const me = await profile(owner, 'stripe_customer');
-      return res.json(await startCheckout({ owner, email: w.accountEmail, customer: me && me.stripe_customer, video, yt: { artist: b.artist, song: b.song, fans: b.fans, logo: b.logo }, daily: b.daily, days: b.days, site: SITE, link: b.link, audience: b.audience }));
+      return res.json(await startCheckout({ owner, email: w.accountEmail, customer: me && me.stripe_customer, video, yt: { artist: b.artist, song: b.song, fans: b.fans, logo: b.logo, also: b.also }, daily: b.daily, days: b.days, site: SITE, link: b.link, audience: b.audience }));
     }
     if (b.action === 'checkout') {
       if (!canAct(w) || w.actingAs) return res.status(403).json({ error: w.actingAs ? 'The artist pays for their own ads. Ask them to boost it from their account.' : managerDenied });

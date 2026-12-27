@@ -1855,7 +1855,9 @@ function paintPosts(){
     item.append(acts);
     // Ads: boost a live Instagram post (one all-in price, paid up front)
     for(const c of (adsInfo.campaigns||[]).filter(c=>c.post_id===r.id))item.append(adLine(c));
-    if(cloud&&adsInfo.ready&&r.status==='published'&&r.platform==='instagram'&&r.provider_id!==null)item.append(boostBox(r));
+    if(cloud&&adsInfo.ready&&r.status==='published'&&r.platform==='instagram'&&r.provider_id!==null){
+      if(adsRank?.pick===r.id){const tag=document.createElement('p');tag.style.cssText='font-size:12px;margin:6px 0 0;color:#00ffd1';tag.textContent='Dev’s pick to boost: '+(adsRank.why||'your strongest recent post.');item.append(tag);}
+      item.append(boostBox(r));}
     rows.append(item);
   }
 }
@@ -1916,7 +1918,7 @@ function boostBox(r,yt=null){
     if(yt&&!yt.video()){msg.textContent='Pick a video or paste a YouTube link.';return;}
     go.disabled=true;msg.textContent=yt?'Google is checking your ad…':'Opening checkout…';
     try{if(url)try{localStorage.setItem(linkKey,url);}catch{}
-      const d=yt?await teamRuntime.ads({action:'checkout',platform:'youtube',video:yt.video(),artist:s.artist,song:songShown?.()===s.song?s.song:'',fans:useFansBox.checked?(fans?.artists||[]):[],logo:/^https:/.test(s.studioCover||'')?s.studioCover:null,daily:Number(day.value),days:Number(len.value),link:url,audience:audience()})
+      const d=yt?await teamRuntime.ads({action:'checkout',platform:'youtube',video:yt.video(),also:yt.also?yt.also():[],artist:s.artist,song:songShown?.()===s.song?s.song:'',fans:useFansBox.checked?(fans?.artists||[]):[],logo:/^https:/.test(s.studioCover||'')?s.studioCover:null,daily:Number(day.value),days:Number(len.value),link:url,audience:audience()})
         :await teamRuntime.ads({action:'checkout',post_id:r.id,daily:Number(day.value),days:Number(len.value),link:url||null,audience:audience()});window.open(d.url,'_top');}
     catch(e){msg.textContent=e.message;go.disabled=false;}};
   const row=document.createElement('div');row.className='crewLinks';row.append(day,len);
@@ -1938,10 +1940,17 @@ async function paintYtBoost(force=false){
   const why=document.createElement('p');why.style.cssText='font-size:12px;opacity:.85;margin:6px 0';
   why.textContent=vids.length?'Dev picked the video people already watch the most. Boosting what works beats boosting the newest upload.':'Connect YouTube on this desk and Dev will pick your strongest video. Or paste any public or unlisted video link.';
   const title=()=>pick.value==='paste'?'':(vids.find(v=>v.id===pick.value)||{}).title||'';
-  body.append(pick,paste,why,boostBox({id:'yt',caption:''},{video:()=>pick.value==='paste'?paste.value.trim():pick.value,title}));
+  // the runner-up video rides along so Google can test both and lean into the winner
+  const also=()=>pick.value==='paste'?[]:vids.filter(v=>v.id!==pick.value).slice(0,1).map(v=>v.id);
+  const two=document.createElement('p');two.style.cssText='font-size:12px;opacity:.85;margin:0 0 6px';const paintTwo=()=>{const a=also();two.textContent=a.length?'Dev also adds “'+((vids.find(v=>v.id===a[0])||{}).title||'your next best video')+'” so Google can test both and spend more on the winner.':'';};
+  pick.addEventListener('change',paintTwo);paintTwo();
+  body.append(pick,paste,why,two,boostBox({id:'yt',caption:''},{video:()=>pick.value==='paste'?paste.value.trim():pick.value,title,also}));
   for(const c of (adsInfo.campaigns||[]).filter(c=>c.platform==='youtube'))list.append(adLine(c));
 }
-async function loadAds(){try{if(teamRuntime?.ads)adsInfo=await teamRuntime.ads({action:'list'});}catch{adsInfo={ready:false,feePct:20,campaigns:[]};}}
+let adsRank=null,adsRankAt=0;
+async function loadAds(){try{if(teamRuntime?.ads)adsInfo=await teamRuntime.ads({action:'list'});}catch{adsInfo={ready:false,feePct:20,campaigns:[]};}
+  // Dev's pick of which post to boost (refreshed at most every 30 minutes)
+  if(adsInfo.ready&&teamRuntime?.ads&&Date.now()-adsRankAt>30*60e3){adsRankAt=Date.now();try{adsRank=await teamRuntime.ads({action:'ig_rank'});}catch{adsRank=null;}}}
 async function reloadPosts(reconcile=false){
   const runtime=teamRuntime,scope=deskScope(),seq=++postRefresh,audience=$('postAudience').value,epoch=postGeneration;
   postChannels=[];postConfigured=false;paintPosts();
