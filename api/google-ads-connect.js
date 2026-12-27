@@ -1,4 +1,5 @@
 import { resolveAccount, isOps } from './_usage.js';
+import { streamGoal } from './_ytads.js';
 import { gadsConfigured, gadsReady, serviceAccountEmail, consentUrl, readState, exchangeCode, saveAuth, authInfo, gads, gaql, CID, LOGIN_CID, GADS_VERSION } from './_gads.js';
 
 // Team-only: connect StudioSound's Google Ads account once (YouTube boosts run through it).
@@ -30,7 +31,7 @@ export default async function handler(req, res) {
       if (q.status) {   // public yes/no health check: no ids, names or tokens
         res.setHeader('Content-Type', 'application/json');
         const out = { ready: gadsReady(), service_account: !!serviceAccountEmail() };
-        if (out.ready) { try { const [r] = await gaql('SELECT customer.status FROM customer LIMIT 1'); out.reachable = !!r; out.status = r && r.customer && r.customer.status; } catch (e) { out.reachable = false; out.error = String(e.message).slice(0, 160); } }
+        if (out.ready) { try { const [r] = await gaql('SELECT customer.status FROM customer LIMIT 1'); out.reachable = !!r; out.status = r && r.customer && r.customer.status; out.stream_goal = !!(await streamGoal()); } catch (e) { out.reachable = false; out.error = String(e.message).slice(0, 160); } }
         return res.status(200).send(JSON.stringify(out));
       }
       if (q.error) return res.status(400).send(page('Not connected', 'Google said: ' + esc(q.error) + '. Try again from the team page.'));

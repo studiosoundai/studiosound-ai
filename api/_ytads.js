@@ -76,6 +76,15 @@ async function searchAudience(name, terms, validateOnly) {
   return { audience: au.results[0].resourceName, terms: kw };
 }
 
+// Is a streaming-tap goal (GA4 streaming_click imported into Google Ads) live? Then boosts optimize for it, else for taps to the page.
+export async function streamGoal() {
+  try {
+    const rows = await gaql("SELECT conversion_action.name, conversion_action.status, conversion_action.primary_for_goal FROM conversion_action WHERE conversion_action.status = 'ENABLED'");
+    const hit = rows.map(r => r.conversionAction || {}).find(c => /stream/i.test(c.name || '') && c.primaryForGoal !== false);
+    return hit ? hit.name : null;
+  } catch (e) { return null; }
+}
+
 // Build the whole ad. Returns resource names (or, with validateOnly, just that Google accepted it).
 export async function buildYouTubeAd({ name, videoId, link, dailyCents, days, start, audience = {}, fans = [], copy, logoUrl, validateOnly = false, status = 'ENABLED' }) {
   if (!link) throw fail('YouTube boosts need your music page link.');
@@ -83,12 +92,13 @@ export async function buildYouTubeAd({ name, videoId, link, dailyCents, days, st
   const geo = await geoTargets(audience.countries);
   let aud = null; try { aud = await searchAudience(name, fans, validateOnly); } catch (e) { aud = { error: String(e.message).slice(0, 160) }; }   // optional: Google's own targeting still runs without it
   const logo = (await logoBytes(logoUrl)).toString('base64');
+  const goal = await streamGoal();
   const budget = tmp('campaignBudgets'), campaign = tmp('campaigns'), adGroup = tmp('adGroups'), video = tmp('assets'), logoAsset = tmp('assets');
   // starts now; ends at midnight (New York) of its last day: today counts as day one, so it can't spend more than days x daily
   const startAt = start || new Date(), endAt = new Date(startAt.getTime() + (days - 1) * 864e5);
   const ops = [
     { campaignBudgetOperation: { create: { resourceName: budget, name: name + ' budget', amountMicros: String(dailyCents * 10000), deliveryMethod: 'STANDARD', explicitlyShared: false } } },
-    { campaignOperation: { create: { resourceName: campaign, name, status, advertisingChannelType: 'DEMAND_GEN', campaignBudget: budget, targetSpend: {},
+    { campaignOperation: { create: { resourceName: campaign, name, status, advertisingChannelType: 'DEMAND_GEN', campaignBudget: budget, ...(goal ? { maximizeConversions: {} } : { targetSpend: {} }),
       endDateTime: nyDay(endAt) + ' 23:59:59', containsEuPoliticalAdvertising: 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING' } } },
     { adGroupOperation: { create: { resourceName: adGroup, campaign, name: name + ' YouTube', status: 'ENABLED',
       demandGenAdGroupSettings: { channelControls: { selectedChannels: { gmail: false, discover: false, display: false, youtubeInFeed: true, youtubeInStream: true, youtubeShorts: true } } } } } },
@@ -101,9 +111,9 @@ export async function buildYouTubeAd({ name, videoId, link, dailyCents, days, st
       videos: [{ asset: video }], logoImages: [{ asset: logoAsset }] } } } } },
   ];
   const d = await gads(c + '/googleAds:mutate', { mutateOperations: ops, validateOnly, partialFailure: false });
-  if (validateOnly) return { ok: true, countries: Object.keys(geo), fans: aud && (aud.checked || aud.terms) || [], fan_error: aud && aud.error };
+  if (validateOnly) return { ok: true, goal, countries: Object.keys(geo), fans: aud && (aud.checked || aud.terms) || [], fan_error: aud && aud.error };
   const rn = k => ((d.mutateOperationResponses || []).find(r => r[k]) || {})[k]?.resourceName;
-  return { campaign: rn('campaignResult'), adGroup: rn('adGroupResult'), ad: rn('adGroupAdResult'), geo, start: startAt, end: new Date(nyDay(endAt) + 'T23:59:59-05:00'), audience: aud && aud.audience };
+  return { goal, campaign: rn('campaignResult'), adGroup: rn('adGroupResult'), ad: rn('adGroupAdResult'), geo, start: startAt, end: new Date(nyDay(endAt) + 'T23:59:59-05:00'), audience: aud && aud.audience };
 }
 
 // Results by campaign, in the same shape the report reads
