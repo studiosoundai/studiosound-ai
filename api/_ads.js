@@ -38,8 +38,39 @@ export function cleanAudience(a) {
   const lo = Math.round(Number(a.age_min)), hi = Math.round(Number(a.age_max));
   if (!countries.length) throw fail('Pick at least one country.');
   const age_min = lo >= 18 && lo <= 65 ? lo : 18, age_max = hi >= age_min && hi <= 65 ? hi : 65;
-  return { countries, age_min, age_max };
+  const interests = (Array.isArray(a.interests) ? a.interests : []).filter(i => i && /^\d{5,20}$/.test(String(i.id)) && typeof i.name === 'string' && i.name.length <= 80).slice(0, 8).map(i => ({ id: String(i.id), name: i.name }));
+  return { countries, age_min, age_max, ...(interests.length ? { interests } : {}) };
 }
+// Fans of similar artists: Dev researches comparable artists on the web, then finds them in Meta's interest list.
+// They go to Meta as audience suggestions (Advantage+ audience still looks beyond them when that works better).
+export async function fanSignals(artist, song, genre) {
+  const name = String(artist || '').trim().slice(0, 80);
+  if (!name) return { artists: [], interests: [] };
+  const ask = `Music ad targeting research. Artist: "${name}"${song ? ', song "' + String(song).slice(0, 80) + '"' : ''}${genre ? ', genre ' + String(genre).slice(0, 60) : ''}.
+Find 8 artists whose fans would most likely enjoy this artist: same lane, sound and audience. Mix a few well-known names with mid-size artists that have big, active fan bases (skip anyone whose fans would not overlap just because they are famous). Also give 2 short genre or scene terms (like "Trap music" or "Afrobeats").
+Reply with exactly two lines:
+ARTISTS: name1; name2; ...
+GENRES: term1; term2`;
+  let text = '';
+  try {
+    const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: process.env.SEARCH_MODEL || 'gpt-5-search-api', web_search_options: {}, messages: [{ role: 'user', content: ask }] }), signal: AbortSignal.timeout(40000) });
+    const d = await r.json(); text = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
+  } catch (e) { console.error('ads fans', e.message); }
+  const list = k => ((text.match(new RegExp(k + ':\\s*(.+)', 'i')) || [])[1] || '').split(/[;,]/).map(x => x.replace(/[*_"“”]/g, '').trim()).filter(x => x && x.length < 60 && x.toLowerCase() !== name.toLowerCase());
+  const names = [...list('ARTISTS').slice(0, 8), ...list('GENRES').slice(0, 2)];
+  const norm = x => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const found = await Promise.all(names.map(async q => {
+    try {
+      const r = await graph('search', { type: 'adinterest', q, limit: 5 }, 'GET');
+      const hit = (r.data || []).find(i => norm(i.name) === norm(q) || norm(i.name).startsWith(norm(q)));
+      return hit && Number(hit.audience_size_lower_bound || 0) >= 50000 ? { id: String(hit.id), name: hit.name } : null;
+    } catch (e) { return null; }
+  }));
+  const interests = []; for (const f of found) if (f && !interests.some(i => i.id === f.id)) interests.push(f);
+  return { artists: list('ARTISTS').slice(0, 8), interests: interests.slice(0, 8) };
+}
+
 // Dev's pick: the countries and ages of the artist's YouTube viewers when we have them, else the US, 18+
 export async function devAudience(owner) {
   const [snap] = (await db('youtube_snapshots?user_id=eq.' + enc(owner) + '&order=taken_on.desc&limit=1&select=data')) || [];
@@ -171,7 +202,7 @@ export async function buildAd({ name, daily_cents, start, end, creativeId, campa
    
     bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status,
     targeting: { geo_locations: { countries: aud.countries }, age_min: Math.min(aud.age_min, 25), age_max: 65,   // with Advantage+ audience the hard limits stay wide; the artist's range goes in as a suggestion
-      ...(aud.age_min > 18 || aud.age_max < 65 ? { age_range: [aud.age_min, aud.age_max] } : {}), publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story'], targeting_automation: { advantage_audience: 1 } } });
+      ...(aud.age_min > 18 || aud.age_max < 65 ? { age_range: [aud.age_min, aud.age_max] } : {}), ...(aud.interests && aud.interests.length ? { flexible_spec: [{ interests: aud.interests }] } : {}), publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story'], targeting_automation: { advantage_audience: 1 } } });
   const ad = await graph(act + '/ads', { name, adset_id: adset.id, creative: { creative_id: creativeId }, status });
   return { campaign, adset, ad };
   } catch (e) { e.step = e.step || 'adset/ad'; if (!campaignId) { try { await graph(campaign.id, { status: 'DELETED' }); } catch (x) { /* best effort */ } } throw e; }   // don't leave a half-built campaign behind

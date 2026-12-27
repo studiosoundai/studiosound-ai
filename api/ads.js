@@ -1,7 +1,7 @@
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { db } from './_watch.js';
 import { profile } from './_billing.js';
-import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph, brandIds, partnerMedia, partnerCreative, buildAd, devAudience, cleanLink } from './_ads.js';
+import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph, brandIds, partnerMedia, partnerCreative, buildAd, devAudience, cleanLink, fanSignals } from './_ads.js';
 import { isOps, isFounder } from './_usage.js';
 
 // Ads on Dev's desk. POST { action: 'list' } -> { ready, feePct, campaigns }
@@ -29,10 +29,11 @@ export default async function handler(req, res) {
       await tryit('ad_account', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '?fields=name,account_status,currency,timezone_name,disable_reason,funding_source_details'); return { name: d.name, status: d.account_status, currency: d.currency, timezone: d.timezone_name, disable_reason: d.disable_reason, has_payment_method: !!d.funding_source_details }; });
       await tryit('brand', async () => brandIds());
       if (b.permalink && /^https:\/\/(www\.)?instagram\.com\//.test(b.permalink)) await tryit('post_lookup', async () => partnerMedia(b.permalink));
+      if (b.fans_for) await tryit('fans', async () => fanSignals(b.fans_for, b.song, b.genre));
       if (b.preflight && out.post_lookup && out.post_lookup.id) await tryit('creative', async () => ({ id: (await partnerCreative('StudioSound check · ' + new Date().toISOString().slice(0, 16), out.post_lookup.id, out.post_lookup.ig, b.link ? cleanLink(b.link) : null)).id }));   // builds the ad creative only: nothing runs, nothing is spent
       if (b.preflight === 'full' && out.creative && out.creative.id) await tryit('paused_ad', async () => {   // whole ad, paused, then deleted: nothing runs, nothing is spent
         const start = new Date(Date.now() + 3600e3), end = new Date(start.getTime() + 864e5);
-        const built = await buildAd({ name: 'StudioSound check · paused', daily_cents: 400, start, end, creativeId: out.creative.id, status: 'PAUSED', link: b.link ? cleanLink(b.link) : null, audience: { countries: ['US', 'GB'], age_min: 18, age_max: 34 } });
+        const built = await buildAd({ name: 'StudioSound check · paused', daily_cents: 400, start, end, creativeId: out.creative.id, status: 'PAUSED', link: b.link ? cleanLink(b.link) : null, audience: { countries: ['US', 'GB'], age_min: 18, age_max: 34, interests: (out.fans && out.fans.interests) || [] } });
         let deleted = false; try { await graph(built.campaign.id, { status: 'DELETED' }); deleted = true; } catch (e) { /* left paused */ }
         return { campaign: built.campaign.id, adset: built.adset.id, ad: built.ad.id, deleted };
       });
@@ -42,6 +43,10 @@ export default async function handler(req, res) {
       return res.json(out);
     }
     if (b.action === 'list') return res.json({ ready: adsReady(), feePct: FEE_PCT(), campaigns: await campaigns(owner), audience: await devAudience(owner).catch(() => ({ countries: ['US'], age_min: 18, age_max: 65, source: 'default' })) });
+    if (b.action === 'fans') {   // Dev's research: fans of similar artists for the audience
+      if (!adsReady()) return res.json({ artists: [], interests: [] });
+      return res.json(await fanSignals(b.artist, b.song, b.genre));
+    }
     if (b.action === 'quote') return res.json(quote(b.daily, b.days));
     if (b.action === 'checkout') {
       if (!canAct(w) || w.actingAs) return res.status(403).json({ error: w.actingAs ? 'The artist pays for their own ads. Ask them to boost it from their account.' : managerDenied });
