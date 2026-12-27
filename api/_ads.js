@@ -131,6 +131,17 @@ export async function partnerCreative(name, media, ig) {
   throw Object.assign(fail('Meta is still processing the video. Trying again shortly.'), { retry: true });
 }
 
+// campaign -> ad set -> ad. status PAUSED is the no-spend trial run.
+export async function buildAd({ name, daily_cents, start, end, creativeId, campaignId = null, status = 'ACTIVE' }) {
+  const act = 'act_' + process.env.META_AD_ACCOUNT_ID;
+  const campaign = campaignId ? { id: campaignId } : await graph(act + '/campaigns', { name, objective: 'OUTCOME_ENGAGEMENT', status, special_ad_categories: [], is_adset_budget_sharing_enabled: false });
+  const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: daily_cents, billing_event: 'IMPRESSIONS', optimization_goal: 'POST_ENGAGEMENT',
+    bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status,
+    targeting: { geo_locations: { countries: ['US'] }, age_min: 18, publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story', 'explore'], targeting_automation: { advantage_audience: 1 } } });
+  const ad = await graph(act + '/ads', { name, adset_id: adset.id, creative: { creative_id: creativeId }, status });
+  return { campaign, adset, ad };
+}
+
 // 3. launch on Meta: campaign -> ad set (daily budget, start now, end after N days) -> partnership creative -> ad
 export async function launch(row) {
   if (!adsReady() || !['paid', 'needs_permission'].includes(row.status)) return row.status;
@@ -150,11 +161,7 @@ export async function launch(row) {
     const name = 'StudioSound · ' + row.id.slice(0, 8);
     const creative = row.meta_creative_id ? { id: row.meta_creative_id } : await partnerCreative(name, media, found.ig);
     await patch({ meta_creative_id: creative.id });
-    const campaign = row.meta_campaign_id ? { id: row.meta_campaign_id } : await graph(act + '/campaigns', { name, objective: 'OUTCOME_ENGAGEMENT', status: 'ACTIVE', special_ad_categories: [], is_adset_budget_sharing_enabled: false });
-    const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: row.daily_cents, billing_event: 'IMPRESSIONS', optimization_goal: 'POST_ENGAGEMENT',
-      bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status: 'ACTIVE',
-      targeting: { geo_locations: { countries: ['US'] }, age_min: 18, publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story', 'explore'], targeting_automation: { advantage_audience: 1 } } });
-    const ad = await graph(act + '/ads', { name, adset_id: adset.id, creative: { creative_id: creative.id }, status: 'ACTIVE' });
+    const { campaign, adset, ad } = await buildAd({ name, daily_cents: row.daily_cents, start, end, creativeId: creative.id, campaignId: row.meta_campaign_id, status: 'ACTIVE' });
     await patch({ status: 'active', meta_campaign_id: campaign.id, meta_adset_id: adset.id, meta_ad_id: ad.id, starts_at: start.toISOString(), ends_at: end.toISOString(), error: null });
     return 'active';
   } catch (e) {
