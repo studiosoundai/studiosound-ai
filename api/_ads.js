@@ -114,6 +114,23 @@ export async function partnerMedia(permalink) {
   return item && { id: String(item.content_id), info: pi || {}, ig };
 }
 
+// The partnership creative for the creator's post. Meta sometimes wants an Instagram video imported into the ad account
+// first ("upload it to Facebook before creating the ad"): import it with advideos, then try again while it processes.
+const NEEDS_IMPORT = e => /upload it to Facebook|upload the video|advideos/i.test(String((e && e.meta && e.meta.msg) || '') + ' ' + String(e && e.message));
+export async function partnerCreative(name, media, ig) {
+  const act = 'act_' + process.env.META_AD_ACCOUNT_ID;
+  const make = () => graph(act + '/adcreatives', { name, object_id: process.env.META_PAGE_ID, source_instagram_media_id: media,
+    facebook_branded_content: { sponsor_page_id: process.env.META_PAGE_ID }, instagram_branded_content: { sponsor_id: ig }, branded_content: { ad_format: 1 } });
+  try { return await make(); } catch (e) { if (!NEEDS_IMPORT(e)) throw e; }
+  const video = await graph(act + '/advideos', { source_instagram_media_id: media });
+  for (let i = 0; i < 6; i++) {
+    await new Promise(r => setTimeout(r, 4000));
+    try { const st = await graph(video.id + '?fields=status', null, 'GET'); if (st.status && st.status.video_status === 'error') throw fail('Meta couldn’t import this video.'); } catch (e) { if (e.message === 'Meta couldn’t import this video.') throw e; }
+    try { return await make(); } catch (e) { if (!NEEDS_IMPORT(e)) throw e; }
+  }
+  throw Object.assign(fail('Meta is still processing the video. Trying again shortly.'), { retry: true });
+}
+
 // 3. launch on Meta: campaign -> ad set (daily budget, start now, end after N days) -> partnership creative -> ad
 export async function launch(row) {
   if (!adsReady() || !['paid', 'needs_permission'].includes(row.status)) return row.status;
@@ -131,8 +148,8 @@ export async function launch(row) {
     const media = found.id;
     const start = new Date(Date.now() + 10 * 60000), end = new Date(start.getTime() + row.days * 864e5);
     const name = 'StudioSound · ' + row.id.slice(0, 8);
-    const creative = await graph(act + '/adcreatives', { name, object_id: process.env.META_PAGE_ID, source_instagram_media_id: media,
-      facebook_branded_content: { sponsor_page_id: process.env.META_PAGE_ID }, instagram_branded_content: { sponsor_id: found.ig }, branded_content: { ad_format: 1 } });
+    const creative = row.meta_creative_id ? { id: row.meta_creative_id } : await partnerCreative(name, media, found.ig);
+    await patch({ meta_creative_id: creative.id });
     const campaign = row.meta_campaign_id ? { id: row.meta_campaign_id } : await graph(act + '/campaigns', { name, objective: 'OUTCOME_ENGAGEMENT', status: 'ACTIVE', special_ad_categories: [], is_adset_budget_sharing_enabled: false });
     const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: row.daily_cents, billing_event: 'IMPRESSIONS', optimization_goal: 'POST_ENGAGEMENT',
       bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status: 'ACTIVE',
@@ -156,6 +173,14 @@ export async function refund(row, cents, reason) {
   const full = amount + (row.refunded_cents || 0) >= row.total_cents;
   await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { refunded_cents: (row.refunded_cents || 0) + amount, ...(full ? { status: 'refunded' } : {}), updated_at: new Date().toISOString() } });
   return amount;
+}
+
+// every 10 minutes: launch paid boosts that are waiting (e.g. Meta still processing the video)
+export async function adsLaunchPending() {
+  if (!adsReady()) return 0;
+  const rows = (await db(T + '?status=eq.paid&limit=10&select=*')) || [];
+  let n = 0; for (const row of rows) { try { if ((await launch(row)) === 'active') n++; } catch (e) { console.error('ads pending', row.id, e.message); } }
+  return n;
 }
 
 // 4. every morning: launch what's paid, read results, close out finished ads and refund unspent budget,

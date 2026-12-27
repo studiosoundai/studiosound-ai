@@ -1,7 +1,7 @@
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { db } from './_watch.js';
 import { profile } from './_billing.js';
-import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph, brandIds, partnerMedia } from './_ads.js';
+import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph, brandIds, partnerMedia, partnerCreative } from './_ads.js';
 import { isOps, isFounder } from './_usage.js';
 
 // Ads on Dev's desk. POST { action: 'list' } -> { ready, feePct, campaigns }
@@ -29,6 +29,7 @@ export default async function handler(req, res) {
       await tryit('ad_account', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '?fields=name,account_status,currency,timezone_name,disable_reason,funding_source_details'); return { name: d.name, status: d.account_status, currency: d.currency, timezone: d.timezone_name, disable_reason: d.disable_reason, has_payment_method: !!d.funding_source_details }; });
       await tryit('brand', async () => brandIds());
       if (b.permalink && /^https:\/\/(www\.)?instagram\.com\//.test(b.permalink)) await tryit('post_lookup', async () => partnerMedia(b.permalink));
+      if (b.preflight && out.post_lookup && out.post_lookup.id) await tryit('creative', async () => ({ id: (await partnerCreative('StudioSound check · ' + new Date().toISOString().slice(0, 16), out.post_lookup.id, out.post_lookup.ig)).id }));   // builds the ad creative only: nothing runs, nothing is spent
       await tryit('page_on_account', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '/promote_pages?fields=id,name'); return (d.data || []).map(p => p.name + ' ' + p.id); });
       return res.json(out);
     }
