@@ -25,6 +25,34 @@ export function quote(daily, days) {
   return { daily_cents: adDaily, days: n, budget_cents: budget, fee_cents: total - budget, total_cents: total, price_daily_cents: d };
 }
 
+// Where the ad sends people (the artist's music link page) and who sees it.
+export function cleanLink(v) {
+  if (!v) return null;
+  try { const u = new URL(String(v).trim()); if (u.protocol !== 'https:' || u.href.length > 500 || /instagram\.com$/i.test(u.hostname)) throw 0; return u.href; }
+  catch (e) { throw fail('Use the full https:// link to your music page.'); }
+}
+const ISO = /^[A-Z]{2}$/;
+export function cleanAudience(a) {
+  if (!a || typeof a !== 'object') return null;
+  const countries = [...new Set((Array.isArray(a.countries) ? a.countries : []).map(c => String(c).toUpperCase()).filter(c => ISO.test(c)))].slice(0, 12);
+  const lo = Math.round(Number(a.age_min)), hi = Math.round(Number(a.age_max));
+  if (!countries.length) throw fail('Pick at least one country.');
+  const age_min = lo >= 18 && lo <= 65 ? lo : 18, age_max = hi >= age_min && hi <= 65 ? hi : 65;
+  return { countries, age_min, age_max };
+}
+// Dev's pick: the countries and ages of the artist's YouTube viewers when we have them, else the US, 18+
+export async function devAudience(owner) {
+  const [snap] = (await db('youtube_snapshots?user_id=eq.' + enc(owner) + '&order=taken_on.desc&limit=1&select=data')) || [];
+  const d = (snap && snap.data) || {};
+  const total = (d.countries || []).reduce((n, c) => n + (Number(c.views) || 0), 0);
+  const countries = (d.countries || []).filter(c => ISO.test(String(c.country || '')) && total && c.views / total >= 0.05).slice(0, 4).map(c => c.country);
+  const ages = (d.audience || []).filter(a => a.share >= 10).map(a => String(a.age).match(/\d+/g) || []).filter(m => m.length);
+  let age_min = 18, age_max = 65;
+  if (ages.length) { age_min = Math.max(18, Math.min(...ages.map(m => +m[0]))); age_max = Math.min(65, Math.max(...ages.map(m => +(m[1] || 65)))); }
+  if (!countries.length) return { countries: ['US'], age_min: 18, age_max: 65, source: 'default' };
+  return { countries, age_min, age_max, source: 'youtube' };
+}
+
 // Meta Graph API (form-encoded writes, as the Marketing API docs use)
 const GRAPH = () => 'https://graph.facebook.com/' + (process.env.META_API_VERSION || 'v23.0') + '/';
 export async function graph(path, params = null, method = params ? 'POST' : 'GET') {
@@ -46,17 +74,18 @@ export async function graph(path, params = null, method = params ? 'POST' : 'GET
 const PERMISSION = e => e && e.meta && (/partner|branded|permission|not authorized|ad.?account.*access|sponsor/i.test(String(e.meta.msg || '') + ' ' + e.message) || [10, 200, 294].includes(e.meta.code));
 
 export async function campaigns(owner) {
-  return (await db(T + '?owner_id=eq.' + enc(owner) + '&status=neq.pending_payment&order=created_at.desc&limit=30&select=id,post_id,platform,daily_cents,days,budget_cents,fee_cents,total_cents,status,starts_at,ends_at,results,refunded_cents,error,created_at')) || [];
+  return (await db(T + '?owner_id=eq.' + enc(owner) + '&status=neq.pending_payment&order=created_at.desc&limit=30&select=id,post_id,platform,daily_cents,days,budget_cents,fee_cents,total_cents,status,starts_at,ends_at,results,refunded_cents,error,created_at,link_url,targeting')) || [];
 }
 
 // 1. checkout: a campaign row waiting for payment + a Stripe Checkout session for budget + fee
-export async function startCheckout({ owner, email, customer, post, daily, days, site }) {
+export async function startCheckout({ owner, email, customer, post, daily, days, site, link, audience }) {
   if (!post || post.owner_id !== owner) throw fail('Pick one of your posts.', 404);
   if (post.platform !== 'instagram') throw fail('Ads run on Instagram posts for now.');
   if (post.status !== 'published' || !post.provider_id) throw fail('Boost a post after it’s live on Instagram.');
   const q = quote(daily, days);
   const { price_daily_cents, ...fields } = q;
-  const [row] = (await db(T, { method: 'POST', headers: { Prefer: 'return=representation' }, body: { owner_id: owner, post_id: post.id, platform: 'instagram', ...fields } })) || [];
+  const link_url = cleanLink(link), targeting = cleanAudience(audience) || await devAudience(owner);
+  const [row] = (await db(T, { method: 'POST', headers: { Prefer: 'return=representation' }, body: { owner_id: owner, post_id: post.id, platform: 'instagram', link_url, targeting, ...fields } })) || [];
   if (!row) throw fail('Couldn’t start that ad. Try again.', 503);
   const p = new URLSearchParams();
   p.append('mode', 'payment');
@@ -117,10 +146,11 @@ export async function partnerMedia(permalink) {
 // The partnership creative for the creator's post. Meta sometimes wants an Instagram video imported into the ad account
 // first ("upload it to Facebook before creating the ad"): import it with advideos, then try again while it processes.
 const NEEDS_IMPORT = e => /upload it to Facebook|upload the video|advideos/i.test(String((e && e.meta && e.meta.msg) || '') + ' ' + String(e && e.message));
-export async function partnerCreative(name, media, ig) {
+export async function partnerCreative(name, media, ig, link = null) {
   const act = 'act_' + process.env.META_AD_ACCOUNT_ID;
   const make = () => graph(act + '/adcreatives', { name, object_id: process.env.META_PAGE_ID, source_instagram_media_id: media,
-    facebook_branded_content: { sponsor_page_id: process.env.META_PAGE_ID }, instagram_branded_content: { sponsor_id: ig }, branded_content: { ad_format: 1 } });
+    facebook_branded_content: { sponsor_page_id: process.env.META_PAGE_ID }, instagram_branded_content: { sponsor_id: ig }, branded_content: { ad_format: 1 },
+    ...(link ? { call_to_action: { type: 'LISTEN_NOW', value: { link } } } : {}) });
   try { return await make(); } catch (e) { if (!NEEDS_IMPORT(e)) throw e; }
   const video = await graph(act + '/advideos', { source_instagram_media_id: media });
   for (let i = 0; i < 6; i++) {
@@ -132,14 +162,15 @@ export async function partnerCreative(name, media, ig) {
 }
 
 // campaign -> ad set -> ad. status PAUSED is the no-spend trial run.
-export async function buildAd({ name, daily_cents, start, end, creativeId, campaignId = null, status = 'ACTIVE' }) {
+export async function buildAd({ name, daily_cents, start, end, creativeId, campaignId = null, status = 'ACTIVE', link = null, audience = null }) {
+  const aud = audience || { countries: ['US'], age_min: 18, age_max: 65 };
   const act = 'act_' + process.env.META_AD_ACCOUNT_ID;
-  const campaign = campaignId ? { id: campaignId } : await graph(act + '/campaigns', { name, objective: 'OUTCOME_ENGAGEMENT', status, special_ad_categories: [], is_adset_budget_sharing_enabled: false });
+  const campaign = campaignId ? { id: campaignId } : await graph(act + '/campaigns', { name, objective: link ? 'OUTCOME_TRAFFIC' : 'OUTCOME_ENGAGEMENT', status, special_ad_categories: [], is_adset_budget_sharing_enabled: false });
   try {
-  const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: daily_cents, billing_event: 'IMPRESSIONS', optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST',   // engagement on the post itself (else Meta asks for a website)
+  const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: daily_cents, billing_event: 'IMPRESSIONS', ...(link ? { optimization_goal: 'LINK_CLICKS', destination_type: 'WEBSITE' } : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),   // engagement on the post itself (else Meta asks for a website)
    
     bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status,
-    targeting: { geo_locations: { countries: ['US'] }, age_min: 18, publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story'], targeting_automation: { advantage_audience: 1 } } });
+    targeting: { geo_locations: { countries: aud.countries }, age_min: aud.age_min, age_max: aud.age_max, publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story'], targeting_automation: { advantage_audience: 1 } } });
   const ad = await graph(act + '/ads', { name, adset_id: adset.id, creative: { creative_id: creativeId }, status });
   return { campaign, adset, ad };
   } catch (e) { e.step = e.step || 'adset/ad'; if (!campaignId) { try { await graph(campaign.id, { status: 'DELETED' }); } catch (x) { /* best effort */ } } throw e; }   // don't leave a half-built campaign behind
@@ -162,9 +193,9 @@ export async function launch(row) {
     const media = found.id;
     const start = new Date(Date.now() + 10 * 60000), end = new Date(start.getTime() + row.days * 864e5);
     const name = 'StudioSound · ' + row.id.slice(0, 8);
-    const creative = row.meta_creative_id ? { id: row.meta_creative_id } : await partnerCreative(name, media, found.ig);
+    const creative = row.meta_creative_id ? { id: row.meta_creative_id } : await partnerCreative(name, media, found.ig, row.link_url || null);
     await patch({ meta_creative_id: creative.id });
-    const { campaign, adset, ad } = await buildAd({ name, daily_cents: row.daily_cents, start, end, creativeId: creative.id, campaignId: row.meta_campaign_id, status: 'ACTIVE' });
+    const { campaign, adset, ad } = await buildAd({ name, daily_cents: row.daily_cents, start, end, creativeId: creative.id, campaignId: row.meta_campaign_id, status: 'ACTIVE', link: row.link_url || null, audience: row.targeting || null });
     await patch({ status: 'active', meta_campaign_id: campaign.id, meta_adset_id: adset.id, meta_ad_id: ad.id, starts_at: start.toISOString(), ends_at: end.toISOString(), error: null });
     return 'active';
   } catch (e) {

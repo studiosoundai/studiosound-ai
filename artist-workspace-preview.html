@@ -1858,27 +1858,51 @@ function paintPosts(){
     rows.append(item);
   }
 }
-let adsInfo={ready:false,feePct:20,campaigns:[]};
+let adsInfo={ready:false,feePct:20,campaigns:[],audience:null};
 const AD_STATUS={paid:'Paid, launching',needs_permission:'Waiting on your Instagram OK',active:'Running',completed:'Finished',rejected:'Rejected by Meta',refunded:'Refunded',canceled:'Canceled, refunded',failed:'Couldn’t run, refunded'};
 const usd=c=>'$'+(c/100).toFixed(c%100?2:0);
 function adLine(c){
   const r=c.results||{},p=document.createElement('p');p.style.cssText='font-size:12px;margin:6px 0;padding:8px 10px;border-radius:10px;background:rgba(0,255,209,.07)';
-  p.textContent='Ad · '+(AD_STATUS[c.status]||c.status)+' · '+usd(c.total_cents)+' for '+c.days+' day'+(c.days===1?'':'s')+(r.impressions?' · '+r.reach.toLocaleString()+' reached, '+r.impressions.toLocaleString()+' views, '+(r.engagements||0).toLocaleString()+' engagements':'')+(c.refunded_cents?' · '+usd(c.refunded_cents)+' refunded':'')+(c.error&&c.status==='needs_permission'?' · '+c.error:'');
+  p.textContent='Ad · '+(AD_STATUS[c.status]||c.status)+' · '+usd(c.total_cents)+' for '+c.days+' day'+(c.days===1?'':'s')+(c.targeting?.countries?' · '+countryList(c.targeting.countries):'')+(c.link_url?' · to your music page':'')+(r.clicks&&c.link_url?' · '+r.clicks.toLocaleString()+' taps to your page':'')+(r.impressions?' · '+r.reach.toLocaleString()+' reached, '+r.impressions.toLocaleString()+' views, '+(r.engagements||0).toLocaleString()+' engagements':'')+(c.refunded_cents?' · '+usd(c.refunded_cents)+' refunded':'')+(c.error&&c.status==='needs_permission'?' · '+c.error:'');
   return p;
 }
+const COUNTRY_NAMES={US:'United States',GB:'UK',CA:'Canada',AU:'Australia',MX:'Mexico',BR:'Brazil',NG:'Nigeria',GH:'Ghana',ZA:'South Africa',JM:'Jamaica',DE:'Germany',FR:'France',NL:'Netherlands',ES:'Spain',IT:'Italy',CO:'Colombia',AR:'Argentina',CL:'Chile',PR:'Puerto Rico',DO:'Dominican Republic',IN:'India',PH:'Philippines',KE:'Kenya',SE:'Sweden',IE:'Ireland',NZ:'New Zealand',JP:'Japan',KR:'South Korea'};
+const countryList=c=>c.map(x=>COUNTRY_NAMES[x]||x).join(', ');
+const AUD_PRESETS=[['us','United States',['US']],['en','US, Canada, UK, Australia',['US','CA','GB','AU']],['latam','US and Latin America',['US','MX','PR','DO','CO','AR','CL']],['africa','US, UK and Africa',['US','GB','NG','GH','ZA','KE']],['eu','UK and Europe',['GB','DE','FR','NL','ES','IT','SE','IE']]];
 function boostBox(r){
   const box=document.createElement('details');box.style.margin='6px 0';const sum=document.createElement('summary');sum.textContent='Boost with ads';sum.style.cursor='pointer';box.append(sum);
   const day=document.createElement('select'),len=document.createElement('select'),total=document.createElement('p'),go=document.createElement('button'),msg=document.createElement('p');
   for(const v of [5,10,20,50])day.append(new Option('$'+v+' a day',v));for(const v of [3,5,7,14])len.append(new Option(v+' days',v));len.value='5';
   const paint=()=>{total.textContent='Total '+usd(day.value*len.value*100)+', paid once. If the ad can’t run, you get it all back.';};
   day.onchange=len.onchange=paint;paint();total.style.fontSize='12px';msg.role='status';msg.style.fontSize='12px';
+  // where it sends people: the music link page (a "Listen now" button on the ad)
+  const linkKey='ssBoostLink:'+(frameAccount||'preview');let saved='';try{saved=localStorage.getItem(linkKey)||'';}catch{}
+  const linkLabel=document.createElement('label');linkLabel.style.cssText='display:block;font-size:12px;margin:8px 0 4px';linkLabel.textContent='Send people to your music page (the ad gets a Listen now button)';
+  const link=document.createElement('input');link.type='url';link.placeholder='https://… your Stop One page or smart link';link.value=saved||(frameAccount===BLACK_FLAG_ACCOUNT||!hostStorageScope?'https://www.stoponeartists.com/release/1865-black-flag':'');link.style.width='100%';
+  const toPost=document.createElement('label');toPost.style.cssText='display:flex;gap:6px;align-items:center;font-size:12px;margin-top:4px';const toPostBox=document.createElement('input');toPostBox.type='checkbox';toPostBox.style.width='auto';toPost.append(toPostBox,document.createTextNode('No link: just get more views and likes on the post'));
+  toPostBox.onchange=()=>{link.disabled=toPostBox.checked;};
+  // who sees it: Dev's pick, or change it
+  const dev=adsInfo.audience||{countries:['US'],age_min:18,age_max:65,source:'default'};
+  const who=document.createElement('p');who.style.cssText='font-size:12px;margin:8px 0 4px';
+  const change=document.createElement('details');const cs=document.createElement('summary');cs.textContent='Change who sees it';cs.style.cssText='font-size:12px;cursor:pointer';change.append(cs);
+  const where=document.createElement('select');where.append(new Option('Dev’s pick: '+countryList(dev.countries),'dev'));for(const [v,t] of AUD_PRESETS)where.append(new Option(t,v));
+  const amin=document.createElement('select'),amax=document.createElement('select');for(const v of [18,21,25,30,35])amin.append(new Option('from '+v,v));for(const v of [24,34,44,54,65])amax.append(new Option(v===65?'to 65+':'to '+v,v));
+  amin.value=String([18,21,25,30,35].reduce((a,b)=>b<=dev.age_min?b:a,18));amax.value=String([24,34,44,54,65].find(v=>v>=dev.age_max)||65);
+  const crow=document.createElement('div');crow.className='crewLinks';crow.append(where,amin,amax);change.append(crow);
+  const audience=()=>{const pre=AUD_PRESETS.find(p=>p[0]===where.value);return{countries:pre?pre[2]:dev.countries,age_min:+amin.value,age_max:Math.max(+amin.value,+amax.value)};};
+  const paintWho=()=>{const a=audience(),mine=where.value==='dev';who.textContent='Who sees it: '+countryList(a.countries)+' · ages '+a.age_min+'–'+(a.age_max>=65?'65+':a.age_max)+(mine?(dev.source==='youtube'?' · Dev picked this from where your YouTube viewers are.':' · Dev’s starting point. Connect YouTube and he’ll aim at where your viewers are.'):'')+' Meta then finds the people most likely to tap.';};
+  where.onchange=amin.onchange=amax.onchange=paintWho;paintWho();
   go.type='button';go.className='askLil';go.textContent='Pay & boost on Instagram';
-  go.onclick=async()=>{go.disabled=true;msg.textContent='Opening checkout…';
-    try{const d=await teamRuntime.ads({action:'checkout',post_id:r.id,daily:Number(day.value),days:Number(len.value)});window.open(d.url,'_top');}
+  go.onclick=async()=>{
+    const url=toPostBox.checked?'':link.value.trim();
+    if(!toPostBox.checked&&!/^https:\/\/\S+\.\S+/.test(url)){msg.textContent='Add the link to your music page, or tick “No link”.';link.focus();return;}
+    go.disabled=true;msg.textContent='Opening checkout…';
+    try{if(url)try{localStorage.setItem(linkKey,url);}catch{}
+      const d=await teamRuntime.ads({action:'checkout',post_id:r.id,daily:Number(day.value),days:Number(len.value),link:url||null,audience:audience()});window.open(d.url,'_top');}
     catch(e){msg.textContent=e.message;go.disabled=false;}};
   const row=document.createElement('div');row.className='crewLinks';row.append(day,len);
-  const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8';note.textContent='Runs as a partnership ad (“you with StudioSound”) to people in the US likely to engage. First time: approve StudioSound as a brand partner in Instagram when asked.';
-  box.append(row,total,go,note,msg);return box;
+  const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8';note.textContent='Runs on Instagram as a partnership ad (“you with StudioSound”). First time: approve StudioSound as a brand partner in Instagram when asked.';
+  box.append(row,linkLabel,link,toPost,who,change,total,go,note,msg);return box;
 }
 async function loadAds(){try{if(teamRuntime?.ads)adsInfo=await teamRuntime.ads({action:'list'});}catch{adsInfo={ready:false,feePct:20,campaigns:[]};}}
 async function reloadPosts(reconcile=false){
