@@ -367,6 +367,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
 </section>
 <dialog id="teamDesk" class="teamDesk" aria-labelledby="deskName"><div class="crewHeader"><div><p class="eye" id="deskRelease"></p><h2 id="deskName"></h2></div><button type="button" id="deskClose">Close</button></div>
   <section id="devAudit" class="opsBox" hidden><div class="opsTiny">YOUTUBE · CHANNEL AUDIT</div><h3>What’s holding your channel back</h3><p>Dev checks your last 50 videos, compares you with similar channels that are growing, rewrites your weakest titles and builds a 30-day YouTube plan.</p><div class="crewLinks"><button id="devAuditGo" type="button">Run my Channel Audit</button></div></section>
+  <section id="ytBoost" class="opsBox" hidden><div class="opsTiny">YOUTUBE · BOOST</div><h3>Boost a video on YouTube</h3><p>Dev runs your video as a YouTube ad (Shorts, the home feed and before other videos) with a button to your music page.</p><div id="ytBoostBody"></div><div id="ytBoostAds"></div></section>
   <section id="ytWork" class="opsBox" hidden>
 <div class="opsTiny">YOUTUBE</div><h3>Dev’s channel report</h3><p id="ytChannel"></p><p id="ytReportsStatus" role="status"></p><div id="ytReport"></div>
 <div class="crewLinks"><button id="ytRefresh" type="button">Refresh status</button><button id="ytAnalyticsLink" type="button">Open Song Report Card</button><button id="ytAuthorize" type="button">Enable video uploads with Google</button></div>
@@ -1672,7 +1673,7 @@ function showDeskExtras(id){
   if(id==='release'){paintJulesStreams();void loadStreamStats();void loadLastCard();}
   if(id==='social')void loadStreamStats();
   if(id==='lil')void loadStreamStats();
-  $('ytWork').hidden=id!=='social';$('devAudit').hidden=id!=='social';$('ytFinance').hidden=id!=='finance';if(id==='social'||id==='finance'||id==='lil')void youtubeDesk.refresh();
+  $('ytWork').hidden=id!=='social';$('devAudit').hidden=id!=='social';$('ytBoost').hidden=id!=='social';if(id==='social')void paintYtBoost();$('ytFinance').hidden=id!=='finance';if(id==='social'||id==='finance'||id==='lil')void youtubeDesk.refresh();
   $('foxOps').hidden=id!=='fox';$('lilOps').hidden=id!=='lil';$('lilAuto').hidden=id!=='lil';if(id==='lil')void loadLilAuto();
   orderDesk?.();deskDialog.scrollTop=0;
   $('kaiMerch').hidden=id!=='design';$('devQueue').hidden=id!=='social';
@@ -1877,10 +1878,11 @@ function adLine(c){
 const COUNTRY_NAMES={US:'United States',GB:'UK',CA:'Canada',AU:'Australia',MX:'Mexico',BR:'Brazil',NG:'Nigeria',GH:'Ghana',ZA:'South Africa',JM:'Jamaica',DE:'Germany',FR:'France',NL:'Netherlands',ES:'Spain',IT:'Italy',CO:'Colombia',AR:'Argentina',CL:'Chile',PR:'Puerto Rico',DO:'Dominican Republic',IN:'India',PH:'Philippines',KE:'Kenya',SE:'Sweden',IE:'Ireland',NZ:'New Zealand',JP:'Japan',KR:'South Korea'};
 const countryList=c=>c.map(x=>COUNTRY_NAMES[x]||x).join(', ');
 const AUD_PRESETS=[['us','United States',['US']],['en','US, Canada, UK, Australia',['US','CA','GB','AU']],['latam','US and Latin America',['US','MX','PR','DO','CO','AR','CL']],['africa','US, UK and Africa',['US','GB','NG','GH','ZA','KE']],['eu','UK and Europe',['GB','DE','FR','NL','ES','IT','SE','IE']]];
-function boostBox(r){
-  const box=document.createElement('details');box.style.margin='6px 0';const sum=document.createElement('summary');sum.textContent='Boost with ads';sum.style.cursor='pointer';box.append(sum);
+// yt: { video:()=>id-or-link, title:()=>string } turns this into a YouTube boost (Google Demand Gen, YouTube placements only)
+function boostBox(r,yt=null){
+  const box=document.createElement('details');box.style.margin='6px 0';const sum=document.createElement('summary');sum.textContent=yt?'Set up the YouTube boost':'Boost with ads';sum.style.cursor='pointer';box.append(sum);
   const day=document.createElement('select'),len=document.createElement('select'),total=document.createElement('p'),go=document.createElement('button'),msg=document.createElement('p');
-  for(const v of [5,10,20,50])day.append(new Option('$'+v+' a day',v));for(const v of [3,5,7,14])len.append(new Option(v+' days',v));len.value='5';
+  for(const v of (yt?[7,10,20,50]:[5,10,20,50]))day.append(new Option('$'+v+' a day',v));for(const v of [3,5,7,14])len.append(new Option(v+' days',v));len.value='5';
   const paint=()=>{total.textContent='Total '+usd(day.value*len.value*100)+', paid once. If the ad can’t run, you get it all back.';};
   day.onchange=len.onchange=paint;paint();total.style.fontSize='12px';msg.role='status';msg.style.fontSize='12px';
   // where it sends people: the music link page (a "Listen now" button on the ad)
@@ -1888,7 +1890,7 @@ function boostBox(r){
   const linkLabel=document.createElement('label');linkLabel.style.cssText='display:block;font-size:12px;margin:8px 0 4px';linkLabel.textContent='Send people to your music page (the ad gets a Listen now button)';
   const link=document.createElement('input');link.type='url';link.placeholder='https://… your Stop One page or smart link';link.value=saved||(frameAccount===BLACK_FLAG_ACCOUNT||!hostStorageScope?'https://www.stoponeartists.com/release/1865-black-flag':'');link.style.width='100%';
   const toPost=document.createElement('label');toPost.style.cssText='display:flex;gap:6px;align-items:center;font-size:12px;margin-top:4px';const toPostBox=document.createElement('input');toPostBox.type='checkbox';toPostBox.style.width='auto';toPost.append(toPostBox,document.createTextNode('No link: just get more views and likes on the post'));
-  toPostBox.onchange=()=>{link.disabled=toPostBox.checked;};
+  toPostBox.onchange=()=>{link.disabled=toPostBox.checked;};if(yt)toPost.hidden=true;   // YouTube boosts always send people to the music page
   // who sees it: Dev's pick, or change it
   const dev=adsInfo.audience||{countries:['US'],age_min:18,age_max:65,source:'default'};
   const who=document.createElement('p');who.style.cssText='font-size:12px;margin:8px 0 4px';
@@ -1898,26 +1900,46 @@ function boostBox(r){
   amin.value=String([18,21,25,30,35].reduce((a,b)=>b<=dev.age_min?b:a,18));amax.value=String([24,34,44,54,65].find(v=>v>=dev.age_max)||65);
   const crow=document.createElement('div');crow.className='crewLinks';crow.append(where,amin,amax);change.append(crow);
   // fans of similar artists: Dev researches them once per artist (kept for a week)
-  let fans=null;const fanKey='ssBoostFans2:'+(frameAccount||'preview')+':'+r.id;
+  let fans=null;const fanKey=yt?'ssBoostFansYT:'+(frameAccount||'preview')+':'+String(s.artist||'').toLowerCase():'ssBoostFans2:'+(frameAccount||'preview')+':'+r.id;
   try{const c=JSON.parse(localStorage.getItem(fanKey)||'null');if(c&&Date.now()-c.at<7*864e5)fans=c.data;}catch{}
   const useFans=document.createElement('label');useFans.style.cssText='display:flex;gap:6px;align-items:center;font-size:12px;margin-top:6px';const useFansBox=document.createElement('input');useFansBox.type='checkbox';useFansBox.checked=true;useFansBox.style.width='auto';useFans.append(useFansBox,document.createTextNode('Aim at fans of similar artists'));change.append(useFans);
   let fanAsk=null;const loadFans=()=>{if(fans||fanAsk||!teamRuntime?.ads||!s.artist||s.artist===NO_SONG)return;who.dataset.wait='1';paintWho();
-    fanAsk=teamRuntime.ads({action:'fans',artist:s.artist,song:songShown?.()===s.song?s.song:'',genre:(document.getElementById('deskGenre')?.value||''),caption:r.caption||''}).then(d=>{fans=d;try{localStorage.setItem(fanKey,JSON.stringify({at:Date.now(),data:d}));}catch{}}).catch(()=>{fans={artists:[],interests:[]};}).finally(()=>{delete who.dataset.wait;paintWho();});};
+    fanAsk=teamRuntime.ads({action:'fans',artist:s.artist,song:songShown?.()===s.song?s.song:'',genre:(document.getElementById('deskGenre')?.value||''),caption:yt?yt.title():(r.caption||'')}).then(d=>{fans=d;try{localStorage.setItem(fanKey,JSON.stringify({at:Date.now(),data:d}));}catch{}}).catch(()=>{fans={artists:[],interests:[]};}).finally(()=>{delete who.dataset.wait;paintWho();});};
   box.addEventListener('toggle',()=>{if(box.open)loadFans();});
   const audience=()=>{const pre=AUD_PRESETS.find(p=>p[0]===where.value);return{countries:pre?pre[2]:dev.countries,age_min:+amin.value,age_max:Math.max(+amin.value,+amax.value),...(useFansBox.checked&&fans?.interests?.length?{interests:fans.interests}:{})};};
-  const paintWho=()=>{const a=audience(),mine=where.value==='dev';who.textContent='Who sees it: '+countryList(a.countries)+' · ages '+a.age_min+'–'+(a.age_max>=65?'65+':a.age_max)+(mine?(dev.source==='youtube'?' · Dev picked this from where your YouTube viewers are.':' · Dev’s starting point. Connect YouTube and he’ll aim at where your viewers are.'):'')+(who.dataset.wait?' Dev is looking up fans of similar artists…':useFansBox.checked&&fans?.interests?.length?' Fans of '+fans.interests.slice(0,5).map(i=>i.name).join(', ')+'.':'')+' Meta then finds the people most likely to tap.';};
+  const paintWho=()=>{const a=audience(),mine=where.value==='dev';who.textContent='Who sees it: '+countryList(a.countries)+' · ages '+a.age_min+'–'+(a.age_max>=65?'65+':a.age_max)+(mine?(dev.source==='youtube'?' · Dev picked this from where your YouTube viewers are.':' · Dev’s starting point. Connect YouTube and he’ll aim at where your viewers are.'):'')+(who.dataset.wait?' Dev is looking up fans of similar artists…':yt?(useFansBox.checked&&fans?.artists?.length?' Plus people who searched YouTube and Google for '+fans.artists.slice(0,5).join(', ')+'.':''):(useFansBox.checked&&fans?.interests?.length?' Fans of '+fans.interests.slice(0,5).map(i=>i.name).join(', ')+'.':''))+(yt?' Google then finds the people most likely to tap.':' Meta then finds the people most likely to tap.');};
   where.onchange=amin.onchange=amax.onchange=useFansBox.onchange=paintWho;paintWho();
-  go.type='button';go.className='askLil';go.textContent='Pay & boost on Instagram';
+  go.type='button';go.className='askLil';go.textContent=yt?'Pay & boost on YouTube':'Pay & boost on Instagram';
   go.onclick=async()=>{
     const url=toPostBox.checked?'':link.value.trim();
     if(!toPostBox.checked&&!/^https:\/\/\S+\.\S+/.test(url)){msg.textContent='Add the link to your music page, or tick “No link”.';link.focus();return;}
-    go.disabled=true;msg.textContent='Opening checkout…';
+    if(yt&&!yt.video()){msg.textContent='Pick a video or paste a YouTube link.';return;}
+    go.disabled=true;msg.textContent=yt?'Google is checking your ad…':'Opening checkout…';
     try{if(url)try{localStorage.setItem(linkKey,url);}catch{}
-      const d=await teamRuntime.ads({action:'checkout',post_id:r.id,daily:Number(day.value),days:Number(len.value),link:url||null,audience:audience()});window.open(d.url,'_top');}
+      const d=yt?await teamRuntime.ads({action:'checkout',platform:'youtube',video:yt.video(),artist:s.artist,song:songShown?.()===s.song?s.song:'',fans:useFansBox.checked?(fans?.artists||[]):[],logo:/^https:/.test(s.studioCover||'')?s.studioCover:null,daily:Number(day.value),days:Number(len.value),link:url,audience:audience()})
+        :await teamRuntime.ads({action:'checkout',post_id:r.id,daily:Number(day.value),days:Number(len.value),link:url||null,audience:audience()});window.open(d.url,'_top');}
     catch(e){msg.textContent=e.message;go.disabled=false;}};
   const row=document.createElement('div');row.className='crewLinks';row.append(day,len);
-  const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8';note.textContent='Runs on Instagram as a partnership ad (“you with StudioSound”). First time: approve StudioSound as a brand partner in Instagram when asked.';
+  const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8';note.textContent=yt?'Runs on YouTube: Shorts, the home feed and before other videos. Google checks the whole ad before you pay.':'Runs on Instagram as a partnership ad (“you with StudioSound”). First time: approve StudioSound as a brand partner in Instagram when asked.';
   box.append(row,linkLabel,link,toPost,who,change,total,go,note,msg);return box;
+}
+// YouTube boost: Dev's pick of the artist's videos (most watched, weighted by how much people watch), or any pasted link
+let ytBoostVideos=null,ytBoostBusy=false;
+async function paintYtBoost(force=false){
+  const body=$('ytBoostBody'),list=$('ytBoostAds');if(!body||!teamRuntime?.ads||ytBoostBusy)return;
+  if(!ytBoostVideos||force){ytBoostBusy=true;body.textContent='Dev is lining up your videos…';try{ytBoostVideos=await teamRuntime.ads({action:'yt_videos'});}catch(e){ytBoostVideos={ready:false,videos:[],error:e.message};}finally{ytBoostBusy=false;}if(!adsInfo.campaigns?.length)await loadAds();}
+  body.textContent='';list.textContent='';
+  if(!ytBoostVideos.ready){body.textContent=ytBoostVideos.error||'YouTube boosts are switching on soon.';return;}
+  const vids=ytBoostVideos.videos||[],pick=document.createElement('select'),paste=document.createElement('input');pick.style.width='100%';
+  vids.forEach((v,i)=>pick.append(new Option((i===0?'Dev’s pick: ':'')+v.title+(v.views?' · '+Number(v.views).toLocaleString()+' views'+(v.watched?', '+v.watched+'% watched':''):''),v.id)));
+  pick.append(new Option('Paste a YouTube link instead…','paste'));
+  paste.type='url';paste.placeholder='https://youtube.com/watch?v=… or a Shorts link';paste.style.cssText='width:100%;margin-top:6px';paste.hidden=!!vids.length;if(!vids.length)pick.value='paste';
+  pick.onchange=()=>{paste.hidden=pick.value!=='paste';if(!paste.hidden)paste.focus();};
+  const why=document.createElement('p');why.style.cssText='font-size:12px;opacity:.85;margin:6px 0';
+  why.textContent=vids.length?'Dev picked the video people already watch the most. Boosting what works beats boosting the newest upload.':'Connect YouTube on this desk and Dev will pick your strongest video. Or paste any public or unlisted video link.';
+  const title=()=>pick.value==='paste'?'':(vids.find(v=>v.id===pick.value)||{}).title||'';
+  body.append(pick,paste,why,boostBox({id:'yt',caption:''},{video:()=>pick.value==='paste'?paste.value.trim():pick.value,title}));
+  for(const c of (adsInfo.campaigns||[]).filter(c=>c.platform==='youtube'))list.append(adLine(c));
 }
 async function loadAds(){try{if(teamRuntime?.ads)adsInfo=await teamRuntime.ads({action:'list'});}catch{adsInfo={ready:false,feePct:20,campaigns:[]};}}
 async function reloadPosts(reconcile=false){
