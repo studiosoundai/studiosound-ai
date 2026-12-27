@@ -366,9 +366,22 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
   </div>
 </section>
 <dialog id="teamDesk" class="teamDesk" aria-labelledby="deskName"><div class="crewHeader"><div><p class="eye" id="deskRelease"></p><h2 id="deskName"></h2></div><button type="button" id="deskClose">Close</button></div>
+  <style>
+    .devTabs{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 12px;position:sticky;top:0;z-index:3;padding:6px 0;background:inherit}
+    .devTabs button{border-radius:999px;padding:7px 14px;font-weight:700}
+    .devTabs button[aria-pressed="true"]{background:#00ffd1;color:#000;border-color:#00ffd1}
+    .boostChips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px}
+    .boostChips button[aria-pressed="true"]{background:rgba(0,255,209,.16);border-color:#00ffd1;color:#00ffd1}
+  </style>
+  <nav id="devTabs" class="devTabs" aria-label="Dev’s desk" hidden><button type="button" data-tab="posts">Posts</button><button type="button" data-tab="boost">Boost</button><button type="button" data-tab="youtube">YouTube</button><button type="button" data-tab="stats">Stats</button></nav>
+  <section id="boostHub" class="opsBox" hidden><div class="opsTiny">BOOST · INSTAGRAM, YOUTUBE, TIKTOK</div><h3>Boost a post</h3><p>Pick where and what. Dev sets up the rest: your music page link, who sees it, and a report in plain words. One price, money back on anything that doesn’t run.</p>
+    <div class="boostChips" id="boostChips"><button type="button" data-plat="instagram">Instagram</button><button type="button" data-plat="youtube">YouTube</button><button type="button" data-plat="tiktok">TikTok</button></div>
+    <div id="boostIgPane"><div id="boostIgBody"></div></div>
+    <div id="ytBoostPane" hidden><div id="ytBoostBody"></div></div>
+    <div id="ttBoostPane" hidden><div id="ttBoostBody"></div></div>
+    <h4 style="margin:16px 0 6px">Your boosts</h4><div id="boostList"><p class="help">Nothing boosted yet.</p></div>
+  </section>
   <section id="devAudit" class="opsBox" hidden><div class="opsTiny">YOUTUBE · CHANNEL AUDIT</div><h3>What’s holding your channel back</h3><p>Dev checks your last 50 videos, compares you with similar channels that are growing, rewrites your weakest titles and builds a 30-day YouTube plan.</p><div class="crewLinks"><button id="devAuditGo" type="button">Run my Channel Audit</button></div></section>
-  <section id="ttBoost" class="opsBox" hidden><div class="opsTiny">TIKTOK · BOOST</div><h3>Boost a TikTok</h3><p>Turn one of your TikToks into an ad (a Spark Ad from your own account) with a button to your music page.</p><div id="ttBoostBody"></div><div id="ttBoostAds"></div></section>
-  <section id="ytBoost" class="opsBox" hidden><div class="opsTiny">YOUTUBE · BOOST</div><h3>Boost a video on YouTube</h3><p>Dev runs your video as a YouTube ad (Shorts, the home feed and before other videos) with a button to your music page.</p><div id="ytBoostBody"></div><div id="ytBoostAds"></div></section>
   <section id="ytWork" class="opsBox" hidden>
 <div class="opsTiny">YOUTUBE</div><h3>Dev’s channel report</h3><p id="ytChannel"></p><p id="ytReportsStatus" role="status"></p><div id="ytReport"></div>
 <div class="crewLinks"><button id="ytRefresh" type="button">Refresh status</button><button id="ytAnalyticsLink" type="button">Open Song Report Card</button><button id="ytAuthorize" type="button">Enable video uploads with Google</button></div>
@@ -1674,7 +1687,7 @@ function showDeskExtras(id){
   if(id==='release'){paintJulesStreams();void loadStreamStats();void loadLastCard();}
   if(id==='social')void loadStreamStats();
   if(id==='lil')void loadStreamStats();
-  $('ytWork').hidden=id!=='social';$('devAudit').hidden=id!=='social';$('ytBoost').hidden=id!=='social';$('ttBoost').hidden=id!=='social';if(id==='social'){void paintYtBoost();void paintTtBoost();}$('ytFinance').hidden=id!=='finance';if(id==='social'||id==='finance'||id==='lil')void youtubeDesk.refresh();
+  $('ytWork').hidden=id!=='social';$('devAudit').hidden=id!=='social';$('ytFinance').hidden=id!=='finance';if(id==='social'||id==='finance'||id==='lil')void youtubeDesk.refresh();
   $('foxOps').hidden=id!=='fox';$('lilOps').hidden=id!=='lil';$('lilAuto').hidden=id!=='lil';if(id==='lil')void loadLilAuto();
   orderDesk?.();deskDialog.scrollTop=0;
   $('kaiMerch').hidden=id!=='design';$('devQueue').hidden=id!=='social';
@@ -1684,6 +1697,7 @@ function showDeskExtras(id){
   void restoreDesk(id);
   if(id==='design'){paintMerch();void restoreDesk('merch');}
   if(id==='social')openPostDesk();
+  applyDevTab(id==='social');
 }
 function paintMerch(){
   $('lyricCover').hidden=!teamRuntime?.lyricCover||!deskJobs.get('design')?.result?.image;
@@ -1855,10 +1869,12 @@ function paintPosts(){
     if(r.public_url){const a=tag('a','View published post');a.href=r.public_url;a.target='_blank';a.rel='noopener noreferrer';acts.append(a);}
     item.append(acts);
     // Ads: boost a live Instagram post (one all-in price, paid up front)
-    for(const c of (adsInfo.campaigns||[]).filter(c=>c.post_id===r.id))item.append(adLine(c));
     if(cloud&&adsInfo.ready&&r.status==='published'&&r.platform==='instagram'&&r.provider_id!==null){
-      if(adsRank?.pick===r.id){const tag=document.createElement('p');tag.style.cssText='font-size:12px;margin:6px 0 0;color:#00ffd1';tag.textContent='Dev’s pick to boost: '+(adsRank.why||'your strongest recent post.');item.append(tag);}
-      item.append(boostBox(r));}
+      const mine=(adsInfo.campaigns||[]).filter(c=>c.post_id===r.id&&c.status!=='pending_payment');
+      const row=document.createElement('div');row.className='crewLinks';row.style.marginTop='6px';
+      const go=document.createElement('button');go.type='button';go.textContent=mine.some(c=>c.status==='active')?'See boost results':'Boost this post';go.onclick=()=>switchDevTab('boost',{post:r.id});row.append(go);
+      if(adsRank?.pick===r.id){const tag=document.createElement('span');tag.style.cssText='font-size:12px;color:#00ffd1;align-self:center';tag.textContent='Dev’s pick to boost';row.append(tag);}
+      item.append(row);}
     rows.append(item);
   }
 }
@@ -1867,7 +1883,7 @@ const AD_STATUS={paid:'Paid, launching',needs_permission:'Waiting on your Instag
 const usd=c=>'$'+(c/100).toFixed(c%100?2:0);
 function adLine(c){
   const r=c.results||{},rep=c.report,box=document.createElement('div');box.style.cssText='font-size:12px;margin:6px 0;padding:10px 12px;border-radius:12px;background:rgba(0,255,209,.07);border:1px solid rgba(0,255,209,.18)';
-  const top=document.createElement('p');top.style.cssText='margin:0 0 4px';const b=document.createElement('b');b.textContent=rep?rep.headline:('Ad · '+(AD_STATUS[c.status]||c.status));
+  const top=document.createElement('p');top.style.cssText='margin:0 0 4px';const b=document.createElement('b');b.textContent=({instagram:'Instagram',youtube:'YouTube',tiktok:'TikTok'}[c.platform]||'Ad')+' · '+(rep?rep.headline:(AD_STATUS[c.status]||c.status));
   top.append(b,document.createTextNode(' · '+usd(c.total_cents)+' for '+c.days+' day'+(c.days===1?'':'s')+(c.targeting?.countries?' · '+countryList(c.targeting.countries):'')+(c.link_url?' · to your music page':'')+(c.refunded_cents?' · '+usd(c.refunded_cents)+' refunded':'')));box.append(top);
   if(!rep){if(c.error&&(c.status==='needs_permission'||(c.platform==='tiktok'&&c.status==='paid'))){const e=document.createElement('p');e.style.margin='0';e.textContent=c.error;box.append(e);}else if(c.status==='active'){const e=document.createElement('p');e.style.margin='0';e.textContent='Numbers show up here within a few hours.';box.append(e);}return box;}
   const ul=document.createElement('ul');ul.style.cssText='margin:4px 0;padding-left:18px';for(const l of rep.lines){const li=document.createElement('li');li.textContent=l;ul.append(li);}box.append(ul);
@@ -1875,7 +1891,7 @@ function adLine(c){
   const v=document.createElement('p');const col={keep:'#00ffd1',wait:'#efd87a',tweak:'#efd87a',change:'#ff8a8a'}[rep.call]||'#00ffd1';v.style.cssText='margin:8px 0 0;padding:8px 10px;border-radius:10px;border-left:3px solid '+col+';background:rgba(255,255,255,.04)';
   const vb=document.createElement('b');vb.textContent=({keep:'Keep boosting',wait:'Give it time',tweak:'Worth one more try',change:'Try a new clip'}[rep.call]||'Dev’s take')+'. ';v.append(vb,document.createTextNode(rep.verdict));box.append(v);
   if(rep.finished&&(rep.call==='keep'||rep.call==='tweak')){const again=document.createElement('button');again.type='button';again.className='askLil';again.style.marginTop='8px';again.textContent='Boost again';
-    again.onclick=()=>{const d=box.parentElement?.querySelector('details');if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'center'});}};box.append(again);}
+    again.onclick=()=>{boostPlat=c.platform||'instagram';if(boostPlat==='instagram')boostPostId=c.post_id;switchDevTab('boost');setTimeout(()=>{const d=document.querySelector('#boostHub details');if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'center'});}},400);};box.append(again);}
   return box;
 }
 const COUNTRY_NAMES={US:'United States',GB:'UK',CA:'Canada',AU:'Australia',MX:'Mexico',BR:'Brazil',NG:'Nigeria',GH:'Ghana',ZA:'South Africa',JM:'Jamaica',DE:'Germany',FR:'France',NL:'Netherlands',ES:'Spain',IT:'Italy',CO:'Colombia',AR:'Argentina',CL:'Chile',PR:'Puerto Rico',DO:'Dominican Republic',IN:'India',PH:'Philippines',KE:'Kenya',SE:'Sweden',IE:'Ireland',NZ:'New Zealand',JP:'Japan',KR:'South Korea'};
@@ -1929,10 +1945,46 @@ function boostBox(r,yt=null){
   const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8';note.textContent=tt?'Runs on TikTok as a Spark Ad from your own account. The StudioSound team launches it by hand, usually within a few hours. If it can’t run, you get it all back.':yt?'Runs on YouTube: Shorts, the home feed and before other videos. Google checks the whole ad before you pay.':'Runs on Instagram as a partnership ad (“you with StudioSound”). First time: approve StudioSound as a brand partner in Instagram when asked.';
   box.append(row,linkLabel,link,toPost,who,change,total,go,note,msg);return box;
 }
+// Dev's desk in four tabs: Posts (write and schedule), Boost (every platform in one place), YouTube (channel + audit), Stats
+let devTab=(()=>{try{return localStorage.getItem('ssDevTab')||'posts';}catch{return 'posts';}})(),boostPlat='instagram',boostPostId=null;
+const DEV_TABS={posts:['deskForm','devQueue'],boost:['boostHub'],youtube:['ytWork','devAudit'],stats:['devSocial','devTraffic']};
+function applyDevTab(isDev){
+  const nav=$('devTabs');if(!nav)return;nav.hidden=!isDev;$('boostHub').hidden=true;
+  if(!isDev){$('deskForm').hidden=false;return;}
+  if(!DEV_TABS[devTab])devTab='posts';
+  for(const [t,ids] of Object.entries(DEV_TABS))for(const id of ids){const el=$(id);if(el)el.hidden=t!==devTab;}
+  nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===devTab)));
+  if(devTab==='boost')void paintBoostHub();
+}
+function switchDevTab(t,opt={}){devTab=t;try{localStorage.setItem('ssDevTab',t);}catch{}if(opt.post){boostPlat='instagram';boostPostId=opt.post;}applyDevTab(true);try{deskDialog.scrollTop=0;}catch{}}
+document.addEventListener('click',e=>{const t=e.target?.closest?.('#devTabs button');if(t)switchDevTab(t.dataset.tab);const p=e.target?.closest?.('#boostChips button');if(p){boostPlat=p.dataset.plat;void paintBoostHub();}});
+async function paintBoostHub(){
+  if(!adsInfo.campaigns?.length&&teamRuntime?.ads)await loadAds();
+  $('boostChips').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.plat===boostPlat)));
+  $('boostIgPane').hidden=boostPlat!=='instagram';$('ytBoostPane').hidden=boostPlat!=='youtube';$('ttBoostPane').hidden=boostPlat!=='tiktok';
+  if(boostPlat==='instagram')paintBoostIg();else if(boostPlat==='youtube')void paintYtBoost();else void paintTtBoost();
+  const list=$('boostList'),rows=(adsInfo.campaigns||[]).filter(c=>c.status!=='pending_payment').slice(0,12);list.textContent='';
+  if(!rows.length){const p=document.createElement('p');p.className='help';p.textContent='Nothing boosted yet.';list.append(p);}else for(const c of rows)list.append(adLine(c));
+}
+function paintBoostIg(){
+  const body=$('boostIgBody');body.textContent='';
+  if(!adsInfo.ready){body.textContent='Instagram boosts are switching on soon.';return;}
+  const posts=(postRecords||[]).filter(r=>r.status==='published'&&r.platform==='instagram'&&r.provider_id!==null);
+  if(!posts.length){const p=document.createElement('p');p.className='help';p.textContent='Post something to Instagram from the Posts tab, then boost it here.';body.append(p);return;}
+  posts.sort((a,b)=>(b.id===adsRank?.pick)-(a.id===adsRank?.pick));
+  const pick=document.createElement('select');pick.style.width='100%';
+  for(const r of posts){const when=r.due_at?new Date(r.due_at).toLocaleDateString():'';pick.append(new Option((r.id===adsRank?.pick?'Dev’s pick: ':'')+(String(r.caption||'Untitled post').replace(/\s+/g,' ').slice(0,60))+(when?' · '+when:''),r.id));}
+  if(boostPostId&&posts.some(r=>r.id===boostPostId))pick.value=boostPostId;
+  const why=document.createElement('p');why.style.cssText='font-size:12px;opacity:.85;margin:6px 0';
+  const holder=document.createElement('div');
+  const draw=()=>{boostPostId=pick.value;why.textContent=pick.value===adsRank?.pick&&adsRank?.why?'Dev’s pick: '+adsRank.why:'';holder.textContent='';const box=boostBox(posts.find(r=>r.id===pick.value));holder.append(box);box.open=true;};
+  pick.onchange=draw;body.append(pick,why,holder);draw();
+}
+
 // YouTube boost: Dev's pick of the artist's videos (most watched, weighted by how much people watch), or any pasted link
 let ytBoostVideos=null,ytBoostBusy=false;
 async function paintYtBoost(force=false){
-  const body=$('ytBoostBody'),list=$('ytBoostAds');if(!body||!teamRuntime?.ads||ytBoostBusy)return;
+  const body=$('ytBoostBody'),list=document.createElement('div');if(!body||!teamRuntime?.ads||ytBoostBusy)return;
   if(!ytBoostVideos||force){ytBoostBusy=true;body.textContent='Dev is lining up your videos…';try{ytBoostVideos=await teamRuntime.ads({action:'yt_videos'});}catch(e){ytBoostVideos={ready:false,videos:[],error:e.message};}finally{ytBoostBusy=false;}if(!adsInfo.campaigns?.length)await loadAds();}
   body.textContent='';list.textContent='';
   if(!ytBoostVideos.ready){body.textContent=ytBoostVideos.error||'YouTube boosts are switching on soon.';return;}
@@ -1954,7 +2006,7 @@ async function paintYtBoost(force=false){
 let adsRank=null,adsRankAt=0;
 // TikTok boost: the artist's Spark ad code -> paid -> the team launches it in TikTok Ads Manager (by hand for now)
 async function paintTtBoost(){
-  const body=$('ttBoostBody'),list=$('ttBoostAds');if(!body||!teamRuntime?.ads)return;
+  const body=$('ttBoostBody'),list=document.createElement('div');if(!body||!teamRuntime?.ads)return;
   if(!adsInfo.campaigns)await loadAds();
   body.textContent='';list.textContent='';
   const steps=document.createElement('ol');steps.style.cssText='font-size:12px;margin:4px 0 8px 18px;padding:0';
