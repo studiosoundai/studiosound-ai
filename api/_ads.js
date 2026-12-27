@@ -145,10 +145,11 @@ export async function rankPosts(owner) {
     const eng = views ? ((a.likes || 0) + 2 * (a.comments || 0) + 3 * (a.shares || 0) + 3 * (a.saves || 0)) / views : 0;
     return { post_id: p.id, views, likes: a.likes || 0, comments: a.comments || 0, shares: a.shares || 0, saves: a.saves || 0, eng: Math.round(eng * 1000) / 10, score: Math.sqrt(views / days) * (1 + 20 * eng) };
   }).filter(x => x && x.views > 0).sort((a, b) => b.score - a.score);
-  if (!ranked.length) return { pick: null, ranked: [] };
+  const seen = { posts: posts.length, answered: res.length, with_stats: res.filter(x => (x.items || []).length).length, errors: [...new Set(res.map(x => x.error).filter(Boolean))].slice(0, 2) };
+  if (!ranked.length) return { pick: null, ranked: [], seen };
   const top = ranked[0], rest = ranked.slice(1), avg = rest.length ? rest.reduce((n, x) => n + x.eng, 0) / rest.length : 0;
   const why = rest.length && avg > 0 && top.eng >= avg * 1.4 ? 'People engage with it ' + (top.eng / avg).toFixed(1) + 'x more than your other posts.' : top.views + ' views on its own, the strongest of your recent posts.';
-  return { pick: top.post_id, why, ranked: ranked.slice(0, 8) };
+  return { pick: top.post_id, why, ranked: ranked.slice(0, 8), seen };
 }
 
 // StudioSound-wide benchmark: cost per tap of finished boosts on the same platform (gets sharper as more boosts run)
