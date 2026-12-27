@@ -1822,12 +1822,16 @@ function paintPosts(){
     const acts=tag('div','','crewLinks');
     if(r.status==='draft'){
       const edit=action('Review draft',()=>{setComposer(r);void reloadPosts();$('postText').focus();});edit.disabled=postBusy;acts.append(edit);
-      if(cloud&&postEdit?.id===r.id&&linked&&r.destination===selected.destination&&r.platform===selected.platform&&r.due_at){
-        const approve=action('Approve & schedule to '+linked.label,()=>scheduleDraft(r,linked));
-        approve.disabled=postBusy||(r.collaborators||'')!==selected.collaborators||r.caption!==selected.caption||r.media_url!==selected.media_url||(r.media_path||'')!==selected.media_path||Date.parse(r.due_at)!==Date.parse(selected.due_at);acts.append(approve);
+      if(cloud&&postEdit?.id===r.id&&linked&&r.destination===selected.destination&&r.platform===selected.platform){
+        const approve=action((r.due_at?'Approve & schedule to ':'Approve & post now to ')+linked.label,()=>scheduleDraft(r,linked));
+        approve.disabled=postBusy||(r.collaborators||'')!==selected.collaborators||r.caption!==selected.caption||r.media_url!==selected.media_url||(r.media_path||'')!==selected.media_path||!sameTime(r.due_at,selected.due_at);acts.append(approve);
       }
     }else if(cloud&&['scheduled','unconfirmed','submitting','processing','provider_review','paused'].includes(r.status)){
       const check=action('Check delivery',()=>changePost({action:'check',id:r.id}));check.disabled=postBusy;acts.append(check);
+      if(['scheduled','paused','provider_review'].includes(r.status)){const stop=action('Cancel post',()=>{if(confirm('Cancel this '+r.platform+' post before it goes out?'))void changePost({action:'cancel_post',id:r.id});});stop.disabled=postBusy;acts.append(stop);}
+    }
+    if(['draft','failed','cancelled'].includes(r.status)&&!(adsInfo.campaigns||[]).some(c=>c.post_id===r.id)){
+      const del=action('Delete',()=>{if(confirm('Delete this '+r.platform+' '+(r.status==='draft'?'draft':'post')+'? This can’t be undone.'))void deletePost(r);});del.disabled=postBusy;acts.append(del);
     }
     if(r.public_url){const a=tag('a','View published post');a.href=r.public_url;a.target='_blank';a.rel='noopener noreferrer';acts.append(a);}
     item.append(acts);
@@ -1910,9 +1914,21 @@ async function changePost(payload){
   }catch(e){if(current())$('postMessage').textContent=e.message;}
   finally{if(current()){postBusy=false;paintPosts();}}
 }
+const sameTime=(a,b)=>(!a&&!b)||(!!a&&!!b&&Date.parse(a)===Date.parse(b));
+async function deletePost(r){
+  if(postBusy)return;const runtime=teamRuntime,scope=deskScope();postBusy=true;paintPosts();$('postMessage').textContent='';
+  try{
+    if(runtime?.posts)await runtime.posts({action:'delete',id:r.id,release:scope});
+    else localStorage.setItem(localPostsKey(),JSON.stringify(postRecords.filter(p=>p.id!==r.id)));
+    postRecords=postRecords.filter(p=>p.id!==r.id);if(postEdit?.id===r.id)setComposer();
+    $('postMessage').textContent='Deleted.';
+  }catch(e){$('postMessage').textContent=e.message;}
+  finally{postBusy=false;paintPosts();}
+}
 async function scheduleDraft(r,channel){
   const fields=postFields();
-  if(postBusy||(r.collaborators||'')!==fields.collaborators||r.caption!==fields.caption||r.media_url!==fields.media_url||(r.media_path||'')!==fields.media_path||r.platform!==fields.platform||r.destination!==fields.destination||Date.parse(r.due_at)!==Date.parse(fields.due_at))return;
+  if(r.due_at&&Date.parse(r.due_at)<Date.now()+60000){$('postMessage').textContent='That posting time has passed. Clear the time to post right away, or pick a later time, then save and approve.';return;}
+  if(postBusy||(r.collaborators||'')!==fields.collaborators||r.caption!==fields.caption||r.media_url!==fields.media_url||(r.media_path||'')!==fields.media_path||r.platform!==fields.platform||r.destination!==fields.destination||!sameTime(r.due_at,fields.due_at))return;
   await changePost({action:'schedule',id:r.id,revision:r.revision,channel_id:channel.id,approved:true});
 }
 $('postNew').onclick=()=>{setComposer();$('postMessage').textContent='';void reloadPosts();};

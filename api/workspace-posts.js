@@ -396,11 +396,25 @@ export default async function handler(req, res) {
       if (!row) throw bad('The draft changed. Refresh before trying again.', 409);
       return row;
     }
+    // delete a post that never went out (draft, failed or cancelled); a boosted post stays
+    if (b.action === 'delete') {
+      if (!['draft', 'failed', 'cancelled'].includes(post.status)) throw bad('Only drafts and posts that didn’t go out can be deleted. Cancel a scheduled post first.', 409);
+      const boosted = (await db('workspace_ad_campaigns?post_id=eq.' + encodeURIComponent(post.id) + '&select=id&limit=1')) || [];
+      if (boosted.length) throw bad('This post has a boost on it, so it stays.', 409);
+      await db(target + '&status=eq.' + post.status, { method: 'DELETE' });
+      return res.json({ deleted: post.id });
+    }
     if (b.action === 'save') {
       if (post.status !== 'draft' || b.revision !== post.revision) throw bad('The draft changed. Refresh to review it.', 409);
       return res.json({ post: visible(await update('&status=eq.draft&revision=eq.' + post.revision, { ...values(b, owner), revision: post.revision + 1 })) });
     }
     if (!socialReady()) throw bad('Social posting is being set up. Check back soon.', 409);
+    // cancel a scheduled post before it goes out
+    if (b.action === 'cancel_post') {
+      if (!['scheduled', 'paused', 'provider_review'].includes(post.status)) throw bad('Only posts that haven’t gone out yet can be cancelled.', 409);
+      if (post.provider_id && !(await cancel(post.provider_id))) throw bad('It may already be going out. Press Check delivery.', 409);
+      return res.json({ post: visible(await update('&status=eq.' + post.status, { status: 'cancelled' })) });
+    }
     if (b.action === 'check') {
       if (['published', 'cancelled', 'failed', 'draft'].includes(post.status)) return res.json({ post: visible(post) });
       const fresh = await check(post);
