@@ -6,7 +6,7 @@ import { isOps, isFounder } from './_usage.js';
 
 // Ads on Dev's desk. POST { action: 'list' } -> { ready, feePct, campaigns }
 //                  POST { action: 'quote', daily, days } -> { budget_cents, fee_cents, total_cents, ... }
-//                  POST { action: 'checkout', post_id, daily, days } -> { url } (Stripe Checkout: budget + fee)
+//                  POST { action: 'checkout', post_id, daily, days } -> { url } (Stripe Checkout: one all-in price; our share is inside it)
 const SITE = (process.env.SITE_URL || 'https://studiosound.ai').replace(/\/$/, '');
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

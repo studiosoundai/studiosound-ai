@@ -2,8 +2,9 @@ import { db } from './_watch.js';
 import { stripe } from './_billing.js';
 import { bs } from './_social.js';
 
-// Ads (Dev): the artist picks a published Instagram post, a daily budget ($5–$100) and how many days (1–30), and pays
-// the ad budget plus StudioSound's 20% fee up front. StudioSound launches it from its own Meta ad account as a
+// Ads (Dev): the artist picks a published Instagram post, a daily amount ($5–$100) and how many days (1–30), and pays
+// one all-in price up front (daily × days). StudioSound's share (ADS_FEE_PCT, 20%) is kept inside that price: the rest is
+// the Meta ad budget (daily_cents is the daily budget sent to Meta, budget_cents its total). StudioSound launches it from its own Meta ad account as a
 // partnership ad on the artist's post (the artist approves StudioSound once as a brand partner in Instagram), the
 // morning run reports results, and whatever budget Meta didn't spend is refunded when it ends. If the ad can't run,
 // the budget is refunded in full (the fee too).
@@ -20,8 +21,8 @@ export function quote(daily, days) {
   const d = Math.round(Number(daily) * 100), n = Math.round(Number(days));
   if (!(d >= 500 && d <= 10000)) throw fail('Pick a daily budget between $5 and $100.');
   if (!(n >= 1 && n <= 30)) throw fail('Run it for 1 to 30 days.');
-  const budget = d * n, fee = Math.round(budget * FEE_PCT() / 100);
-  return { daily_cents: d, days: n, budget_cents: budget, fee_cents: fee, total_cents: budget + fee };
+  const adDaily = Math.round(d * (100 - FEE_PCT()) / 100), total = d * n, budget = adDaily * n;
+  return { daily_cents: adDaily, days: n, budget_cents: budget, fee_cents: total - budget, total_cents: total, price_daily_cents: d };
 }
 
 // Meta Graph API (form-encoded writes, as the Marketing API docs use)
@@ -54,21 +55,18 @@ export async function startCheckout({ owner, email, customer, post, daily, days,
   if (post.platform !== 'instagram') throw fail('Ads run on Instagram posts for now.');
   if (post.status !== 'published' || !post.provider_id) throw fail('Boost a post after it’s live on Instagram.');
   const q = quote(daily, days);
-  const [row] = (await db(T, { method: 'POST', headers: { Prefer: 'return=representation' }, body: { owner_id: owner, post_id: post.id, platform: 'instagram', ...q } })) || [];
+  const { price_daily_cents, ...fields } = q;
+  const [row] = (await db(T, { method: 'POST', headers: { Prefer: 'return=representation' }, body: { owner_id: owner, post_id: post.id, platform: 'instagram', ...fields } })) || [];
   if (!row) throw fail('Couldn’t start that ad. Try again.', 503);
   const p = new URLSearchParams();
   p.append('mode', 'payment');
   if (customer) p.append('customer', customer); else { p.append('customer_email', email); p.append('customer_creation', 'always'); }
   p.append('client_reference_id', owner);
   p.append('line_items[0][price_data][currency]', 'usd');
-  p.append('line_items[0][price_data][unit_amount]', String(q.budget_cents));
-  p.append('line_items[0][price_data][product_data][name]', `Instagram ad budget: $${(q.daily_cents / 100).toFixed(2)}/day for ${q.days} day${q.days === 1 ? '' : 's'}`);
-  p.append('line_items[0][price_data][product_data][description]', 'Spent on Meta ads for your post. Any budget Meta doesn’t spend is refunded.');
+  p.append('line_items[0][price_data][unit_amount]', String(q.total_cents));
+  p.append('line_items[0][price_data][product_data][name]', `Instagram boost: $${(price_daily_cents / 100).toFixed(0)}/day for ${q.days} day${q.days === 1 ? '' : 's'}`);
+  p.append('line_items[0][price_data][product_data][description]', 'Your post promoted as an Instagram ad. If it can’t run, you’re refunded in full.');
   p.append('line_items[0][quantity]', '1');
-  p.append('line_items[1][price_data][currency]', 'usd');
-  p.append('line_items[1][price_data][unit_amount]', String(q.fee_cents));
-  p.append('line_items[1][price_data][product_data][name]', `StudioSound ads fee (${FEE_PCT()}%)`);
-  p.append('line_items[1][quantity]', '1');
   for (const [k, v] of Object.entries({ user_id: owner, kind: 'ads', campaign_id: row.id })) p.append('metadata[' + k + ']', v);
   p.append('payment_intent_data[metadata][kind]', 'ads');
   p.append('payment_intent_data[metadata][campaign_id]', row.id);

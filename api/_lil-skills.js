@@ -249,7 +249,7 @@ export async function runSkills(o) {
     else {
       let best = null; try { best = (await socialSummary(o.owner)).top.find(p => p.platform === 'instagram'); } catch (e) {}
       const q = quote(5, 5);
-      lines.push(`DONE: boosting is ready. ${best ? `Their best Instagram post lately: “${best.caption}” with ${best.views} views. ` : ''}They pick the post and budget on Dev’s desk (Posting queue → Boost with ads on a published Instagram post): for example $5 a day for 5 days is $${(q.budget_cents / 100).toFixed(0)} in ads plus a ${FEE_PCT()}% StudioSound fee, $${(q.total_cents / 100).toFixed(0)} total, and unspent budget is refunded.`);
+      lines.push(`DONE: boosting is ready. ${best ? `Their best Instagram post lately: “${best.caption}” with ${best.views} views. ` : ''}They pick the post and budget on Dev’s desk (Posting queue → Boost with ads on a published Instagram post): for example $5 a day for 5 days is $${(q.total_cents / 100).toFixed(0)}, paid once; if the ad can't run they get it all back.`);
       go.push({ desk: 'social', anchor: 'postRows', label: 'Boost a post on Dev’s desk' });
     }
   }
