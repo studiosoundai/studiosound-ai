@@ -442,6 +442,20 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <div id="postHookPack"></div>
     <label>Photo, video or carousel from this device <span class="help">(pick up to 10 photos at once for a carousel)</span><input id="postFile" type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" multiple></label>
     <div id="postCarousel" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;margin:-4px 0 8px;"></div>
+    <div id="postCoverBox" hidden style="margin:2px 0 12px;padding:10px;border:1px solid rgba(255,255,255,.14);border-radius:12px;">
+      <b>Cover</b> <span class="help">What shows on your profile grid and before the video plays.</span>
+      <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-top:8px;">
+        <canvas id="postCoverCanvas" width="1080" height="1920" style="width:120px;height:213px;border-radius:10px;background:#111;flex:none;"></canvas>
+        <div style="flex:1;min-width:190px;">
+          <label>Pick the frame<input id="postCoverFrame" type="range" min="0" max="1000" value="0" step="1"></label>
+          <div class="crewLinks"><button type="button" id="postCoverBest">Best frame</button><button type="button" id="postCoverUploadBtn">Use my own image</button></div>
+          <input id="postCoverFile" type="file" accept="image/jpeg,image/png" hidden>
+          <label style="display:flex;gap:6px;align-items:center;margin-top:6px;"><input id="postCoverTitle" type="checkbox" style="width:auto;"> Put the song title on it</label>
+          <input id="postCoverText" maxlength="40" placeholder="Title on the cover" hidden>
+          <p id="postCoverState" class="help" role="status"></p>
+        </div>
+      </div>
+    </div>
     <label>Or paste a public link<input id="postMedia" type="url" placeholder="https://… (.jpg, .png or .mp4)" maxlength="2500"></label>
     <div class="crewLinks"><button type="button" id="useKaiArt" hidden>Attach Kai’s cover</button><button type="button" id="removeKaiArt" hidden>Remove cover</button><span id="postAttachment"></span></div>
     <label id="postCollabWrap">Collab with <span class="help">(Instagram, up to 3 usernames; they accept the invite in Instagram)</span><input id="postCollab" placeholder="@stoponedistribution, @producer" maxlength="100"></label>
@@ -1777,13 +1791,16 @@ function resetPostDesk(){
 }
 const localPostsKey=()=>storageKey+'.dev-posts.'+deskScope();
 function postTimeLocal(iso){if(!iso)return '';const dt=new Date(iso);return new Date(dt.getTime()-dt.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+let postCover={src:'',video:null,offset:null,image:null,url:null,dirty:false,busy:false,token:0};
+const coverIsVideo=u=>/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(String(u||''));
 function postFields(){
   const time=$('postTime').value;
   const ig=$('postPlatform').value==='instagram';
-  return {destination:$('postAudience').value,platform:$('postPlatform').value,caption:$('postText').value.trim(),media_url:$('postMedia').value.trim(),media_path:attachedCover,extra_media:$('postMedia').value.trim()?postExtra.slice(0,9):[],ai:$('postAi').checked||/\/assets\/(originals\/|[^/]+\/clip-)/.test($('postMedia').value),due_at:time?new Date(time).toISOString():null,collaborators:ig?$('postCollab').value.split(/[\s,]+/).map(h=>h.replace(/^@/,'').toLowerCase()).filter(Boolean).join(','):''};
+  const vid=coverIsVideo($('postMedia').value.trim())&&!postExtra.length&&!attachedCover;
+  return {cover_url:vid?postCover.url||null:null,cover_offset_ms:vid&&!postCover.image&&postCover.offset!==null?postCover.offset:null,destination:$('postAudience').value,platform:$('postPlatform').value,caption:$('postText').value.trim(),media_url:$('postMedia').value.trim(),media_path:attachedCover,extra_media:$('postMedia').value.trim()?postExtra.slice(0,9):[],ai:$('postAi').checked||/\/assets\/(originals\/|[^/]+\/clip-)/.test($('postMedia').value),due_at:time?new Date(time).toISOString():null,collaborators:ig?$('postCollab').value.split(/[\s,]+/).map(h=>h.replace(/^@/,'').toLowerCase()).filter(Boolean).join(','):''};
 }
 function setComposer(record=null){
-  composerVersion++;attachedCover=record?.media_path||'';
+  composerVersion++;attachedCover=record?.media_path||'';coverReset(record);
   postEdit=record?{id:record.id,revision:record.revision}:null;
   $('postAudience').value=record?.destination||s.socialDestination||'artist_fan_page';
   $('postPlatform').value=record?.platform||'instagram';$('postText').value=record?.caption||'';
@@ -1797,7 +1814,7 @@ function suggestedCaption(){
   return (fan?s.song+' by '+s.artist+' is out now.': 'My new song '+s.song+' is out now.')+(realLink?' Listen here: '+realLink:' Where are you listening from?');
 }
 function paintPosts(){
-  window.paintClips?.();
+  window.paintClips?.();void coverLoad();
   const cloud=!!teamRuntime?.posts,selected=postFields(),linked=postChannels.find(c=>c.platform===selected.platform);
   $('postAttachment').textContent=attachedCover?'Kai’s cover attached':'';
   paintCarousel();
@@ -1966,7 +1983,77 @@ $('postHooks').onclick=async()=>{
   finally{b.disabled=false;b.textContent='Hooks & hashtags';}
 };
 $('postUseKit').onclick=()=>{const text=deskJobs.get('social')?.result?.report?.primary_text?.[0];if(text)$('postText').value=text;paintPosts();};
-$('postSave').onclick=()=>{
+// ===== Cover for video posts: Dev picks the best frame; the artist can slide to another, use their own image, or add the song title.
+// The cover goes up as a 1080x1920 JPEG (Instagram, TikTok, Facebook) plus the frame's time as a fallback.
+function coverReset(record){postCover={src:'',video:null,offset:record?.cover_offset_ms??null,image:null,url:record?.cover_url||null,dirty:false,busy:false,token:postCover.token+1};$('postCoverTitle').checked=false;$('postCoverText').hidden=true;$('postCoverText').value='';$('postCoverState').textContent='';}
+function coverDraw(){
+  const c=$('postCoverCanvas'),x=c.getContext('2d'),src=postCover.image||postCover.video;if(!src)return;
+  const sw=src.videoWidth||src.width,sh=src.videoHeight||src.height;if(!sw||!sh)return;
+  const scale=Math.max(1080/sw,1920/sh),w=sw*scale,h=sh*scale;
+  x.fillStyle='#000';x.fillRect(0,0,1080,1920);x.drawImage(src,(1080-w)/2,(1920-h)/2,w,h);
+  if($('postCoverTitle').checked){
+    const text=($('postCoverText').value.trim()||(s.song&&s.song!==NO_SONG?s.song:'')).toUpperCase();
+    if(text){const g=x.createLinearGradient(0,1240,0,1920);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.78)');x.fillStyle=g;x.fillRect(0,1240,1080,680);
+      let size=190;x.font='900 '+size+'px Sora, "Arial Black", Arial, sans-serif';while(x.measureText(text).width>960&&size>70){size-=8;x.font='900 '+size+'px Sora, "Arial Black", Arial, sans-serif';}
+      x.textAlign='center';x.textBaseline='alphabetic';x.fillStyle='#fff';x.shadowColor='rgba(0,0,0,.55)';x.shadowBlur=24;x.fillText(text,540,1640);
+      const who=String(s.artist||'').toUpperCase();if(who){x.font='700 52px Sora, Arial, sans-serif';x.fillStyle='rgba(255,255,255,.86)';x.fillText(who,540,1640+78);}x.shadowBlur=0;}
+  }
+}
+function coverSeek(ms){const v=postCover.video;return new Promise(ok=>{if(!v)return ok();const t=Math.min(Math.max(0,ms/1000),Math.max(0,(v.duration||0)-0.05));let done=false;const fin=()=>{if(!done){done=true;ok();}};v.addEventListener('seeked',fin,{once:true});setTimeout(fin,2500);v.currentTime=t;});}
+async function coverBest(){
+  const v=postCover.video,token=postCover.token;if(!v||!v.duration)return;
+  $('postCoverState').textContent='Finding the best frame…';
+  const probe=document.createElement('canvas');probe.width=54;probe.height=96;const px=probe.getContext('2d',{willReadFrequently:true});
+  const end=Math.min(v.duration,45)-0.3,start=Math.min(0.4,end/2),n=16;let best={score:-1,ms:0};
+  for(let i=0;i<n;i++){
+    const t=start+(end-start)*i/(n-1);await coverSeek(t*1000);if(token!==postCover.token)return;
+    let d;try{px.drawImage(v,0,0,54,96);d=px.getImageData(0,0,54,96).data;}catch(e){best={score:0,ms:Math.round(t*1000)};break;}   // a video without CORS: keep the time only
+    let sum=0,sq=0,edge=0,sat=0;const L=[];
+    for(let p=0;p<d.length;p+=4){const l=.299*d[p]+.587*d[p+1]+.114*d[p+2];L.push(l);sum+=l;sq+=l*l;sat+=Math.max(d[p],d[p+1],d[p+2])-Math.min(d[p],d[p+1],d[p+2]);}
+    for(let y=0;y<96;y++)for(let xx=1;xx<54;xx++)edge+=Math.abs(L[y*54+xx]-L[y*54+xx-1]);
+    for(let y=1;y<96;y++)for(let xx=0;xx<54;xx++)edge+=Math.abs(L[y*54+xx]-L[(y-1)*54+xx]);
+    const m=sum/L.length,sd=Math.sqrt(Math.max(0,sq/L.length-m*m)),light=m<45?m/45:m>215?(255-m)/40:1;
+    const score=(edge/L.length)*Math.min(1,sd/55)*light*(0.75+Math.min(1,sat/L.length/90)*0.25);
+    if(score>best.score)best={score,ms:Math.round(t*1000)};
+  }
+  if(token!==postCover.token)return;
+  postCover.offset=best.ms;postCover.image=null;postCover.dirty=true;$('postCoverFrame').value=best.ms;await coverSeek(best.ms);coverDraw();
+  $('postCoverState').textContent='Dev picked the frame at '+(best.ms/1000).toFixed(1)+'s. Slide to choose another.';
+}
+async function coverLoad(){
+  const url=$('postMedia').value.trim(),show=coverIsVideo(url)&&!postExtra.length&&!attachedCover;
+  $('postCoverBox').hidden=!show;if(!show||postCover.src===url)return;
+  postCover.src=url;postCover.image=null;const token=++postCover.token;
+  const v=document.createElement('video');v.crossOrigin='anonymous';v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;postCover.video=v;
+  try{await new Promise((ok,no)=>{v.addEventListener('loadeddata',ok,{once:true});v.addEventListener('error',()=>no(Error('load')),{once:true});setTimeout(()=>no(Error('slow')),20000);});}
+  catch(e){if(token===postCover.token)$('postCoverState').textContent='Couldn’t preview this video here. Instagram will use its own frame.';return;}
+  if(token!==postCover.token)return;
+  $('postCoverFrame').max=String(Math.max(1,Math.floor(v.duration*1000)));
+  if(postCover.url&&postCover.offset===null){   // a saved custom cover image
+    const img=new Image();img.crossOrigin='anonymous';img.onload=()=>{if(token===postCover.token){postCover.image=img;coverDraw();$('postCoverState').textContent='Your saved cover.';}};img.src=postCover.url;return;}
+  if(postCover.offset!==null){$('postCoverFrame').value=postCover.offset;await coverSeek(postCover.offset);if(token===postCover.token){coverDraw();$('postCoverState').textContent=postCover.url?'Your saved cover.':'';}return;}
+  await coverBest();
+}
+let coverSlide=0;
+$('postCoverFrame').addEventListener('input',()=>{const ms=+$('postCoverFrame').value,mine=++coverSlide;postCover.image=null;postCover.offset=ms;postCover.dirty=true;
+  setTimeout(async()=>{if(mine!==coverSlide)return;await coverSeek(ms);coverDraw();$('postCoverState').textContent='Frame at '+(ms/1000).toFixed(1)+'s.';},60);});
+$('postCoverBest').onclick=()=>void coverBest();
+$('postCoverUploadBtn').onclick=()=>$('postCoverFile').click();
+$('postCoverFile').onchange=async()=>{const f=$('postCoverFile').files[0];$('postCoverFile').value='';if(!f)return;
+  try{const img=await createImageBitmap(f);postCover.image=img;postCover.offset=null;postCover.dirty=true;coverDraw();$('postCoverState').textContent='Your image is the cover.';}catch(e){$('postCoverState').textContent='Use a JPG or PNG image.';}};
+$('postCoverTitle').onchange=()=>{$('postCoverText').hidden=!$('postCoverTitle').checked;if($('postCoverTitle').checked&&!$('postCoverText').value)$('postCoverText').value=(s.song&&s.song!==NO_SONG?s.song:'');postCover.dirty=true;coverDraw();};
+$('postCoverText').addEventListener('input',()=>{postCover.dirty=true;coverDraw();});
+// before saving a video post: turn the cover into a JPEG and upload it
+async function coverReady(){
+  if($('postCoverBox').hidden||!postCover.dirty)return;
+  const rt=teamRuntime;if(!rt?.clips?.media||!(postCover.video||postCover.image))return;
+  coverDraw();
+  try{const blob=await new Promise((ok,no)=>{try{$('postCoverCanvas').toBlob(b=>b?ok(b):no(Error('blob')),'image/jpeg',0.9);}catch(e){no(e);}});
+    postCover.url=await rt.clips.media(new File([blob],'cover.jpg',{type:'image/jpeg'}));postCover.dirty=false;}
+  catch(e){postCover.url=null;postCover.dirty=false;$('postCoverState').textContent='The cover frame is saved; Instagram will cut it from your video.';}
+}
+$('postSave').onclick=async()=>{
+  if(!$('postCoverBox').hidden&&postCover.dirty){$('postMessage').textContent='Saving the cover…';await coverReady();}
   const b=postFields();
   if(!b.caption||b.media_url&&!/^https:\/\//i.test(b.media_url)){$('postMessage').textContent='Enter a caption and use HTTPS for any attached media.';return;}
   if(!postEdit)postEdit={id:crypto.randomUUID(),revision:0};

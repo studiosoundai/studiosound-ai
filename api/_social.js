@@ -128,35 +128,45 @@ async function upload(teamId, url) {
   if (!d || typeof d.id !== 'string' || !d.id || d.id.length > 80) throw fail('The social service couldn’t take the media.');
   return d.id;
 }
+// The cover image goes up the same way; platforms take the hosted url bundle.social hands back as their `thumbnail`
+async function uploadCover(teamId, url) {
+  const d = await bs('upload/from-url', { method: 'POST', body: { teamId, url } });
+  return d && typeof d.url === 'string' && /^https:\/\//.test(d.url) ? d.url : null;
+}
 // Per-platform options: videos go out as Reels on Instagram and Facebook, as Shorts on YouTube.
 // ai: realistic AI visuals get the platform's own AI label (TikTok isAiGenerated, YouTube containsSyntheticMedia).
 // (bundle.social has no AI label for Instagram/Facebook yet; captions are left as the artist wrote them.)
-function platformData(platform, caption, uploadIds, video, collaborators, ai) {
+// cover: for videos, { thumb } (an image) and/or { offset } (ms into the video). Instagram and TikTok take either, Facebook an image;
+// YouTube Shorts don't take a custom thumbnail, so YouTube keeps its own pick.
+function platformData(platform, caption, uploadIds, video, collaborators, ai, cover = {}) {
   const text = caption;
   const collab = String(collaborators || '').split(',').filter(Boolean).slice(0, 3);   // Instagram Collab: invited accounts accept in the app
-  if (platform === 'instagram') return { type: video ? 'REEL' : 'POST', text, uploadIds, ...(video ? { shareToFeed: true } : {}), ...(collab.length ? { collaborators: collab } : {}) };
-  if (platform === 'facebook') return { type: video ? 'REEL' : 'POST', text, uploadIds };
+  const frame = video ? (cover.thumb ? { thumbnail: cover.thumb } : Number.isFinite(cover.offset) ? { thumbnailOffset: cover.offset } : {}) : {};
+  if (platform === 'instagram') return { type: video ? 'REEL' : 'POST', text, uploadIds, ...(video ? { shareToFeed: true } : {}), ...(collab.length ? { collaborators: collab } : {}), ...frame };
+  if (platform === 'facebook') return { type: video ? 'REEL' : 'POST', text, uploadIds, ...(video && cover.thumb ? { thumbnail: cover.thumb } : {}) };
   if (platform === 'youtube') return { type: 'SHORT', text: ytTitle(caption) + ' #Shorts', description: caption, uploadIds, privacy: 'PUBLIC', madeForKids: false, ...(ai ? { containsSyntheticMedia: true } : {}) };
-  if (platform === 'tiktok') return { type: video ? 'VIDEO' : 'IMAGE', text, uploadIds, privacy: 'PUBLIC_TO_EVERYONE', ...(ai ? { isAiGenerated: true } : {}) };
+  if (platform === 'tiktok') return { type: video ? 'VIDEO' : 'IMAGE', text, uploadIds, privacy: 'PUBLIC_TO_EVERYONE', ...(ai ? { isAiGenerated: true } : {}), ...frame };
   return { text, uploadIds };   // threads
 }
 // One post (one or more platforms). referenceKey makes a retry find the first attempt instead of posting twice.
-async function createPost({ teamId, referenceKey, caption, media_url, extra_media, due_at, platforms, collaborators, ai }) {
+async function createPost({ teamId, referenceKey, caption, media_url, extra_media, due_at, platforms, collaborators, ai, cover_url, cover_offset_ms }) {
   try { const existing = await bs('post/reference-key/' + encodeURIComponent(referenceKey)); if (existing && existing.id) return existing; } catch (e) { if (!e.notFound) throw e; }
   const all = media_url ? [media_url, ...(Array.isArray(extra_media) ? extra_media.slice(0, 9) : [])] : [];
   const video = all.length === 1 && mediaType(media_url) === 'video';   // several files = a carousel post
   const uploadIds = [];
   for (const u of all) uploadIds.push(await upload(teamId, u));   // in order: the carousel keeps the order they were added
+  const cover = { offset: Number.isFinite(+cover_offset_ms) && cover_offset_ms !== null ? Math.max(0, Math.round(+cover_offset_ms)) : undefined };
+  if (video && cover_url) { try { cover.thumb = await uploadCover(teamId, cover_url); } catch (e) { console.error('cover upload', e.message); } }   // the frame offset is the fallback
   const when = due_at && Date.parse(due_at) > Date.now() + 60000 ? new Date(due_at).toISOString() : new Date().toISOString();
   return bs('post/', { method: 'POST', body: { teamId, title: ytTitle(caption), referenceKey, postDate: when, status: 'SCHEDULED',
-    socialAccountTypes: platforms.map(p => TYPE[p]), data: Object.fromEntries(platforms.map(p => [TYPE[p], platformData(p, caption, uploadIds, video, collaborators, ai)])) } });
+    socialAccountTypes: platforms.map(p => TYPE[p]), data: Object.fromEntries(platforms.map(p => [TYPE[p], platformData(p, caption, uploadIds, video, collaborators, ai, cover)])) } });
 }
 
 // Submit an approved post. Returns { provider_id, status, public_url }
 export async function schedule(post) {
   const teamId = await storedProfile(post.owner_id, post.destination);
   if (!teamId) throw fail('Connect the account first.', 409);
-  const d = await createPost({ teamId, referenceKey: 'ss-post-' + post.id, caption: post.caption, media_url: post.media_url, extra_media: post.extra_media, due_at: post.due_at, platforms: [post.platform], collaborators: post.collaborators, ai: !!post.ai });
+  const d = await createPost({ teamId, referenceKey: 'ss-post-' + post.id, caption: post.caption, media_url: post.media_url, extra_media: post.extra_media, due_at: post.due_at, platforms: [post.platform], collaborators: post.collaborators, ai: !!post.ai, cover_url: post.cover_url, cover_offset_ms: post.cover_offset_ms });
   return receipt(d, post);
 }
 // One clip to several platforms at once (Reels + Facebook Reels + Shorts + TikTok). targets: [{ platform, id }]
