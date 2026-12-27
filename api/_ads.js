@@ -135,11 +135,13 @@ export async function partnerCreative(name, media, ig) {
 export async function buildAd({ name, daily_cents, start, end, creativeId, campaignId = null, status = 'ACTIVE' }) {
   const act = 'act_' + process.env.META_AD_ACCOUNT_ID;
   const campaign = campaignId ? { id: campaignId } : await graph(act + '/campaigns', { name, objective: 'OUTCOME_ENGAGEMENT', status, special_ad_categories: [], is_adset_budget_sharing_enabled: false });
+  try {
   const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: daily_cents, billing_event: 'IMPRESSIONS', optimization_goal: 'POST_ENGAGEMENT',
     bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status,
-    targeting: { geo_locations: { countries: ['US'] }, age_min: 18, publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story', 'explore'], targeting_automation: { advantage_audience: 1 } } });
+    targeting: { geo_locations: { countries: ['US'] }, age_min: 18, publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story'], targeting_automation: { advantage_audience: 1 } } });
   const ad = await graph(act + '/ads', { name, adset_id: adset.id, creative: { creative_id: creativeId }, status });
   return { campaign, adset, ad };
+  } catch (e) { if (!campaignId) { try { await graph(campaign.id, { status: 'DELETED' }); } catch (x) { /* best effort */ } } throw e; }   // don't leave a half-built campaign behind
 }
 
 // 3. launch on Meta: campaign -> ad set (daily budget, start now, end after N days) -> partnership creative -> ad
