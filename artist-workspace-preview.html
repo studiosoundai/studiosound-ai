@@ -1862,9 +1862,17 @@ let adsInfo={ready:false,feePct:20,campaigns:[],audience:null};
 const AD_STATUS={paid:'Paid, launching',needs_permission:'Waiting on your Instagram OK',active:'Running',completed:'Finished',rejected:'Rejected by Meta',refunded:'Refunded',canceled:'Canceled, refunded',failed:'Couldn’t run, refunded'};
 const usd=c=>'$'+(c/100).toFixed(c%100?2:0);
 function adLine(c){
-  const r=c.results||{},p=document.createElement('p');p.style.cssText='font-size:12px;margin:6px 0;padding:8px 10px;border-radius:10px;background:rgba(0,255,209,.07)';
-  p.textContent='Ad · '+(AD_STATUS[c.status]||c.status)+' · '+usd(c.total_cents)+' for '+c.days+' day'+(c.days===1?'':'s')+(c.targeting?.countries?' · '+countryList(c.targeting.countries):'')+(c.link_url?' · to your music page':'')+(r.clicks&&c.link_url?' · '+r.clicks.toLocaleString()+' taps to your page':'')+(r.impressions?' · '+r.reach.toLocaleString()+' reached, '+r.impressions.toLocaleString()+' views, '+(r.engagements||0).toLocaleString()+' engagements':'')+(c.refunded_cents?' · '+usd(c.refunded_cents)+' refunded':'')+(c.error&&c.status==='needs_permission'?' · '+c.error:'');
-  return p;
+  const r=c.results||{},rep=c.report,box=document.createElement('div');box.style.cssText='font-size:12px;margin:6px 0;padding:10px 12px;border-radius:12px;background:rgba(0,255,209,.07);border:1px solid rgba(0,255,209,.18)';
+  const top=document.createElement('p');top.style.cssText='margin:0 0 4px';const b=document.createElement('b');b.textContent=rep?rep.headline:('Ad · '+(AD_STATUS[c.status]||c.status));
+  top.append(b,document.createTextNode(' · '+usd(c.total_cents)+' for '+c.days+' day'+(c.days===1?'':'s')+(c.targeting?.countries?' · '+countryList(c.targeting.countries):'')+(c.link_url?' · to your music page':'')+(c.refunded_cents?' · '+usd(c.refunded_cents)+' refunded':'')));box.append(top);
+  if(!rep){if(c.error&&c.status==='needs_permission'){const e=document.createElement('p');e.style.margin='0';e.textContent=c.error;box.append(e);}else if(c.status==='active'){const e=document.createElement('p');e.style.margin='0';e.textContent='Numbers show up here within a few hours.';box.append(e);}return box;}
+  const ul=document.createElement('ul');ul.style.cssText='margin:4px 0;padding-left:18px';for(const l of rep.lines){const li=document.createElement('li');li.textContent=l;ul.append(li);}box.append(ul);
+  if(rep.why?.length){const h=document.createElement('p');h.style.cssText='margin:6px 0 2px;font-weight:600';h.textContent='Why';box.append(h);const w=document.createElement('ul');w.style.cssText='margin:0;padding-left:18px';for(const l of rep.why){const li=document.createElement('li');li.textContent=l;w.append(li);}box.append(w);}
+  const v=document.createElement('p');const col={keep:'#00ffd1',wait:'#efd87a',tweak:'#efd87a',change:'#ff8a8a'}[rep.call]||'#00ffd1';v.style.cssText='margin:8px 0 0;padding:8px 10px;border-radius:10px;border-left:3px solid '+col+';background:rgba(255,255,255,.04)';
+  const vb=document.createElement('b');vb.textContent=({keep:'Keep boosting',wait:'Give it time',tweak:'Worth one more try',change:'Try a new clip'}[rep.call]||'Dev’s take')+'. ';v.append(vb,document.createTextNode(rep.verdict));box.append(v);
+  if(rep.finished&&(rep.call==='keep'||rep.call==='tweak')){const again=document.createElement('button');again.type='button';again.className='askLil';again.style.marginTop='8px';again.textContent='Boost again';
+    again.onclick=()=>{const d=box.parentElement?.querySelector('details');if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'center'});}};box.append(again);}
+  return box;
 }
 const COUNTRY_NAMES={US:'United States',GB:'UK',CA:'Canada',AU:'Australia',MX:'Mexico',BR:'Brazil',NG:'Nigeria',GH:'Ghana',ZA:'South Africa',JM:'Jamaica',DE:'Germany',FR:'France',NL:'Netherlands',ES:'Spain',IT:'Italy',CO:'Colombia',AR:'Argentina',CL:'Chile',PR:'Puerto Rico',DO:'Dominican Republic',IN:'India',PH:'Philippines',KE:'Kenya',SE:'Sweden',IE:'Ireland',NZ:'New Zealand',JP:'Japan',KR:'South Korea'};
 const countryList=c=>c.map(x=>COUNTRY_NAMES[x]||x).join(', ');

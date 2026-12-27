@@ -1,6 +1,7 @@
 import { db } from './_watch.js';
 import { stripe } from './_billing.js';
 import { bs } from './_social.js';
+import { sendCrewEmail, crewEmailHtml, SITE } from './_crew.js';
 
 // Ads (Dev): the artist picks a published Instagram post, a daily amount ($5–$100) and how many days (1–30), and pays
 // one all-in price up front (daily × days). StudioSound's share (ADS_FEE_PCT, 20%) is kept inside that price: the rest is
@@ -30,6 +31,22 @@ export function cleanLink(v) {
   if (!v) return null;
   try { const u = new URL(String(v).trim()); if (u.protocol !== 'https:' || u.href.length > 500 || /instagram\.com$/i.test(u.hostname)) throw 0; return u.href; }
   catch (e) { throw fail('Use the full https:// link to your music page.'); }
+}
+// tag the link so the music page's Google Analytics shows this traffic came from a StudioSound boost
+function tagLink(url, postId) {
+  if (!url) return null;
+  const u = new URL(url); if ([...u.searchParams.keys()].some(k => k.startsWith('utm_'))) return url;
+  u.searchParams.set('utm_source', 'instagram'); u.searchParams.set('utm_medium', 'paid_social'); u.searchParams.set('utm_campaign', 'studiosound_boost'); u.searchParams.set('utm_content', String(postId).slice(0, 8));
+  return u.href;
+}
+// The Stop One music pages carry this Meta pixel; once it's shared with our ad account, boosts optimize for real page visits
+// and count taps on the streaming buttons (StreamClick).
+export const PIXEL = () => process.env.META_PIXEL_ID || '872706318719781';
+let pixelCache = { at: 0, ok: false };
+export async function pixelReady() {
+  if (Date.now() - pixelCache.at < 30 * 60e3) return pixelCache.ok;
+  let ok = false; try { const l = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '/adspixels?fields=id&limit=100', null, 'GET'); ok = (l.data || []).some(p => p.id === PIXEL()); } catch (e) { ok = false; }
+  pixelCache = { at: Date.now(), ok }; return ok;
 }
 const ISO = /^[A-Z]{2}$/;
 export function cleanAudience(a) {
@@ -112,7 +129,8 @@ export async function graph(path, params = null, method = params ? 'POST' : 'GET
 const PERMISSION = e => e && e.meta && (/partner|branded|permission|not authorized|ad.?account.*access|sponsor/i.test(String(e.meta.msg || '') + ' ' + e.message) || [10, 200, 294].includes(e.meta.code));
 
 export async function campaigns(owner) {
-  return (await db(T + '?owner_id=eq.' + enc(owner) + '&status=neq.pending_payment&order=created_at.desc&limit=30&select=id,post_id,platform,daily_cents,days,budget_cents,fee_cents,total_cents,status,starts_at,ends_at,results,refunded_cents,error,created_at,link_url,targeting')) || [];
+  const rows = (await db(T + '?owner_id=eq.' + enc(owner) + '&status=neq.pending_payment&order=created_at.desc&limit=30&select=id,post_id,platform,daily_cents,days,budget_cents,fee_cents,total_cents,status,starts_at,ends_at,results,refunded_cents,error,created_at,link_url,targeting')) || [];
+  return rows.map(r => ({ ...r, report: boostReport(r, r.results) }));
 }
 
 // 1. checkout: a campaign row waiting for payment + a Stripe Checkout session for budget + fee
@@ -122,7 +140,7 @@ export async function startCheckout({ owner, email, customer, post, daily, days,
   if (post.status !== 'published' || !post.provider_id) throw fail('Boost a post after it’s live on Instagram.');
   const q = quote(daily, days);
   const { price_daily_cents, ...fields } = q;
-  const link_url = cleanLink(link), targeting = cleanAudience(audience) || await devAudience(owner);
+  const link_url = tagLink(cleanLink(link), post.id), targeting = cleanAudience(audience) || await devAudience(owner);
   const [row] = (await db(T, { method: 'POST', headers: { Prefer: 'return=representation' }, body: { owner_id: owner, post_id: post.id, platform: 'instagram', link_url, targeting, ...fields } })) || [];
   if (!row) throw fail('Couldn’t start that ad. Try again.', 503);
   const p = new URLSearchParams();
@@ -201,17 +219,18 @@ export async function partnerCreative(name, media, ig, link = null) {
 
 // campaign -> ad set -> ad. status PAUSED is the no-spend trial run.
 export async function buildAd({ name, daily_cents, start, end, creativeId, campaignId = null, status = 'ACTIVE', link = null, audience = null }) {
+  const pixel = link && /(^|\.)stoponeartists\.com$/i.test(new URL(link).hostname) && await pixelReady() ? PIXEL() : null;
   const aud = audience || { countries: ['US'], age_min: 18, age_max: 65 };
   const act = 'act_' + process.env.META_AD_ACCOUNT_ID;
   const campaign = campaignId ? { id: campaignId } : await graph(act + '/campaigns', { name, objective: link ? 'OUTCOME_TRAFFIC' : 'OUTCOME_ENGAGEMENT', status, special_ad_categories: [], is_adset_budget_sharing_enabled: false });
   try {
-  const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: daily_cents, billing_event: 'IMPRESSIONS', ...(link ? { optimization_goal: 'LINK_CLICKS', destination_type: 'WEBSITE' } : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),   // engagement on the post itself (else Meta asks for a website)
+  const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: daily_cents, billing_event: 'IMPRESSIONS', ...(link ? { optimization_goal: pixel ? 'LANDING_PAGE_VIEWS' : 'LINK_CLICKS', destination_type: 'WEBSITE' } : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),   // engagement on the post itself (else Meta asks for a website)
    
     bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status,
     targeting: { geo_locations: { countries: aud.countries }, age_min: Math.min(aud.age_min, 25), age_max: 65,   // with Advantage+ audience the hard limits stay wide; the artist's range goes in as a suggestion
       ...(aud.age_min > 18 || aud.age_max < 65 ? { age_range: [aud.age_min, aud.age_max] } : {}), ...(aud.interests && aud.interests.length ? { flexible_spec: [{ interests: aud.interests }] } : {}), publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story'], targeting_automation: { advantage_audience: 1 } } });
-  const ad = await graph(act + '/ads', { name, adset_id: adset.id, creative: { creative_id: creativeId }, status });
-  return { campaign, adset, ad };
+  const ad = await graph(act + '/ads', { name, adset_id: adset.id, creative: { creative_id: creativeId }, status, ...(pixel ? { tracking_specs: [{ 'action.type': ['offsite_conversion'], fb_pixel: [pixel] }] } : {}) });
+  return { campaign, adset, ad, pixel };
   } catch (e) { e.step = e.step || 'adset/ad'; if (!campaignId) { try { await graph(campaign.id, { status: 'DELETED' }); } catch (x) { /* best effort */ } } throw e; }   // don't leave a half-built campaign behind
 }
 
@@ -255,11 +274,73 @@ export async function refund(row, cents, reason) {
   return amount;
 }
 
+// ----- Results, in words a 16-year-old gets -----
+const num = n => Math.round(n).toLocaleString('en-US');
+const money = c => c < 100 ? Math.round(c) + '¢' : '$' + (c / 100).toFixed(2);
+const PLACE = { instagram_reels: 'Reels', reels: 'Reels', instagram_stories: 'Stories', story: 'Stories', feed: 'the feed', stream: 'the feed', explore: 'Explore', instagram_explore: 'Explore', instagram_profile_feed: 'profile pages' };
+const COUNTRY = { US: 'the US', GB: 'the UK', CA: 'Canada', AU: 'Australia', MX: 'Mexico', NG: 'Nigeria', GH: 'Ghana', ZA: 'South Africa', JM: 'Jamaica', DE: 'Germany', FR: 'France', BR: 'Brazil', PR: 'Puerto Rico', DO: 'the Dominican Republic', CO: 'Colombia' };
+async function readResults(row) {
+  const fields = 'impressions,reach,spend,clicks,inline_link_clicks,frequency,actions';
+  const one = async (extra = {}) => { const d = await graph(row.meta_ad_id + '/insights', { fields, date_preset: 'maximum', ...extra }, 'GET'); return d.data || []; };
+  const [all, byAge, byCountry, byPlace] = await Promise.all([one(), one({ breakdowns: 'age' }).catch(() => []), one({ breakdowns: 'country' }).catch(() => []), one({ breakdowns: 'platform_position' }).catch(() => [])]);
+  const x = all[0] || {};
+  const act = (r, k) => Number(((r.actions || []).find(a => a.action_type === k) || {}).value || 0);
+  const stream = r => (r.actions || []).filter(a => /custom/.test(a.action_type) && /stream/i.test(a.action_type) || a.action_type === 'offsite_conversion.fb_pixel_custom').reduce((n, a) => n + Number(a.value || 0), 0);
+  const taps = r => Number(r.inline_link_clicks || 0) || act(r, 'link_click');
+  const split = (rows, key) => rows.map(r => ({ k: String(r[key] || ''), taps: taps(r), views: Number(r.impressions || 0), spend_cents: Math.round(Number(r.spend || 0) * 100) })).filter(r => r.k).sort((a, b) => b.taps - a.taps || b.views - a.views).slice(0, 6);
+  return { impressions: Number(x.impressions || 0), reach: Number(x.reach || 0), spend_cents: Math.round(Number(x.spend || 0) * 100), clicks: Number(x.clicks || 0),
+    link_taps: taps(x), page_visits: act(x, 'landing_page_view'), stream_taps: stream(x), engagements: act(x, 'post_engagement'), likes: act(x, 'like') + act(x, 'post_reaction'),
+    frequency: Number(x.frequency || 0), by_age: split(byAge, 'age'), by_country: split(byCountry, 'country'), by_place: split(byPlace, 'platform_position'), at: new Date().toISOString() };
+}
+// the report card: what happened, why, and whether to keep going
+export function boostReport(row, r) {
+  if (!r || !r.impressions) return null;
+  const finished = row.status === 'completed' || (row.ends_at && Date.now() > Date.parse(row.ends_at));
+  const hours = row.starts_at ? (Math.min(Date.now(), Date.parse(row.ends_at || Date.now())) - Date.parse(row.starts_at)) / 36e5 : 0;
+  const link = !!row.link_url, taps = link ? (r.page_visits || r.link_taps) : (r.engagements || r.likes);
+  const rate = r.impressions ? taps / r.impressions : 0, per = taps ? r.spend_cents / taps : 0;
+  const oneIn = rate > 0 ? Math.max(1, Math.round(1 / rate)) : 0;
+  const lines = [num(r.reach) + ' people saw it' + (r.frequency >= 1.2 ? ' (about ' + r.frequency.toFixed(1) + ' times each)' : '') + '.'];
+  if (link) {
+    lines.push(num(taps) + ' ' + (r.page_visits ? 'opened your music page' : 'tapped through to your music page') + (oneIn ? ': about 1 in ' + num(oneIn) + ' people who saw it.' : '.'));
+    if (r.stream_taps) lines.push(num(r.stream_taps) + ' of them hit a streaming button.');
+  } else lines.push(num(taps) + ' likes, comments, shares and saves' + (oneIn ? ': about 1 in ' + num(oneIn) + ' people who saw it.' : '.'));
+  if (taps) lines.push('Each ' + (link ? 'visit' : 'action') + ' cost about ' + money(per) + ' (' + money(r.spend_cents) + ' spent so far).');
+  // grade: link taps ~1 in 100 is a normal result for music ads; engagement ~1 in 30
+  const good = link ? rate >= 0.012 && per <= 60 : rate >= 0.04, great = link ? rate >= 0.025 && per <= 30 : rate >= 0.08, weak = link ? rate < 0.006 || per > 120 : rate < 0.015;
+  const why = [];
+  const top = (list, label, name) => { if (!list || list.length < 2) return; const t = list.reduce((n, x) => n + (link ? x.taps : x.views), 0); const w = list[0]; const share = t ? (link ? w.taps : w.views) / t : 0; if (share >= 0.35) why.push(label(name(w.k), Math.round(share * 100))); };
+  top(r.by_place, (n, p) => n + ' did the most work: ' + p + '% of the ' + (link ? 'taps' : 'views') + '.', k => PLACE[k] || k.replace(/_/g, ' '));
+  top(r.by_age, (n, p) => 'People aged ' + n + ' were into it most (' + p + '%).', k => k.replace('-', '–'));
+  top(r.by_country, (n, p) => p + '% came from ' + n + '.', k => COUNTRY[k] || k);
+  if (great) why.unshift('The first seconds of the clip are stopping people from scrolling, which is the hardest part.');
+  let call, verdict;
+  if (hours < 20 || r.impressions < 800) { call = 'wait'; verdict = 'Too early to call. Meta spends the first day learning who likes it, so give it at least 24 hours.'; }
+  else if (great || good) { call = 'keep'; verdict = (great ? 'This is working really well. ' : 'This is working. ') + 'Keep boosting: more budget should bring more ' + (link ? 'listeners' : 'fans') + ' at about the same price.' + (r.frequency > 3 ? ' People are seeing it a lot, so add a fresh clip or new countries next time.' : ''); }
+  else if (weak) { call = 'change'; verdict = 'Pause this one and try a different clip. The first 2 seconds have to grab people. Your post with the most organic views is the best bet.'; }
+  else { call = 'tweak'; verdict = 'It’s okay, not great. Run it once more' + (r.by_place && r.by_place[0] ? ' and lean into ' + (PLACE[r.by_place[0].k] || 'what worked') : '') + ', or try a shorter, punchier clip.'; }
+  return { headline: finished ? 'Your boost finished' : 'Your boost is running', lines, why: why.slice(0, 3), call, verdict, finished };
+}
+async function emailReport(row, r) {
+  const rep = boostReport({ ...row, status: 'completed' }, r); if (!rep) return;
+  const [t] = (await db('ss_inbox_threads?owner_id=eq.' + enc(row.owner_id) + '&select=owner_id,email,reply_key')) || [];
+  if (!t || !t.email) return;
+  const sections = [{ who: 'dev', lines: [...rep.lines, ...rep.why.map(w => 'Why: ' + w), rep.verdict] }];
+  const content = { title: 'Your boost results', intro: 'Here’s how your Instagram boost did, in plain words.', sections, links: [{ label: 'Open Dev’s desk', url: SITE + '/app.html#my-studio' }] };
+  const text = [content.intro, '', ...sections[0].lines].join('\n');
+  try { await sendCrewEmail(t, { subject: 'Your boost results: ' + rep.lines[1].replace(/:.*$/, ''), html: crewEmailHtml({ ...content, owner: t.owner_id }), text, key: 'boost-report-' + row.id }); } catch (e) { console.error('boost report email', e.message); }
+}
+
 // every 10 minutes: launch paid boosts that are waiting (e.g. Meta still processing the video)
 export async function adsLaunchPending() {
   if (!adsReady()) return 0;
   const rows = (await db(T + '?status=eq.paid&limit=10&select=*')) || [];
   let n = 0; for (const row of rows) { try { if ((await launch(row)) === 'active') n++; } catch (e) { console.error('ads pending', row.id, e.message); } }
+  // and keep running boosts' numbers fresh (hourly)
+  const live = (await db(T + '?status=eq.active&limit=20&select=*')) || [];
+  for (const row of live.filter(r => !r.results || !r.results.at || Date.now() - Date.parse(r.results.at) > 55 * 60e3).slice(0, 6)) {
+    try { const results = await readResults(row); await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { results, updated_at: new Date().toISOString() } }); } catch (e) { console.error('ads refresh', row.id, e.message); }
+  }
   return n;
 }
 
@@ -276,16 +357,14 @@ export async function adsTick() {
         if ((await launch(row)) === 'active') report.launched++;
         continue;
       }
-      const ins = await graph(row.meta_ad_id + '/insights', { fields: 'impressions,reach,spend,clicks,actions', date_preset: 'maximum' }, 'GET');
-      const x = (ins.data && ins.data[0]) || {};
-      const act = k => Number(((x.actions || []).find(a => a.action_type === k) || {}).value || 0);
-      const results = { impressions: Number(x.impressions || 0), reach: Number(x.reach || 0), spend_cents: Math.round(Number(x.spend || 0) * 100), clicks: Number(x.clicks || 0), engagements: act('post_engagement'), likes: act('like') + act('post_reaction'), at: new Date().toISOString() };
+      const results = await readResults(row);
       await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { results, updated_at: new Date().toISOString() } });
       report.updated++;
       if (row.ends_at && Date.now() > Date.parse(row.ends_at) + 6 * 3600e3) {   // finished (plus a few hours for Meta's numbers to settle)
         await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { status: 'completed' } });
         const unspent = row.budget_cents - results.spend_cents;
         if (unspent >= 100) { await refund({ ...row, status: 'completed' }, unspent, 'Unspent ad budget'); report.refunded++; }
+        await emailReport(row, results);
         report.completed++;
       }
     } catch (e) { console.error('ads tick', row.id, e.message); }
