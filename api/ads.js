@@ -41,7 +41,7 @@ export default async function handler(req, res) {
         const start = new Date(Date.now() + 3600e3), end = new Date(start.getTime() + 864e5);
         const built = await buildAd({ name: 'StudioSound check · paused', daily_cents: 400, start, end, creativeId: out.creative.id, status: 'PAUSED', link: b.link ? cleanLink(b.link) : null, audience: { countries: ['US', 'GB'], age_min: 18, age_max: 34, interests: (out.fans && out.fans.interests) || [] } });
         let deleted = false; try { await graph(built.campaign.id, { status: 'DELETED' }); deleted = true; } catch (e) { /* left paused */ }
-        return { campaign: built.campaign.id, adset: built.adset.id, ad: built.ad.id, deleted };
+        return { campaign: built.campaign.id, adset: built.adset.id, ad: built.ad.id, pixel: built.pixel || null, deleted };
       });
       if (b.preflight === 'full') await tryit('cleanup', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '/campaigns?fields=id,name,effective_status&limit=50'); let n = 0;
         for (const c of d.data || []) if (c.name === 'StudioSound check · paused' && c.effective_status !== 'DELETED') { try { await graph(c.id, { status: 'DELETED' }); n++; } catch (e) { /* skip */ } } return n; });
