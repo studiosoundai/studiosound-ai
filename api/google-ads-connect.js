@@ -1,5 +1,5 @@
 import { resolveAccount, isOps } from './_usage.js';
-import { gadsConfigured, consentUrl, readState, exchangeCode, saveAuth, authInfo, gads, gaql, CID, LOGIN_CID, GADS_VERSION } from './_gads.js';
+import { gadsConfigured, gadsReady, serviceAccountEmail, consentUrl, readState, exchangeCode, saveAuth, authInfo, gads, gaql, CID, LOGIN_CID, GADS_VERSION } from './_gads.js';
 
 // Team-only: connect StudioSound's Google Ads account once (YouTube boosts run through it).
 // POST { action: 'start' } -> { url }  (open it, sign in with the Google account that owns the StudioSound Ads manager account)
@@ -27,6 +27,12 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const q = req.query || {};
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      if (q.status) {   // public yes/no health check: no ids, names or tokens
+        res.setHeader('Content-Type', 'application/json');
+        const out = { ready: gadsReady(), service_account: !!serviceAccountEmail() };
+        if (out.ready) { try { const [r] = await gaql('SELECT customer.status FROM customer LIMIT 1'); out.reachable = !!r; out.status = r && r.customer && r.customer.status; } catch (e) { out.reachable = false; out.error = String(e.message).slice(0, 160); } }
+        return res.status(200).send(JSON.stringify(out));
+      }
       if (q.error) return res.status(400).send(page('Not connected', 'Google said: ' + esc(q.error) + '. Try again from the team page.'));
       if (!q.code && !q.state) {   // start page: uses your StudioSound sign-in in this browser, then sends you to Google
         return res.status(200).send(page('Connect Google Ads', '<span id="m">Checking your StudioSound sign-in…</span>' + START_SCRIPT));
@@ -49,7 +55,8 @@ export default async function handler(req, res) {
       return res.json({ url: consentUrl(a.user.id) });
     }
     if (b.action === 'check') {
-      const out = { configured: gadsConfigured(), version: GADS_VERSION(), manager: LOGIN_CID(), account: CID(), connection: await authInfo().catch(() => null) };
+      const sa = serviceAccountEmail();
+      const out = { configured: gadsReady(), service_account: sa, version: GADS_VERSION(), manager: LOGIN_CID(), account: CID(), connection: sa ? 'service account' : await authInfo().catch(() => null) };
       const tryit = async (k, fn) => { try { out[k] = await fn(); } catch (e) { out[k] = { error: String(e.message || e).slice(0, 240), detail: e.detail || undefined }; } };
       if (out.connection) {
         await tryit('accessible', async () => (await gads('customers:listAccessibleCustomers', null, 'GET', null)).resourceNames);

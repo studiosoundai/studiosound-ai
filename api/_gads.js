@@ -12,6 +12,25 @@ const digits = v => String(v || '').replace(/\D/g, '');
 export const LOGIN_CID = () => digits(process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID || '7835148893');
 export const CID = () => digits(process.env.GOOGLE_ADS_CUSTOMER_ID || '3156524509');
 export const gadsConfigured = () => !!(process.env.GOOGLE_ADS_CLIENT_ID && process.env.GOOGLE_ADS_CLIENT_SECRET);
+// Preferred: a service account of the StudioSound Ads Cloud project, added as a user in the Google Ads manager account.
+// Env GOOGLE_ADS_SERVICE_ACCOUNT_JSON = the whole JSON key file. No human sign-in, nothing expires.
+function serviceAccount() {
+  const raw = process.env.GOOGLE_ADS_SERVICE_ACCOUNT_JSON; if (!raw) return null;
+  try { const k = JSON.parse(raw.trim().startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8')); return k.client_email && k.private_key ? k : null; } catch (e) { return null; }
+}
+export const serviceAccountEmail = () => (serviceAccount() || {}).client_email || null;
+async function serviceToken() {
+  const k = serviceAccount(); const now = Math.floor(Date.now() / 1000);
+  const enc = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const unsigned = enc({ alg: 'RS256', typ: 'JWT' }) + '.' + enc({ iss: k.client_email, scope: SCOPE, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 });
+  const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(k.private_key, 'base64url');
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: unsigned + '.' + sig }), signal: AbortSignal.timeout(20000) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('Google service account: ' + (d.error_description || d.error || r.status));
+  return d;
+}
+export const gadsReady = () => !!serviceAccount() || gadsConfigured();
 
 const secret = () => process.env.CRON_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 export function stateFor(uid) {
@@ -49,6 +68,7 @@ export async function authInfo() {
 let cached = { token: null, until: 0 };
 async function accessToken() {
   if (cached.token && Date.now() < cached.until) return cached.token;
+  if (serviceAccount()) { const d = await serviceToken(); cached = { token: d.access_token, until: Date.now() + Math.max(60, (d.expires_in || 3600) - 120) * 1000 }; return cached.token; }
   const [row] = (await db('google_ads_auth?id=eq.1&select=refresh_token')) || [];
   if (!row || !row.refresh_token) throw Object.assign(new Error('Google Ads isn’t connected yet.'), { status: 409 });
   const d = await tokenCall({ refresh_token: row.refresh_token, grant_type: 'refresh_token' });
