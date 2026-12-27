@@ -3,6 +3,8 @@ import { db } from './_watch.js';
 import { profile } from './_billing.js';
 import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph, brandIds, partnerMedia, partnerCreative, buildAd, devAudience, cleanLink, fanSignals } from './_ads.js';
 import { isOps, isFounder } from './_usage.js';
+import { gadsReady } from './_gads.js';
+import { ytVideoId, ytVideoInfo } from './_ytads.js';
 
 // Ads on Dev's desk. POST { action: 'list' } -> { ready, feePct, campaigns }
 //                  POST { action: 'quote', daily, days } -> { budget_cents, fee_cents, total_cents, ... }
@@ -54,6 +56,27 @@ export default async function handler(req, res) {
       return res.json(await fanSignals(b.artist, b.song, b.genre, b.caption));
     }
     if (b.action === 'quote') return res.json(quote(b.daily, b.days));
+    // YouTube boosts: the artist's videos Dev can boost (connected channel's top videos + uploads through Dev), best first
+    if (b.action === 'yt_videos') {
+      const out = [], seen = new Set();
+      const [snap] = (await db('youtube_snapshots?user_id=eq.' + encodeURIComponent(owner) + '&order=taken_on.desc&limit=1&select=data').catch(() => null)) || [];
+      for (const v of ((snap && snap.data && snap.data.top_videos) || [])) if (v.id && !seen.has(v.id)) { seen.add(v.id); out.push({ id: v.id, title: v.title, views: v.views || 0, watched: v.avg_percent_watched || 0, seconds: v.seconds || 0, source: 'channel' }); }
+      const ups = (await db('workspace_youtube_uploads?owner_id=eq.' + encodeURIComponent(owner) + '&video_id=not.is.null&order=created_at.desc&limit=10&select=video_id,payload,privacy').catch(() => null)) || [];
+      for (const u of ups) if (!seen.has(u.video_id) && u.privacy !== 'private') { seen.add(u.video_id); out.push({ id: u.video_id, title: (u.payload && u.payload.snippet && u.payload.snippet.title) || 'Your upload', views: 0, watched: 0, source: 'upload' }); }
+      // Dev's pick: what already holds attention (views weighted by how much of it people watch)
+      for (const v of out) v.score = Math.round((v.views || 1) * (0.5 + (v.watched || 30) / 100));
+      out.sort((a, b2) => b2.score - a.score);
+      return res.json({ ready: gadsReady(), min_daily: 7, videos: out.slice(0, 12), pick: out[0] ? out[0].id : null });
+    }
+    if (b.action === 'checkout' && b.platform === 'youtube') {
+      if (!canAct(w) || w.actingAs) return res.status(403).json({ error: w.actingAs ? 'The artist pays for their own ads. Ask them to boost it from their account.' : managerDenied });
+      if (!gadsReady()) return res.status(409).json({ error: 'YouTube boosts aren’t switched on yet.' });
+      const id = ytVideoId(b.video);
+      if (!id) return res.status(400).json({ error: 'Paste a YouTube link, or pick one of your videos.' });
+      const video = await ytVideoInfo(id);
+      const me = await profile(owner, 'stripe_customer');
+      return res.json(await startCheckout({ owner, email: w.accountEmail, customer: me && me.stripe_customer, video, yt: { artist: b.artist, song: b.song, fans: b.fans, logo: b.logo }, daily: b.daily, days: b.days, site: SITE, link: b.link, audience: b.audience }));
+    }
     if (b.action === 'checkout') {
       if (!canAct(w) || w.actingAs) return res.status(403).json({ error: w.actingAs ? 'The artist pays for their own ads. Ask them to boost it from their account.' : managerDenied });
       if (!adsReady()) return res.status(409).json({ error: 'Ads aren’t switched on yet.' });

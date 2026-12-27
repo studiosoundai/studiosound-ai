@@ -3,7 +3,7 @@ import { gads, gaql, CID } from './_gads.js';
 
 // YouTube boosts: a Demand Gen video ad in StudioSound's own Google Ads account (StudioSound Ads), YouTube placements only
 // (Shorts, in-feed, in-stream), sending people to the artist's music page. validateOnly = Google checks everything, nothing is saved.
-const fail = (m, status = 400) => Object.assign(new Error(m), { status });
+const fail = (m, status = 400) => Object.assign(new Error(m), { status, httpStatus: status });
 const cust = () => 'customers/' + CID();
 
 export function ytVideoId(v) {

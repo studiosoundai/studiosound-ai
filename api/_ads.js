@@ -2,6 +2,8 @@ import { db } from './_watch.js';
 import { stripe } from './_billing.js';
 import { bs } from './_social.js';
 import { sendCrewEmail, crewEmailHtml, SITE } from './_crew.js';
+import { gadsReady } from './_gads.js';
+import { buildYouTubeAd, ytResults, ytCopy, videoKey } from './_ytads.js';
 
 // Ads (Dev): the artist picks a published Instagram post, a daily amount ($5–$100) and how many days (1–30), and pays
 // one all-in price up front (daily × days). StudioSound's share (ADS_FEE_PCT, 20%) is kept inside that price: the rest is
@@ -18,9 +20,11 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { http
 export const FEE_PCT = () => Math.min(50, Math.max(0, Number(process.env.ADS_FEE_PCT || 20)));
 export const adsReady = () => !!(process.env.META_ADS_TOKEN && /^\d+$/.test(process.env.META_AD_ACCOUNT_ID || '') && /^\d+$/.test(process.env.META_PAGE_ID || ''));
 
-export function quote(daily, days) {
-  const d = Math.round(Number(daily) * 100), n = Math.round(Number(days));
-  if (!(d >= 500 && d <= 10000)) throw fail('Pick a daily budget between $5 and $100.');
+// YouTube (Google Demand Gen) needs at least $5 a day reaching the ad, so YouTube boosts start at $7 a day
+export const MIN_DAILY = platform => platform === 'youtube' ? 700 : 500;
+export function quote(daily, days, platform = 'instagram') {
+  const d = Math.round(Number(daily) * 100), n = Math.round(Number(days)), min = MIN_DAILY(platform);
+  if (!(d >= min && d <= 10000)) throw fail('Pick a daily budget between $' + min / 100 + ' and $100.');
   if (!(n >= 1 && n <= 30)) throw fail('Run it for 1 to 30 days.');
   const adDaily = Math.round(d * (100 - FEE_PCT()) / 100), total = d * n, budget = adDaily * n;
   return { daily_cents: d, days: n, budget_cents: budget, fee_cents: total - budget, total_cents: total, price_daily_cents: d, ad_daily_cents: adDaily };
@@ -134,14 +138,29 @@ export async function campaigns(owner) {
 }
 
 // 1. checkout: a campaign row waiting for payment + a Stripe Checkout session for budget + fee
-export async function startCheckout({ owner, email, customer, post, daily, days, site, link, audience }) {
-  if (!post || post.owner_id !== owner) throw fail('Pick one of your posts.', 404);
-  if (post.platform !== 'instagram') throw fail('Ads run on Instagram posts for now.');
-  if (post.status !== 'published' || !post.provider_id) throw fail('Boost a post after it’s live on Instagram.');
-  const q = quote(daily, days);
+// video: { id, title } for a YouTube boost (no Instagram post); yt: { artist, song, fans: [names], logo }
+export async function startCheckout({ owner, email, customer, post, video, yt = {}, daily, days, site, link, audience }) {
+  const platform = video ? 'youtube' : 'instagram';
+  if (!video) {
+    if (!post || post.owner_id !== owner) throw fail('Pick one of your posts.', 404);
+    if (post.platform !== 'instagram') throw fail('Ads run on Instagram posts for now.');
+    if (post.status !== 'published' || !post.provider_id) throw fail('Boost a post after it’s live on Instagram.');
+  }
+  const q = quote(daily, days, platform);
   const { price_daily_cents, ad_daily_cents, ...fields } = q;
-  const link_url = tagLink(cleanLink(link), post.id), targeting = cleanAudience(audience) || await devAudience(owner);
-  const [row] = (await db(T, { method: 'POST', headers: { Prefer: 'return=representation' }, body: { owner_id: owner, post_id: post.id, platform: 'instagram', link_url, targeting, ...fields } })) || [];
+  const postId = video ? videoKey(video.id) : post.id;
+  const link_url = tagLink(cleanLink(link), postId);
+  let targeting = cleanAudience(audience) || await devAudience(owner);
+  if (video) {
+    if (!link_url) throw fail('Add the link to your music page: YouTube boosts send people there.');
+    const fans = (Array.isArray(yt.fans) ? yt.fans : []).map(x => String(x).slice(0, 60)).filter(Boolean).slice(0, 10);
+    const logo = /^https:\/\/[^\s]{5,500}$/.test(String(yt.logo || '')) ? yt.logo : null;
+    targeting = { ...targeting, yt: { video_id: video.id, title: String(video.title || '').slice(0, 120), artist: String(yt.artist || '').slice(0, 60), song: String(yt.song || '').slice(0, 80), fans, logo } };
+    // Google checks the whole ad before the artist pays (nothing is saved or spent)
+    try { await buildYouTubeAd({ name: 'StudioSound check', videoId: video.id, link: link_url, dailyCents: q.ad_daily_cents, days: q.days, audience: targeting, fans, copy: ytCopy({ ...targeting.yt, title: targeting.yt.title }), logoUrl: logo, validateOnly: true }); }
+    catch (e) { console.error('yt preflight', e.message); throw fail('YouTube won’t accept this ad yet: ' + String(e.message).slice(0, 160)); }
+  }
+  const [row] = (await db(T, { method: 'POST', headers: { Prefer: 'return=representation' }, body: { owner_id: owner, post_id: postId, platform, link_url, targeting, ...fields } })) || [];
   if (!row) throw fail('Couldn’t start that ad. Try again.', 503);
   const p = new URLSearchParams();
   p.append('mode', 'payment');
@@ -149,8 +168,8 @@ export async function startCheckout({ owner, email, customer, post, daily, days,
   p.append('client_reference_id', owner);
   p.append('line_items[0][price_data][currency]', 'usd');
   p.append('line_items[0][price_data][unit_amount]', String(q.total_cents));
-  p.append('line_items[0][price_data][product_data][name]', `Instagram boost: $${(price_daily_cents / 100).toFixed(0)}/day for ${q.days} day${q.days === 1 ? '' : 's'}`);
-  p.append('line_items[0][price_data][product_data][description]', 'Your post promoted as an Instagram ad. If it can’t run, you’re refunded in full.');
+  p.append('line_items[0][price_data][product_data][name]', `${video ? 'YouTube' : 'Instagram'} boost: $${(price_daily_cents / 100).toFixed(0)}/day for ${q.days} day${q.days === 1 ? '' : 's'}`);
+  p.append('line_items[0][price_data][product_data][description]', video ? 'Your video promoted on YouTube. If it can’t run, you’re refunded in full.' : 'Your post promoted as an Instagram ad. If it can’t run, you’re refunded in full.');
   p.append('line_items[0][quantity]', '1');
   for (const [k, v] of Object.entries({ user_id: owner, kind: 'ads', campaign_id: row.id })) p.append('metadata[' + k + ']', v);
   p.append('payment_intent_data[metadata][kind]', 'ads');
@@ -235,7 +254,26 @@ export async function buildAd({ name, daily_cents, start, end, creativeId, campa
 }
 
 // 3. launch on Meta: campaign -> ad set (daily budget, start now, end after N days) -> partnership creative -> ad
+// YouTube: build the live ad in StudioSound Ads (Google)
+async function launchYouTube(row) {
+  if (!gadsReady() || row.status !== 'paid') return row.status;
+  const attempts = (row.attempts || 0) + 1, t = row.targeting || {}, y = t.yt || {};
+  const patch = body => db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { ...body, attempts, updated_at: new Date().toISOString() } });
+  try {
+    const args = { name: 'StudioSound · ' + row.id.slice(0, 8), videoId: y.video_id, link: row.link_url, dailyCents: adDaily(row), days: row.days, audience: t, fans: y.fans || [], copy: ytCopy(y), logoUrl: y.logo };
+    let built; try { built = await buildYouTubeAd(args); } catch (e) { if (!(y.fans || []).length) throw e; built = await buildYouTubeAd({ ...args, fans: [] }); }   // the fan audience is a bonus, never a blocker
+    await patch({ status: 'active', meta_campaign_id: built.campaign, meta_adset_id: built.adGroup, meta_ad_id: built.ad, starts_at: built.start.toISOString(), ends_at: built.end.toISOString(), targeting: { ...t, geo: built.geo }, error: null });
+    return 'active';
+  } catch (e) {
+    const transient = /RESOURCE_TEMPORARILY|INTERNAL|DEADLINE|UNAVAILABLE|timeout|fetch failed/i.test(e.message) || (e.status >= 500);
+    if (transient && attempts < 6) await patch({ error: e.message });
+    else { await patch({ status: 'failed', error: String(e.message).slice(0, 300) }); await refund(row, row.total_cents, 'YouTube couldn’t run this ad'); }
+    return 'error';
+  }
+}
+
 export async function launch(row) {
+  if (row.platform === 'youtube') return launchYouTube(row);
   if (!adsReady() || !['paid', 'needs_permission'].includes(row.status)) return row.status;
   const act = 'act_' + process.env.META_AD_ACCOUNT_ID, attempts = (row.attempts || 0) + 1;
   const patch = body => db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { ...body, attempts, updated_at: new Date().toISOString() } });
@@ -283,6 +321,7 @@ const money = c => c < 100 ? Math.round(c) + '¢' : '$' + (c / 100).toFixed(2);
 const PLACE = { instagram_reels: 'Reels', reels: 'Reels', instagram_stories: 'Stories', story: 'Stories', feed: 'the feed', stream: 'the feed', explore: 'Explore', instagram_explore: 'Explore', instagram_profile_feed: 'profile pages' };
 const COUNTRY = { US: 'the US', GB: 'the UK', CA: 'Canada', AU: 'Australia', MX: 'Mexico', NG: 'Nigeria', GH: 'Ghana', ZA: 'South Africa', JM: 'Jamaica', DE: 'Germany', FR: 'France', BR: 'Brazil', PR: 'Puerto Rico', DO: 'the Dominican Republic', CO: 'Colombia' };
 async function readResults(row) {
+  if (row.platform === 'youtube') return ytResults(row.meta_campaign_id, (row.targeting || {}).geo || {});
   const fields = 'impressions,reach,spend,clicks,inline_link_clicks,frequency,actions';
   const one = async (extra = {}) => { const d = await graph(row.meta_ad_id + '/insights', { fields, date_preset: 'maximum', ...extra }, 'GET'); return d.data || []; };
   const [all, byAge, byCountry, byPlace] = await Promise.all([one(), one({ breakdowns: 'age' }).catch(() => []), one({ breakdowns: 'country' }).catch(() => []), one({ breakdowns: 'platform_position' }).catch(() => [])]);
@@ -303,14 +342,17 @@ export function boostReport(row, r) {
   const link = !!row.link_url, taps = link ? (r.page_visits || r.link_taps) : (r.engagements || r.likes);
   const rate = r.impressions ? taps / r.impressions : 0, per = taps ? r.spend_cents / taps : 0;
   const oneIn = rate > 0 ? Math.max(1, Math.round(1 / rate)) : 0;
-  const lines = [num(r.reach) + ' people saw it' + (r.frequency >= 1.2 ? ' (about ' + r.frequency.toFixed(1) + ' times each)' : '') + '.'];
+  const yt = row.platform === 'youtube';
+  const lines = [yt ? 'Your video was shown ' + num(r.impressions) + ' times on YouTube' + (r.video_views ? ', and ' + num(r.video_views) + ' people watched it' : '') + '.'
+    : num(r.reach) + ' people saw it' + (r.frequency >= 1.2 ? ' (about ' + r.frequency.toFixed(1) + ' times each)' : '') + '.'];
   if (link) {
-    lines.push(num(taps) + ' ' + (r.page_visits ? 'opened your music page' : 'tapped through to your music page') + (oneIn ? ': about 1 in ' + num(oneIn) + ' people who saw it.' : '.'));
+    lines.push(num(taps) + ' ' + (r.page_visits ? 'opened your music page' : 'tapped through to your music page') + (oneIn ? ': about 1 in ' + num(oneIn) + (yt ? ' times it was shown.' : ' people who saw it.') : '.'));
     if (r.stream_taps) lines.push(num(r.stream_taps) + ' of them hit a streaming button.');
   } else lines.push(num(taps) + ' likes, comments, shares and saves' + (oneIn ? ': about 1 in ' + num(oneIn) + ' people who saw it.' : '.'));
   if (taps) lines.push('Each ' + (link ? 'visit' : 'action') + ' cost about ' + money(per) + ' (' + money(r.spend_cents) + ' spent so far).');
   // grade: link taps ~1 in 100 is a normal result for music ads; engagement ~1 in 30
-  const good = link ? rate >= 0.012 && per <= 60 : rate >= 0.04, great = link ? rate >= 0.025 && per <= 30 : rate >= 0.08, weak = link ? rate < 0.006 || per > 120 : rate < 0.015;
+  // YouTube taps run lower than Instagram's, so its bar is lower
+  const good = yt ? rate >= 0.006 && per <= 60 : link ? rate >= 0.012 && per <= 60 : rate >= 0.04, great = yt ? rate >= 0.012 && per <= 35 : link ? rate >= 0.025 && per <= 30 : rate >= 0.08, weak = yt ? rate < 0.003 || per > 120 : link ? rate < 0.006 || per > 120 : rate < 0.015;
   const why = [];
   const top = (list, label, name) => { if (!list || list.length < 2) return; const t = list.reduce((n, x) => n + (link ? x.taps : x.views), 0); const w = list[0]; const share = t ? (link ? w.taps : w.views) / t : 0; if (share >= 0.35) why.push(label(name(w.k), Math.round(share * 100))); };
   top(r.by_place, (n, p) => n + ' did the most work: ' + p + '% of the ' + (link ? 'taps' : 'views') + '.', k => PLACE[k] || k.replace(/_/g, ' '));
