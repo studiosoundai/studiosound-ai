@@ -63,7 +63,7 @@ export function ytCopy({ artist, song, title }) {
     descriptions: [cut(`Listen to ${s ? '“' + s + '”' : 'the new release'} on Spotify, Apple Music and more.`, 90), cut(title ? `From the video: ${title}` : `New music from ${a}.`, 90)],
   };
 }
-const nyDate = d => new Date(d).toLocaleString('sv-SE', { timeZone: 'America/New_York' }).slice(0, 19);
+const nyDay = d => new Date(d).toLocaleString('sv-SE', { timeZone: 'America/New_York' }).slice(0, 10);
 
 // People who searched for similar artists on Google and YouTube (works for mid-size artists too, unlike Meta's interest list)
 async function searchAudience(name, terms, validateOnly) {
@@ -84,11 +84,12 @@ export async function buildYouTubeAd({ name, videoId, link, dailyCents, days, st
   let aud = null; try { aud = await searchAudience(name, fans, validateOnly); } catch (e) { aud = { error: String(e.message).slice(0, 160) }; }   // optional: Google's own targeting still runs without it
   const logo = (await logoBytes(logoUrl)).toString('base64');
   const budget = tmp('campaignBudgets'), campaign = tmp('campaigns'), adGroup = tmp('adGroups'), video = tmp('assets'), logoAsset = tmp('assets');
-  const startAt = start || new Date(Date.now() + 15 * 60e3), endAt = new Date(startAt.getTime() + days * 864e5);
+  // starts now; ends at midnight (New York) of its last day: today counts as day one, so it can't spend more than days x daily
+  const startAt = start || new Date(), endAt = new Date(startAt.getTime() + (days - 1) * 864e5);
   const ops = [
     { campaignBudgetOperation: { create: { resourceName: budget, name: name + ' budget', amountMicros: String(dailyCents * 10000), deliveryMethod: 'STANDARD', explicitlyShared: false } } },
     { campaignOperation: { create: { resourceName: campaign, name, status, advertisingChannelType: 'DEMAND_GEN', campaignBudget: budget, targetSpend: {},
-      startDateTime: nyDate(startAt), endDateTime: nyDate(endAt), containsEuPoliticalAdvertising: 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING' } } },
+      endDateTime: nyDay(endAt) + ' 23:59:59', containsEuPoliticalAdvertising: 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING' } } },
     { adGroupOperation: { create: { resourceName: adGroup, campaign, name: name + ' YouTube', status: 'ENABLED',
       demandGenAdGroupSettings: { channelControls: { selectedChannels: { gmail: false, discover: false, display: false, youtubeInFeed: true, youtubeInStream: true, youtubeShorts: true } } } } } },
     ...Object.values(geo).map(g => ({ adGroupCriterionOperation: { create: { adGroup, status: 'ENABLED', location: { geoTargetConstant: g } } } })),
@@ -102,7 +103,7 @@ export async function buildYouTubeAd({ name, videoId, link, dailyCents, days, st
   const d = await gads(c + '/googleAds:mutate', { mutateOperations: ops, validateOnly, partialFailure: false });
   if (validateOnly) return { ok: true, countries: Object.keys(geo), fans: aud && (aud.checked || aud.terms) || [], fan_error: aud && aud.error };
   const rn = k => ((d.mutateOperationResponses || []).find(r => r[k]) || {})[k]?.resourceName;
-  return { campaign: rn('campaignResult'), adGroup: rn('adGroupResult'), ad: rn('adGroupAdResult'), geo, start: startAt, end: endAt, audience: aud && aud.audience };
+  return { campaign: rn('campaignResult'), adGroup: rn('adGroupResult'), ad: rn('adGroupAdResult'), geo, start: startAt, end: new Date(nyDay(endAt) + 'T23:59:59-05:00'), audience: aud && aud.audience };
 }
 
 // Results by campaign, in the same shape the report reads
