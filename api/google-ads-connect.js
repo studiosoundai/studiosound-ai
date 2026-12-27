@@ -18,6 +18,9 @@ export default async function handler(req, res) {
       const q = req.query || {};
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       if (q.error) return res.status(400).send(page('Not connected', 'Google said: ' + esc(q.error) + '. Try again from the team page.'));
+      if (!q.code && !q.state) {   // start page: uses your StudioSound sign-in in this browser, then sends you to Google
+        return res.status(200).send(page('Connect Google Ads', '<span id="m">Opening Google…</span><script>(async()=>{const m=document.getElementById("m");try{const k=Object.keys(localStorage).find(x=>/^sb-.*-auth-token$/.test(x));const t=k&&JSON.parse(localStorage.getItem(k)).access_token;if(!t){m.textContent="Sign in to StudioSound as the team account first, then open this page again.";return;}const r=await fetch("/api/google-ads-connect",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+t},body:JSON.stringify({action:"start"})});const d=await r.json();if(!r.ok){m.textContent=d.error||"Could not start.";return;}location.href=d.url;}catch(e){m.textContent="Could not start: "+e.message;}})();</script>'));
+      }
       const uid = readState(q.state);
       if (!uid || !q.code) return res.status(400).send(page('Link expired', 'Start the Google Ads connection again from the team page.'));
       const t = await exchangeCode(String(q.code));
