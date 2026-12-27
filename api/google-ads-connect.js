@@ -9,6 +9,16 @@ const page = (title, text) => `<!doctype html><meta name="viewport" content="wid
 <body style="font-family:system-ui,sans-serif;background:#0b0b0d;color:#f2f2f2;display:grid;place-items:center;min-height:100vh;margin:0">
 <div style="max-width:440px;padding:28px;border:1px solid #2a2a2e;border-radius:16px"><h2 style="margin:0 0 10px">${title}</h2><p style="color:#bbb;line-height:1.5">${text}</p>
 <p><a href="/app.html" style="color:#00ffd1">Back to StudioSound</a></p></div></body>`;
+// start page: refreshes your StudioSound session (same sign-in as the app), checks it's the team account, then opens Google
+const START_SCRIPT = `<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>(async()=>{const m=document.getElementById("m");
+try{const sb=supabase.createClient("https://ewkuvwokbyioqxnrzqbu.supabase.co","sb_publishable_nwQuhWEaNLUUVYrMk9hufQ_8EnJ8e84");
+const {data}=await sb.auth.getSession();const s=data&&data.session;
+if(!s){m.innerHTML="You’re not signed in to StudioSound in this browser. <a style=\\"color:#00ffd1\\" href=\\"/app.html\\">Sign in as thestudiosoundai@gmail.com</a>, then open this page again.";return;}
+const who=(s.user&&s.user.email)||"";
+const r=await fetch("/api/google-ads-connect",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+s.access_token},body:JSON.stringify({action:"start"})});
+const d=await r.json().catch(()=>({}));
+if(!r.ok){m.textContent=(r.status===403?"You’re signed in as "+who+". Sign out and sign in as thestudiosoundai@gmail.com, then open this page again.":(d.error||"Could not start."));return;}
+m.textContent="Opening Google…";location.href=d.url;}catch(e){m.textContent="Could not start: "+e.message;}})();</script>`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export default async function handler(req, res) {
@@ -19,7 +29,7 @@ export default async function handler(req, res) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       if (q.error) return res.status(400).send(page('Not connected', 'Google said: ' + esc(q.error) + '. Try again from the team page.'));
       if (!q.code && !q.state) {   // start page: uses your StudioSound sign-in in this browser, then sends you to Google
-        return res.status(200).send(page('Connect Google Ads', '<span id="m">Opening Google…</span><script>(async()=>{const m=document.getElementById("m");try{const k=Object.keys(localStorage).find(x=>/^sb-.*-auth-token$/.test(x));const t=k&&JSON.parse(localStorage.getItem(k)).access_token;if(!t){m.textContent="Sign in to StudioSound as the team account first, then open this page again.";return;}const r=await fetch("/api/google-ads-connect",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+t},body:JSON.stringify({action:"start"})});const d=await r.json();if(!r.ok){m.textContent=d.error||"Could not start.";return;}location.href=d.url;}catch(e){m.textContent="Could not start: "+e.message;}})();</script>'));
+        return res.status(200).send(page('Connect Google Ads', '<span id="m">Checking your StudioSound sign-in…</span>' + START_SCRIPT));
       }
       const uid = readState(q.state);
       if (!uid || !q.code) return res.status(400).send(page('Link expired', 'Start the Google Ads connection again from the team page.'));
