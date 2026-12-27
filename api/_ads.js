@@ -170,7 +170,8 @@ export async function buildAd({ name, daily_cents, start, end, creativeId, campa
   const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: daily_cents, billing_event: 'IMPRESSIONS', ...(link ? { optimization_goal: 'LINK_CLICKS', destination_type: 'WEBSITE' } : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),   // engagement on the post itself (else Meta asks for a website)
    
     bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status,
-    targeting: { geo_locations: { countries: aud.countries }, age_min: aud.age_min, age_max: aud.age_max, publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story'], targeting_automation: { advantage_audience: 1 } } });
+    targeting: { geo_locations: { countries: aud.countries }, age_min: Math.min(aud.age_min, 25), age_max: 65,   // with Advantage+ audience the hard limits stay wide; the artist's range goes in as a suggestion
+      ...(aud.age_min > 18 || aud.age_max < 65 ? { age_range: [aud.age_min, aud.age_max] } : {}), publisher_platforms: ['instagram'], instagram_positions: ['stream', 'reels', 'story'], targeting_automation: { advantage_audience: 1 } } });
   const ad = await graph(act + '/ads', { name, adset_id: adset.id, creative: { creative_id: creativeId }, status });
   return { campaign, adset, ad };
   } catch (e) { e.step = e.step || 'adset/ad'; if (!campaignId) { try { await graph(campaign.id, { status: 'DELETED' }); } catch (x) { /* best effort */ } } throw e; }   // don't leave a half-built campaign behind
