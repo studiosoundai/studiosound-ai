@@ -1,7 +1,7 @@
-import { db } from './_watch.js';
+import { db, sendEmail } from './_watch.js';
 import { stripe } from './_billing.js';
 import { bs } from './_social.js';
-import { sendCrewEmail, crewEmailHtml, SITE } from './_crew.js';
+import { sendCrewEmail, crewEmailHtml, SITE, TEAM_ALERTS } from './_crew.js';
 import { gadsReady } from './_gads.js';
 import { buildYouTubeAd, ytResults, ytCopy, videoKey } from './_ytads.js';
 
@@ -21,7 +21,8 @@ export const FEE_PCT = () => Math.min(50, Math.max(0, Number(process.env.ADS_FEE
 export const adsReady = () => !!(process.env.META_ADS_TOKEN && /^\d+$/.test(process.env.META_AD_ACCOUNT_ID || '') && /^\d+$/.test(process.env.META_PAGE_ID || ''));
 
 // YouTube (Google Demand Gen) needs at least $5 a day reaching the ad, so YouTube boosts start at $7 a day
-export const MIN_DAILY = platform => platform === 'youtube' ? 700 : 500;
+// TikTok needs at least $20 a day per ad group, so TikTok boosts start at $25 a day
+export const MIN_DAILY = platform => platform === 'youtube' ? 700 : platform === 'tiktok' ? 2500 : 500;
 export function quote(daily, days, platform = 'instagram') {
   const d = Math.round(Number(daily) * 100), n = Math.round(Number(days)), min = MIN_DAILY(platform);
   if (!(d >= min && d <= 10000)) throw fail('Pick a daily budget between $' + min / 100 + ' and $100.');
@@ -175,18 +176,23 @@ export async function campaigns(owner) {
 
 // 1. checkout: a campaign row waiting for payment + a Stripe Checkout session for budget + fee
 // video: { id, title } for a YouTube boost (no Instagram post); yt: { artist, song, fans: [names], logo }
-export async function startCheckout({ owner, email, customer, post, video, yt = {}, daily, days, site, link, audience }) {
-  const platform = video ? 'youtube' : 'instagram';
-  if (!video) {
+export async function startCheckout({ owner, email, customer, post, video, yt = {}, tiktok = null, daily, days, site, link, audience }) {
+  const platform = tiktok ? 'tiktok' : video ? 'youtube' : 'instagram';
+  if (!video && !tiktok) {
     if (!post || post.owner_id !== owner) throw fail('Pick one of your posts.', 404);
     if (post.platform !== 'instagram') throw fail('Ads run on Instagram posts for now.');
     if (post.status !== 'published' || !post.provider_id) throw fail('Boost a post after it’s live on Instagram.');
   }
   const q = quote(daily, days, platform);
   const { price_daily_cents, ad_daily_cents, ...fields } = q;
-  const postId = video ? videoKey(video.id) : post.id;
+  const postId = tiktok ? videoKey('tt:' + tiktok.code) : video ? videoKey(video.id) : post.id;
   const link_url = tagLink(cleanLink(link), postId);
   let targeting = cleanAudience(audience) || await devAudience(owner);
+  if (tiktok) {   // TikTok (by hand for now): the team launches it in TikTok Ads Manager as a Spark Ad from the artist's code
+    if (!link_url) throw fail('Add the link to your music page: TikTok boosts send people there.');
+    const fans = (Array.isArray(tiktok.fans) ? tiktok.fans : []).map(x => String(x).slice(0, 60)).filter(Boolean).slice(0, 10);
+    targeting = { ...targeting, tt: { code: tiktok.code, video_url: tiktok.video_url || null, fans, email: email || null, artist: String(tiktok.artist || '').slice(0, 60) } };
+  }
   if (video) {
     if (!link_url) throw fail('Add the link to your music page: YouTube boosts send people there.');
     const fans = (Array.isArray(yt.fans) ? yt.fans : []).map(x => String(x).slice(0, 60)).filter(Boolean).slice(0, 10);
@@ -206,8 +212,8 @@ export async function startCheckout({ owner, email, customer, post, video, yt = 
   p.append('client_reference_id', owner);
   p.append('line_items[0][price_data][currency]', 'usd');
   p.append('line_items[0][price_data][unit_amount]', String(q.total_cents));
-  p.append('line_items[0][price_data][product_data][name]', `${video ? 'YouTube' : 'Instagram'} boost: $${(price_daily_cents / 100).toFixed(0)}/day for ${q.days} day${q.days === 1 ? '' : 's'}`);
-  p.append('line_items[0][price_data][product_data][description]', video ? 'Your video promoted on YouTube. If it can’t run, you’re refunded in full.' : 'Your post promoted as an Instagram ad. If it can’t run, you’re refunded in full.');
+  p.append('line_items[0][price_data][product_data][name]', `${tiktok ? 'TikTok' : video ? 'YouTube' : 'Instagram'} boost: $${(price_daily_cents / 100).toFixed(0)}/day for ${q.days} day${q.days === 1 ? '' : 's'}`);
+  p.append('line_items[0][price_data][product_data][description]', tiktok ? 'Your TikTok promoted as a Spark Ad. If it can’t run, you’re refunded in full.' : video ? 'Your video promoted on YouTube. If it can’t run, you’re refunded in full.' : 'Your post promoted as an Instagram ad. If it can’t run, you’re refunded in full.');
   p.append('line_items[0][quantity]', '1');
   for (const [k, v] of Object.entries({ user_id: owner, kind: 'ads', campaign_id: row.id })) p.append('metadata[' + k + ']', v);
   p.append('payment_intent_data[metadata][kind]', 'ads');
@@ -325,7 +331,46 @@ async function launchYouTube(row) {
   }
 }
 
+// TikTok: tell the team once; they launch it by hand and mark it live from the ops page
+async function launchTikTok(row) {
+  const t = row.targeting || {}, tt = t.tt || {};
+  if (row.status !== 'paid' || tt.alerted) return row.status;
+  const html = `<p><strong>New TikTok boost to launch</strong></p>
+<p>${(row.total_cents / 100).toFixed(2)} paid: $${(row.daily_cents / 100).toFixed(0)}/day for ${row.days} days. Give TikTok <strong>$${(adDaily(row) / 100).toFixed(2)}/day</strong> (ad group daily budget), ${row.days} days.</p>
+<p>Artist: ${tt.artist || '—'} (${tt.email || 'no email'})<br/>Spark ad code: <code>${String(tt.code || '').replace(/[<>&]/g, '')}</code>${tt.video_url ? '<br/>Video: ' + tt.video_url : ''}</p>
+<p>Objective: Traffic → Website. URL: ${row.link_url}<br/>Countries: ${(t.countries || ['US']).join(', ')} · Ages ${t.age_min || 18}–${t.age_max >= 65 ? '55+' : (t.age_max || 65)}${(tt.fans || []).length ? '<br/>Interests / similar artists: ' + tt.fans.join(', ') : ''}</p>
+<p><a href="${SITE}/ops-tiktok.html">Open the TikTok boost queue</a> to mark it live, add results, finish or refund.</p>`;
+  for (const to of TEAM_ALERTS()) { try { await sendEmail(to, 'New TikTok boost to launch: $' + (row.total_cents / 100).toFixed(0), html); } catch (e) { console.error('tt alert', e.message); } }
+  await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { targeting: { ...t, tt: { ...tt, alerted: new Date().toISOString() } }, error: 'Waiting for the StudioSound team to launch it on TikTok.', updated_at: new Date().toISOString() } });
+  return 'waiting';
+}
+// the team's side: queue, mark live, enter results, finish (refunds what wasn't spent) or refuse (full refund)
+export async function ttQueue() {
+  return (await db(T + '?platform=eq.tiktok&status=in.(paid,active,completed,failed,refunded)&order=created_at.desc&limit=50&select=*')) || [];
+}
+export async function ttUpdate(id, action, d = {}) {
+  const [row] = (await db(T + '?id=eq.' + enc(id) + '&platform=eq.tiktok&select=*')) || [];
+  if (!row) throw fail('Boost not found.', 404);
+  const now = new Date().toISOString(), patch = body => db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { ...body, updated_at: now } });
+  const n = v => Math.max(0, Math.round(Number(v) || 0));
+  if (action === 'live') { if (row.status !== 'paid') throw fail('Only paid boosts can go live.'); await patch({ status: 'active', starts_at: now, ends_at: new Date(Date.now() + row.days * 864e5).toISOString(), meta_campaign_id: String(d.ref || '').slice(0, 80) || null, error: null }); return 'active'; }
+  if (action === 'results' || action === 'done') {
+    const results = { ...(row.results || {}), platform: 'tiktok', impressions: n(d.impressions), reach: n(d.reach), video_views: n(d.views), link_taps: n(d.clicks), clicks: n(d.clicks), page_visits: 0, stream_taps: n(d.streams), spend_cents: Math.round(Number(d.spend || 0) * 100), by_country: [], by_age: [], by_place: [], frequency: 0, at: now };
+    if (results.spend_cents > row.budget_cents) throw fail('Spend can’t be more than the ad budget ($' + (row.budget_cents / 100).toFixed(2) + ').');
+    if (action === 'results') { await patch({ results }); return 'saved'; }
+    if (row.status !== 'active') throw fail('Mark it live first.');
+    await patch({ status: 'completed', results, ends_at: now });
+    const unspent = row.budget_cents - results.spend_cents;
+    if (unspent >= 100) await refund({ ...row, status: 'completed' }, unspent, 'Unspent ad budget');
+    await emailReport(row, results);
+    return 'completed';
+  }
+  if (action === 'fail') { if (!['paid', 'active'].includes(row.status)) throw fail('Nothing to refund.'); await patch({ status: 'failed', error: String(d.reason || 'TikTok couldn’t run this ad.').slice(0, 300) }); await refund(row, row.total_cents, String(d.reason || 'TikTok couldn’t run this ad').slice(0, 120)); return 'refunded'; }
+  throw fail('Unknown action.');
+}
+
 export async function launch(row) {
+  if (row.platform === 'tiktok') return launchTikTok(row);
   if (row.platform === 'youtube') return launchYouTube(row);
   if (!adsReady() || !['paid', 'needs_permission'].includes(row.status)) return row.status;
   const act = 'act_' + process.env.META_AD_ACCOUNT_ID, attempts = (row.attempts || 0) + 1;
@@ -374,6 +419,7 @@ const money = c => c < 100 ? Math.round(c) + '¢' : '$' + (c / 100).toFixed(2);
 const PLACE = { instagram_reels: 'Reels', reels: 'Reels', instagram_stories: 'Stories', story: 'Stories', feed: 'the feed', stream: 'the feed', explore: 'Explore', instagram_explore: 'Explore', instagram_profile_feed: 'profile pages' };
 const COUNTRY = { US: 'the US', GB: 'the UK', CA: 'Canada', AU: 'Australia', MX: 'Mexico', NG: 'Nigeria', GH: 'Ghana', ZA: 'South Africa', JM: 'Jamaica', DE: 'Germany', FR: 'France', BR: 'Brazil', PR: 'Puerto Rico', DO: 'the Dominican Republic', CO: 'Colombia' };
 async function readResults(row) {
+  if (row.platform === 'tiktok') return row.results || {};   // the team enters TikTok numbers by hand
   if (row.platform === 'youtube') return ytResults(row.meta_campaign_id, (row.targeting || {}).geo || {});
   const fields = 'impressions,reach,spend,clicks,inline_link_clicks,frequency,actions';
   const one = async (extra = {}) => { const d = await graph(row.meta_ad_id + '/insights', { fields, date_preset: 'maximum', ...extra }, 'GET'); return d.data || []; };
@@ -395,8 +441,8 @@ export function boostReport(row, r, bench = null) {
   const link = !!row.link_url, taps = link ? (r.page_visits || r.link_taps) : (r.engagements || r.likes);
   const rate = r.impressions ? taps / r.impressions : 0, per = taps ? r.spend_cents / taps : 0;
   const oneIn = rate > 0 ? Math.max(1, Math.round(1 / rate)) : 0;
-  const yt = row.platform === 'youtube';
-  const lines = [yt ? 'Your video was shown ' + num(r.impressions) + ' times on YouTube' + (r.video_views ? ', and ' + num(r.video_views) + ' people watched it' : '') + '.'
+  const yt = row.platform === 'youtube' || row.platform === 'tiktok', where = row.platform === 'tiktok' ? 'TikTok' : 'YouTube';
+  const lines = [yt ? 'Your video was shown ' + num(r.impressions) + ' times on ' + where + (r.video_views ? ', and ' + num(r.video_views) + ' people watched it' : '') + '.'
     : num(r.reach) + ' people saw it' + (r.frequency >= 1.2 ? ' (about ' + r.frequency.toFixed(1) + ' times each)' : '') + '.'];
   if (link) {
     lines.push(num(taps) + ' ' + (r.page_visits ? 'opened your music page' : 'tapped through to your music page') + (oneIn ? ': about 1 in ' + num(oneIn) + (yt ? ' times it was shown.' : ' people who saw it.') : '.'));
@@ -451,7 +497,7 @@ export async function adsLaunchPending() {
   const rows = (await db(T + '?status=eq.paid&limit=10&select=*')) || [];
   let n = 0; for (const row of rows) { try { if ((await launch(row)) === 'active') n++; } catch (e) { console.error('ads pending', row.id, e.message); } }
   // and keep running boosts' numbers fresh (hourly)
-  const live = (await db(T + '?status=eq.active&limit=20&select=*')) || [];
+  const live = (await db(T + '?status=eq.active&platform=neq.tiktok&limit=20&select=*')) || [];
   for (const row of live.filter(r => !r.results || !r.results.at || Date.now() - Date.parse(r.results.at) > 55 * 60e3).slice(0, 6)) {
     try { let results = await readResults(row); if ((row.results || {}).alerted) results.alerted = true; results = await midRunAlert(row, results); await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { results, updated_at: new Date().toISOString() } }); } catch (e) { console.error('ads refresh', row.id, e.message); }
   }
@@ -465,6 +511,7 @@ export async function adsTick() {
   if (!adsReady()) return report;
   const rows = (await db(T + '?status=in.(paid,needs_permission,active)&limit=100&select=*')) || [];
   for (const row of rows) {
+    if (row.platform === 'tiktok') continue;   // run by hand: the team finishes it from the ops page
     try {
       if (row.status !== 'active') {
         if (row.status === 'needs_permission' && Date.now() - Date.parse(row.created_at) > 3 * 864e5) { await db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { status: 'canceled' } }); await refund({ ...row, status: 'canceled' }, row.total_cents, 'Partner permission not given'); report.refunded++; continue; }

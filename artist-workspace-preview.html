@@ -367,6 +367,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
 </section>
 <dialog id="teamDesk" class="teamDesk" aria-labelledby="deskName"><div class="crewHeader"><div><p class="eye" id="deskRelease"></p><h2 id="deskName"></h2></div><button type="button" id="deskClose">Close</button></div>
   <section id="devAudit" class="opsBox" hidden><div class="opsTiny">YOUTUBE · CHANNEL AUDIT</div><h3>What’s holding your channel back</h3><p>Dev checks your last 50 videos, compares you with similar channels that are growing, rewrites your weakest titles and builds a 30-day YouTube plan.</p><div class="crewLinks"><button id="devAuditGo" type="button">Run my Channel Audit</button></div></section>
+  <section id="ttBoost" class="opsBox" hidden><div class="opsTiny">TIKTOK · BOOST</div><h3>Boost a TikTok</h3><p>Turn one of your TikToks into an ad (a Spark Ad from your own account) with a button to your music page.</p><div id="ttBoostBody"></div><div id="ttBoostAds"></div></section>
   <section id="ytBoost" class="opsBox" hidden><div class="opsTiny">YOUTUBE · BOOST</div><h3>Boost a video on YouTube</h3><p>Dev runs your video as a YouTube ad (Shorts, the home feed and before other videos) with a button to your music page.</p><div id="ytBoostBody"></div><div id="ytBoostAds"></div></section>
   <section id="ytWork" class="opsBox" hidden>
 <div class="opsTiny">YOUTUBE</div><h3>Dev’s channel report</h3><p id="ytChannel"></p><p id="ytReportsStatus" role="status"></p><div id="ytReport"></div>
@@ -1673,7 +1674,7 @@ function showDeskExtras(id){
   if(id==='release'){paintJulesStreams();void loadStreamStats();void loadLastCard();}
   if(id==='social')void loadStreamStats();
   if(id==='lil')void loadStreamStats();
-  $('ytWork').hidden=id!=='social';$('devAudit').hidden=id!=='social';$('ytBoost').hidden=id!=='social';if(id==='social')void paintYtBoost();$('ytFinance').hidden=id!=='finance';if(id==='social'||id==='finance'||id==='lil')void youtubeDesk.refresh();
+  $('ytWork').hidden=id!=='social';$('devAudit').hidden=id!=='social';$('ytBoost').hidden=id!=='social';$('ttBoost').hidden=id!=='social';if(id==='social'){void paintYtBoost();void paintTtBoost();}$('ytFinance').hidden=id!=='finance';if(id==='social'||id==='finance'||id==='lil')void youtubeDesk.refresh();
   $('foxOps').hidden=id!=='fox';$('lilOps').hidden=id!=='lil';$('lilAuto').hidden=id!=='lil';if(id==='lil')void loadLilAuto();
   orderDesk?.();deskDialog.scrollTop=0;
   $('kaiMerch').hidden=id!=='design';$('devQueue').hidden=id!=='social';
@@ -1868,7 +1869,7 @@ function adLine(c){
   const r=c.results||{},rep=c.report,box=document.createElement('div');box.style.cssText='font-size:12px;margin:6px 0;padding:10px 12px;border-radius:12px;background:rgba(0,255,209,.07);border:1px solid rgba(0,255,209,.18)';
   const top=document.createElement('p');top.style.cssText='margin:0 0 4px';const b=document.createElement('b');b.textContent=rep?rep.headline:('Ad · '+(AD_STATUS[c.status]||c.status));
   top.append(b,document.createTextNode(' · '+usd(c.total_cents)+' for '+c.days+' day'+(c.days===1?'':'s')+(c.targeting?.countries?' · '+countryList(c.targeting.countries):'')+(c.link_url?' · to your music page':'')+(c.refunded_cents?' · '+usd(c.refunded_cents)+' refunded':'')));box.append(top);
-  if(!rep){if(c.error&&c.status==='needs_permission'){const e=document.createElement('p');e.style.margin='0';e.textContent=c.error;box.append(e);}else if(c.status==='active'){const e=document.createElement('p');e.style.margin='0';e.textContent='Numbers show up here within a few hours.';box.append(e);}return box;}
+  if(!rep){if(c.error&&(c.status==='needs_permission'||(c.platform==='tiktok'&&c.status==='paid'))){const e=document.createElement('p');e.style.margin='0';e.textContent=c.error;box.append(e);}else if(c.status==='active'){const e=document.createElement('p');e.style.margin='0';e.textContent='Numbers show up here within a few hours.';box.append(e);}return box;}
   const ul=document.createElement('ul');ul.style.cssText='margin:4px 0;padding-left:18px';for(const l of rep.lines){const li=document.createElement('li');li.textContent=l;ul.append(li);}box.append(ul);
   if(rep.why?.length){const h=document.createElement('p');h.style.cssText='margin:6px 0 2px;font-weight:600';h.textContent='Why';box.append(h);const w=document.createElement('ul');w.style.cssText='margin:0;padding-left:18px';for(const l of rep.why){const li=document.createElement('li');li.textContent=l;w.append(li);}box.append(w);}
   const v=document.createElement('p');const col={keep:'#00ffd1',wait:'#efd87a',tweak:'#efd87a',change:'#ff8a8a'}[rep.call]||'#00ffd1';v.style.cssText='margin:8px 0 0;padding:8px 10px;border-radius:10px;border-left:3px solid '+col+';background:rgba(255,255,255,.04)';
@@ -1882,9 +1883,10 @@ const countryList=c=>c.map(x=>COUNTRY_NAMES[x]||x).join(', ');
 const AUD_PRESETS=[['us','United States',['US']],['en','US, Canada, UK, Australia',['US','CA','GB','AU']],['latam','US and Latin America',['US','MX','PR','DO','CO','AR','CL']],['africa','US, UK and Africa',['US','GB','NG','GH','ZA','KE']],['eu','UK and Europe',['GB','DE','FR','NL','ES','IT','SE','IE']]];
 // yt: { video:()=>id-or-link, title:()=>string } turns this into a YouTube boost (Google Demand Gen, YouTube placements only)
 function boostBox(r,yt=null){
-  const box=document.createElement('details');box.style.margin='6px 0';const sum=document.createElement('summary');sum.textContent=yt?'Set up the YouTube boost':'Boost with ads';sum.style.cursor='pointer';box.append(sum);
+  const tt=!!(yt&&yt.kind==='tiktok');   // TikTok: a Spark Ad the team launches by hand
+  const box=document.createElement('details');box.style.margin='6px 0';const sum=document.createElement('summary');sum.textContent=tt?'Set up the TikTok boost':yt?'Set up the YouTube boost':'Boost with ads';sum.style.cursor='pointer';box.append(sum);
   const day=document.createElement('select'),len=document.createElement('select'),total=document.createElement('p'),go=document.createElement('button'),msg=document.createElement('p');
-  for(const v of (yt?[7,10,20,50]:[5,10,20,50]))day.append(new Option('$'+v+' a day',v));for(const v of [3,5,7,14])len.append(new Option(v+' days',v));len.value='5';
+  for(const v of (tt?[25,50,100]:yt?[7,10,20,50]:[5,10,20,50]))day.append(new Option('$'+v+' a day',v));for(const v of (tt?[3,5,7]:[3,5,7,14]))len.append(new Option(v+' days',v));len.value='5';
   const paint=()=>{total.textContent='Total '+usd(day.value*len.value*100)+', paid once. If the ad can’t run, you get it all back.';};
   day.onchange=len.onchange=paint;paint();total.style.fontSize='12px';msg.role='status';msg.style.fontSize='12px';
   // where it sends people: the music link page (a "Listen now" button on the ad)
@@ -1909,20 +1911,22 @@ function boostBox(r,yt=null){
     fanAsk=teamRuntime.ads({action:'fans',artist:s.artist,song:songShown?.()===s.song?s.song:'',genre:(document.getElementById('deskGenre')?.value||''),caption:yt?yt.title():(r.caption||'')}).then(d=>{fans=d;try{localStorage.setItem(fanKey,JSON.stringify({at:Date.now(),data:d}));}catch{}}).catch(()=>{fans={artists:[],interests:[]};}).finally(()=>{delete who.dataset.wait;paintWho();});};
   box.addEventListener('toggle',()=>{if(box.open)loadFans();});
   const audience=()=>{const pre=AUD_PRESETS.find(p=>p[0]===where.value);return{countries:pre?pre[2]:dev.countries,age_min:+amin.value,age_max:Math.max(+amin.value,+amax.value),...(useFansBox.checked&&fans?.interests?.length?{interests:fans.interests}:{})};};
-  const paintWho=()=>{const a=audience(),mine=where.value==='dev';who.textContent='Who sees it: '+countryList(a.countries)+' · ages '+a.age_min+'–'+(a.age_max>=65?'65+':a.age_max)+(mine?(dev.source==='youtube'?' · Dev picked this from where your YouTube viewers are.':' · Dev’s starting point. Connect YouTube and he’ll aim at where your viewers are.'):'')+(who.dataset.wait?' Dev is looking up fans of similar artists…':yt?(useFansBox.checked&&fans?.artists?.length?' Plus people who searched YouTube and Google for '+fans.artists.slice(0,5).join(', ')+'.':''):(useFansBox.checked&&fans?.interests?.length?' Fans of '+fans.interests.slice(0,5).map(i=>i.name).join(', ')+'.':''))+(yt?' Google then finds the people most likely to tap.':' Meta then finds the people most likely to tap.');};
+  const paintWho=()=>{const a=audience(),mine=where.value==='dev';who.textContent='Who sees it: '+countryList(a.countries)+' · ages '+a.age_min+'–'+(a.age_max>=65?'65+':a.age_max)+(mine?(dev.source==='youtube'?' · Dev picked this from where your YouTube viewers are.':' · Dev’s starting point. Connect YouTube and he’ll aim at where your viewers are.'):'')+(who.dataset.wait?' Dev is looking up fans of similar artists…':tt?(useFansBox.checked&&fans?.artists?.length?' Plus fans of '+fans.artists.slice(0,5).join(', ')+'.':''):yt?(useFansBox.checked&&fans?.artists?.length?' Plus people who searched YouTube and Google for '+fans.artists.slice(0,5).join(', ')+'.':''):(useFansBox.checked&&fans?.interests?.length?' Fans of '+fans.interests.slice(0,5).map(i=>i.name).join(', ')+'.':''))+(tt?' TikTok then finds the people most likely to tap.':yt?' Google then finds the people most likely to tap.':' Meta then finds the people most likely to tap.');};
   where.onchange=amin.onchange=amax.onchange=useFansBox.onchange=paintWho;paintWho();
-  go.type='button';go.className='askLil';go.textContent=yt?'Pay & boost on YouTube':'Pay & boost on Instagram';
+  go.type='button';go.className='askLil';go.textContent=tt?'Pay & boost on TikTok':yt?'Pay & boost on YouTube':'Pay & boost on Instagram';
   go.onclick=async()=>{
     const url=toPostBox.checked?'':link.value.trim();
     if(!toPostBox.checked&&!/^https:\/\/\S+\.\S+/.test(url)){msg.textContent='Add the link to your music page, or tick “No link”.';link.focus();return;}
-    if(yt&&!yt.video()){msg.textContent='Pick a video or paste a YouTube link.';return;}
-    go.disabled=true;msg.textContent=yt?'Google is checking your ad…':'Opening checkout…';
+    if(tt&&yt.code().length<20){msg.textContent='Paste your Spark ad code from TikTok first.';return;}
+    if(yt&&!tt&&!yt.video()){msg.textContent='Pick a video or paste a YouTube link.';return;}
+    go.disabled=true;msg.textContent=yt&&!tt?'Google is checking your ad…':'Opening checkout…';
     try{if(url)try{localStorage.setItem(linkKey,url);}catch{}
-      const d=yt?await teamRuntime.ads({action:'checkout',platform:'youtube',video:yt.video(),also:yt.also?yt.also():[],artist:s.artist,song:songShown?.()===s.song?s.song:'',fans:useFansBox.checked?(fans?.artists||[]):[],logo:/^https:/.test(s.studioCover||'')?s.studioCover:null,daily:Number(day.value),days:Number(len.value),link:url,audience:audience()})
+      const d=tt?await teamRuntime.ads({action:'checkout',platform:'tiktok',code:yt.code(),video_url:yt.videoUrl(),artist:s.artist,fans:useFansBox.checked?(fans?.artists||[]):[],daily:Number(day.value),days:Number(len.value),link:url,audience:audience()})
+        :yt?await teamRuntime.ads({action:'checkout',platform:'youtube',video:yt.video(),also:yt.also?yt.also():[],artist:s.artist,song:songShown?.()===s.song?s.song:'',fans:useFansBox.checked?(fans?.artists||[]):[],logo:/^https:/.test(s.studioCover||'')?s.studioCover:null,daily:Number(day.value),days:Number(len.value),link:url,audience:audience()})
         :await teamRuntime.ads({action:'checkout',post_id:r.id,daily:Number(day.value),days:Number(len.value),link:url||null,audience:audience()});window.open(d.url,'_top');}
     catch(e){msg.textContent=e.message;go.disabled=false;}};
   const row=document.createElement('div');row.className='crewLinks';row.append(day,len);
-  const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8';note.textContent=yt?'Runs on YouTube: Shorts, the home feed and before other videos. Google checks the whole ad before you pay.':'Runs on Instagram as a partnership ad (“you with StudioSound”). First time: approve StudioSound as a brand partner in Instagram when asked.';
+  const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8';note.textContent=tt?'Runs on TikTok as a Spark Ad from your own account. The StudioSound team launches it by hand, usually within a few hours. If it can’t run, you get it all back.':yt?'Runs on YouTube: Shorts, the home feed and before other videos. Google checks the whole ad before you pay.':'Runs on Instagram as a partnership ad (“you with StudioSound”). First time: approve StudioSound as a brand partner in Instagram when asked.';
   box.append(row,linkLabel,link,toPost,who,change,total,go,note,msg);return box;
 }
 // YouTube boost: Dev's pick of the artist's videos (most watched, weighted by how much people watch), or any pasted link
@@ -1948,6 +1952,28 @@ async function paintYtBoost(force=false){
   for(const c of (adsInfo.campaigns||[]).filter(c=>c.platform==='youtube'))list.append(adLine(c));
 }
 let adsRank=null,adsRankAt=0;
+// TikTok boost: the artist's Spark ad code -> paid -> the team launches it in TikTok Ads Manager (by hand for now)
+async function paintTtBoost(){
+  const body=$('ttBoostBody'),list=$('ttBoostAds');if(!body||!teamRuntime?.ads)return;
+  if(!adsInfo.campaigns)await loadAds();
+  body.textContent='';list.textContent='';
+  const steps=document.createElement('ol');steps.style.cssText='font-size:12px;margin:4px 0 8px 18px;padding:0';
+  for(const t of ['In TikTok, open the video you want to boost and tap ⋯ (or Share).','Tap Ad settings, turn on Ad authorization, then Generate code (pick 60 days).','Copy the code and paste it below.'])steps.append(Object.assign(document.createElement('li'),{textContent:t}));
+  const code=document.createElement('input');code.placeholder='Paste your Spark ad code';code.style.width='100%';code.autocomplete='off';
+  const vid=document.createElement('input');vid.type='url';vid.placeholder='Link to the TikTok (optional, helps the team find it)';vid.style.cssText='width:100%;margin-top:6px';
+  // do it yourself instead: TikTok's own Promote button, with Dev's settings and a tagged link
+  const diy=document.createElement('details');diy.style.cssText='font-size:12px;margin-top:8px';const ds=document.createElement('summary');ds.textContent='Rather do it yourself in TikTok?';ds.style.cursor='pointer';diy.append(ds);
+  let musicLink='';try{musicLink=localStorage.getItem('ssBoostLink:'+(frameAccount||'preview'))||'';}catch{}
+  if(!musicLink&&(frameAccount===BLACK_FLAG_ACCOUNT||!hostStorageScope))musicLink='https://www.stoponeartists.com/release/1865-black-flag';
+  let tagged='';try{if(musicLink){const u=new URL(musicLink);['utm_source','utm_medium','utm_campaign','utm_content'].forEach(k=>u.searchParams.delete(k));u.searchParams.set('utm_source','tiktok');u.searchParams.set('utm_medium','paid_social');u.searchParams.set('utm_campaign','tiktok_promote');tagged=u.href;}}catch{}
+  const dl=document.createElement('ol');dl.style.cssText='margin:6px 0 0 18px;padding:0';
+  for(const t of ['Open the video in TikTok and tap Promote.','Goal: More website visits.','Website: paste your music page link (copy it below, it’s tagged so we can see the visits).','Audience: Custom. Pick the countries and ages Dev shows above.','Budget: $20 a day or more for 3 to 5 days, then Pay.'])dl.append(Object.assign(document.createElement('li'),{textContent:t}));
+  diy.append(dl);
+  if(tagged){const cp=document.createElement('button');cp.type='button';cp.textContent='Copy my tagged music link';cp.style.marginTop='6px';cp.onclick=async()=>{try{await navigator.clipboard.writeText(tagged);cp.textContent='Copied';}catch{cp.textContent=tagged;}};diy.append(cp);}
+  const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8;margin:4px 0 0';note.textContent='Doing it yourself, TikTok bills you directly and Dev can’t report the results.';diy.append(note);
+  body.append(steps,code,vid,boostBox({id:'tt',caption:''},{kind:'tiktok',code:()=>code.value.trim(),videoUrl:()=>vid.value.trim(),title:()=>'',video:()=>'tt'}),diy);
+  for(const c of (adsInfo.campaigns||[]).filter(c=>c.platform==='tiktok'))list.append(adLine(c));
+}
 async function loadAds(){try{if(teamRuntime?.ads)adsInfo=await teamRuntime.ads({action:'list'});}catch{adsInfo={ready:false,feePct:20,campaigns:[]};}
   // Dev's pick of which post to boost (refreshed at most every 30 minutes)
   if(adsInfo.ready&&teamRuntime?.ads&&Date.now()-adsRankAt>30*60e3){adsRankAt=Date.now();try{adsRank=await teamRuntime.ads({action:'ig_rank'});}catch{adsRank=null;}}}

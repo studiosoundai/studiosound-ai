@@ -1,7 +1,7 @@
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { db } from './_watch.js';
 import { profile } from './_billing.js';
-import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph, brandIds, partnerMedia, partnerCreative, buildAd, devAudience, cleanLink, fanSignals, rankPosts } from './_ads.js';
+import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph, brandIds, partnerMedia, partnerCreative, buildAd, devAudience, cleanLink, fanSignals, rankPosts, ttQueue, ttUpdate } from './_ads.js';
 import { isOps, isFounder } from './_usage.js';
 import { gadsReady } from './_gads.js';
 import { ytVideoId, ytVideoInfo } from './_ytads.js';
@@ -20,6 +20,13 @@ export default async function handler(req, res) {
     if (!w.ok) return res.status(w.status || 403).json({ error: w.reason === 'signin' ? 'Sign in to Studio Sound.' : 'Ads are part of the Artist Workspace.' });
     const b = req.body || {}, owner = w.accountId;
     // Team-only, read-only: can the Meta token see our Page and ad account? Returns names and statuses, never the token.
+    // TikTok boosts run by hand: the team's queue and actions (live / results / done / fail)
+    if (b.action === 'tt_queue' || b.action === 'tt_update') {
+      const em = w.accountEmail || '';
+      if (!isOps(em) && !isFounder(em)) return res.status(403).json({ error: 'Team only.' });
+      if (b.action === 'tt_queue') return res.json({ boosts: await ttQueue() });
+      return res.json({ status: await ttUpdate(String(b.id || ''), String(b.step || ''), b.data || {}) });
+    }
     if (b.action === 'meta_check') {
       const em = w.accountEmail || '';
       if (!isOps(em) && !isFounder(em)) return res.status(403).json({ error: 'Team only.' });
@@ -68,6 +75,14 @@ export default async function handler(req, res) {
       for (const v of out) v.score = Math.round((v.views || 1) * (0.5 + (v.watched || 30) / 100));
       out.sort((a, b2) => b2.score - a.score);
       return res.json({ ready: gadsReady(), min_daily: 7, videos: out.slice(0, 12), pick: out[0] ? out[0].id : null });
+    }
+    if (b.action === 'checkout' && b.platform === 'tiktok') {
+      if (!canAct(w) || w.actingAs) return res.status(403).json({ error: w.actingAs ? 'The artist pays for their own ads. Ask them to boost it from their account.' : managerDenied });
+      const code = String(b.code || '').trim();
+      if (code.length < 20 || code.length > 300 || /\s/.test(code)) return res.status(400).json({ error: 'Paste the whole Spark ad code from TikTok (Ad settings → Generate code).' });
+      const video_url = /^https:\/\/(www\.|vm\.|vt\.)?tiktok\.com\/\S{3,300}$/.test(String(b.video_url || '').trim()) ? String(b.video_url).trim() : null;
+      const me = await profile(owner, 'stripe_customer');
+      return res.json(await startCheckout({ owner, email: w.accountEmail, customer: me && me.stripe_customer, tiktok: { code, video_url, fans: b.fans, artist: b.artist }, daily: b.daily, days: b.days, site: SITE, link: b.link, audience: b.audience }));
     }
     if (b.action === 'checkout' && b.platform === 'youtube') {
       if (!canAct(w) || w.actingAs) return res.status(403).json({ error: w.actingAs ? 'The artist pays for their own ads. Ask them to boost it from their account.' : managerDenied });

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>TikTok boosts · StudioSound team</title>
+<style>
+  body{margin:0;background:#0b0b0d;color:#f2f2f2;font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+  main{max-width:860px;margin:0 auto;padding:28px 16px 60px}
+  h1{font-size:22px;margin:0 0 4px} .sub{color:#aaa;margin:0 0 20px}
+  .card{border:1px solid #2a2a2e;border-radius:14px;padding:16px;margin:0 0 14px;background:#121215}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#1f2a28;color:#00ffd1}
+  .tag.paid{background:#2a2410;color:#efd87a}.tag.failed,.tag.refunded{background:#2a1414;color:#ff8a8a}.tag.completed{background:#1a1f2a;color:#9ec3ff}
+  code{background:#1c1c20;padding:2px 6px;border-radius:6px;word-break:break-all}
+  input{background:#1c1c20;border:1px solid #333;color:#fff;border-radius:8px;padding:7px 9px;width:120px}
+  input.wide{width:260px}
+  button{background:#00ffd1;color:#000;border:0;border-radius:99px;padding:8px 14px;font-weight:700;cursor:pointer}
+  button.ghost{background:transparent;color:#ccc;border:1px solid #444} button.bad{background:#ff8a8a}
+  label{font-size:12px;color:#aaa;display:flex;flex-direction:column;gap:3px}
+  .muted{color:#999;font-size:12px} #msg{min-height:20px;color:#efd87a}
+  ol{margin:6px 0 0 18px;padding:0;color:#ccc}
+</style>
+</head>
+<body>
+<main>
+  <h1>TikTok boosts</h1>
+  <p class="sub">Run by hand in TikTok Ads Manager until the TikTok API is set up. Artists paid already; launch each one, then add the numbers and finish it.</p>
+  <details class="card"><summary><b>How to launch one (about 3 minutes)</b></summary><ol>
+    <li>TikTok Ads Manager → <b>Create</b> → objective <b>Traffic</b>.</li>
+    <li>Ad group: destination <b>Website</b>; placements <b>TikTok</b> only; locations and ages from the card below; budget <b>Daily</b> = the "TikTok gets" amount; schedule = the number of days.</li>
+    <li>Ad: identity <b>Use TikTok account to deliver Spark Ads</b> → <b>+ Authorize post</b> → paste the Spark ad code → choose the video.</li>
+    <li>Destination URL: the music page link below (keep the tags on it). Call to action: <b>Listen now</b>.</li>
+    <li>Submit, then press <b>Mark live</b> here (paste the campaign ID if you have it).</li>
+  </ol><p class="muted">If TikTok rejects the code or the ad, press <b>Can't run it</b>: the artist gets a full refund. When the days are up, enter the numbers from Ads Manager and press <b>Finish</b>: unspent budget is refunded and the artist gets their report.</p></details>
+  <p id="msg" role="status">Loading…</p>
+  <div id="list"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(async () => {
+  const msg = document.getElementById('msg'), list = document.getElementById('list');
+  const sb = supabase.createClient('https://ewkuvwokbyioqxnrzqbu.supabase.co', 'sb_publishable_nwQuhWEaNLUUVYrMk9hufQ_8EnJ8e84');
+  const call = async body => {
+    const { data } = await sb.auth.getSession(); const s = data && data.session;
+    if (!s) throw new Error('Sign in to StudioSound first (team account), then reload this page.');
+    const r = await fetch('/api/ads', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Something went wrong.'); return d;
+  };
+  const usd = c => '$' + (Number(c || 0) / 100).toFixed(2);
+  const el = (t, props = {}, ...kids) => { const e = document.createElement(t); Object.assign(e, props); for (const k of kids) e.append(k); return e; };
+  async function load() {
+    msg.textContent = 'Loading…'; list.textContent = '';
+    let d; try { d = await call({ action: 'tt_queue' }); } catch (e) { msg.textContent = e.message; return; }
+    const rows = d.boosts || []; msg.textContent = rows.length ? '' : 'No TikTok boosts yet.';
+    for (const b of rows) {
+      const t = b.targeting || {}, tt = t.tt || {}, r = b.results || {};
+      const perDay = Math.floor(b.budget_cents / Math.max(1, b.days));
+      const card = el('div', { className: 'card' });
+      card.append(el('div', { className: 'row' }, el('span', { className: 'tag ' + b.status, textContent: b.status === 'paid' ? 'to launch' : b.status }),
+        el('b', { textContent: (tt.artist || 'Artist') + ' · ' + usd(b.total_cents) + ' paid' }), el('span', { className: 'muted', textContent: new Date(b.created_at).toLocaleString() + (tt.email ? ' · ' + tt.email : '') })));
+      card.append(el('p', {}, 'TikTok gets ', el('b', { textContent: usd(perDay) + '/day' }), ' for ' + b.days + ' days (budget ' + usd(b.budget_cents) + ').'));
+      card.append(el('p', {}, 'Spark ad code: ', el('code', { textContent: tt.code || '—' }), ' ', el('button', { className: 'ghost', textContent: 'Copy', onclick: () => navigator.clipboard.writeText(tt.code || '') })));
+      if (tt.video_url) card.append(el('p', {}, 'Video: ', el('a', { href: tt.video_url, target: '_blank', rel: 'noopener', textContent: tt.video_url, style: 'color:#00ffd1' })));
+      card.append(el('p', {}, 'Music page: ', el('code', { textContent: b.link_url || '—' }), ' ', el('button', { className: 'ghost', textContent: 'Copy', onclick: () => navigator.clipboard.writeText(b.link_url || '') })));
+      card.append(el('p', { className: 'muted', textContent: 'Where: ' + (t.countries || ['US']).join(', ') + ' · ages ' + (t.age_min || 18) + '–' + ((t.age_max || 65) >= 65 ? '55+' : t.age_max) + ((tt.fans || []).length ? ' · interests: ' + tt.fans.join(', ') : '') }));
+      const act = async (step, data = {}) => { try { msg.textContent = 'Saving…'; await call({ action: 'tt_update', id: b.id, step, data }); await load(); } catch (e) { msg.textContent = e.message; } };
+      if (b.status === 'paid') {
+        const ref = el('input', { className: 'wide', placeholder: 'TikTok campaign ID (optional)' });
+        card.append(el('div', { className: 'row' }, ref, el('button', { textContent: 'Mark live', onclick: () => act('live', { ref: ref.value.trim() }) })));
+      }
+      if (b.status === 'active') {
+        const f = {}; const box = el('div', { className: 'row' });
+        for (const [k, label] of [['impressions', 'Impressions'], ['views', 'Video views'], ['clicks', 'Clicks'], ['spend', 'Spent ($)'], ['streams', 'Streaming taps']]) {
+          f[k] = el('input', { type: 'number', min: 0, step: k === 'spend' ? '0.01' : '1', value: k === 'spend' ? ((r.spend_cents || 0) / 100 || '') : (r[{ impressions: 'impressions', views: 'video_views', clicks: 'clicks', streams: 'stream_taps' }[k]] || '') });
+          box.append(el('label', {}, label, f[k]));
+        }
+        const vals = () => Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value]));
+        card.append(box, el('div', { className: 'row', style: 'margin-top:8px' },
+          el('button', { className: 'ghost', textContent: 'Save numbers', onclick: () => act('results', vals()) }),
+          el('button', { textContent: 'Finish (refund unspent + send report)', onclick: () => { if (confirm('Finish this boost? Unspent budget is refunded and the artist gets the report email.')) act('done', vals()); } })));
+        card.append(el('p', { className: 'muted', textContent: 'Live since ' + (b.starts_at ? new Date(b.starts_at).toLocaleString() : '—') + (b.ends_at ? ' · planned end ' + new Date(b.ends_at).toLocaleDateString() : '') }));
+      }
+      if (b.status === 'paid' || b.status === 'active') {
+        card.append(el('div', { className: 'row', style: 'margin-top:8px' }, el('button', { className: 'bad', textContent: 'Can’t run it (full refund)', onclick: () => {
+          const reason = prompt('Why can’t it run? The artist sees this.', 'TikTok didn’t accept this video for ads.'); if (reason !== null) act('fail', { reason });
+        } })));
+      }
+      if (['completed', 'failed', 'refunded'].includes(b.status)) card.append(el('p', { className: 'muted', textContent: (b.refunded_cents ? 'Refunded ' + usd(b.refunded_cents) + '. ' : '') + (r.spend_cents ? 'Spent ' + usd(r.spend_cents) + '. ' : '') + (b.error || '') }));
+      list.append(card);
+    }
+  }
+  load();
+})();
+</script>
+</body>
+</html>
