@@ -43,32 +43,39 @@ export function cleanAudience(a) {
 }
 // Fans of similar artists: Dev researches comparable artists on the web, then finds them in Meta's interest list.
 // They go to Meta as audience suggestions (Advantage+ audience still looks beyond them when that works better).
-export async function fanSignals(artist, song, genre) {
+export async function fanSignals(artist, song, genre, caption = '') {
   const name = String(artist || '').trim().slice(0, 80);
   if (!name) return { artists: [], interests: [] };
-  const ask = `Music ad targeting research. Artist: "${name}"${song ? ', song "' + String(song).slice(0, 80) + '"' : ''}${genre ? ', genre ' + String(genre).slice(0, 60) : ''}.
-Find 8 artists whose fans would most likely enjoy this artist: same lane, sound and audience. Mix a few well-known names with mid-size artists that have big, active fan bases (skip anyone whose fans would not overlap just because they are famous). Also give 2 short genre or scene terms (like "Trap music" or "Afrobeats").
+  const cap = String(caption || '').replace(/\s+/g, ' ').slice(0, 400);
+  const ask = `Music ad targeting research for an independent release. Artist or label name in our app: "${name}"${song ? '. Song: "' + String(song).slice(0, 80) + '"' : ''}${genre ? '. Genre: ' + String(genre).slice(0, 60) : ''}${cap ? '. Post caption (credits, featured @handles): ' + cap : ''}.
+Important: the name may be a small artist or a label. If it matches a famous act, do NOT assume it is them: work from the song, the featured artists in the caption and the genre. Look the featured artists up on the web.
+Then pick targeting for Meta ads. Meta's interest list only has well-known artists, so:
+1. ARTISTS: 10 well-known artists (household names in this lane, with big fan bases) whose fans would enjoy this record. Same sound and scene, not just famous.
+2. GENRES: 3 broad genre interests as Meta names them, chosen from names like: Hip hop music, Rapping, Contemporary R&B, Rhythm and blues music, Dance music, Electronic dance music, Afrobeat, Reggaeton, Latin music (genre), Pop music, Rock music, Punk rock, Hardcore punk, Country music, Gospel music, Jazz, Soul music, Independent music.
 Reply with exactly two lines:
 ARTISTS: name1; name2; ...
-GENRES: term1; term2`;
+GENRES: term1; term2; term3`;
   let text = '';
   try {
     const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: process.env.SEARCH_MODEL || 'gpt-5-search-api', web_search_options: {}, messages: [{ role: 'user', content: ask }] }), signal: AbortSignal.timeout(40000) });
+      body: JSON.stringify({ model: process.env.SEARCH_MODEL || 'gpt-5-search-api', web_search_options: {}, messages: [{ role: 'user', content: ask }] }), signal: AbortSignal.timeout(45000) });
     const d = await r.json(); text = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
   } catch (e) { console.error('ads fans', e.message); }
-  const list = k => ((text.match(new RegExp(k + ':\\s*(.+)', 'i')) || [])[1] || '').split(/[;,]/).map(x => x.replace(/[*_"“”]/g, '').trim()).filter(x => x && x.length < 60 && x.toLowerCase() !== name.toLowerCase());
-  const names = [...list('ARTISTS').slice(0, 8), ...list('GENRES').slice(0, 2)];
-  const norm = x => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
-  const found = await Promise.all(names.map(async q => {
+  const list = k => ((text.match(new RegExp(k + ':\\s*(.+)', 'i')) || [])[1] || '').split(/[;,]/).map(x => x.replace(/[*_"“”\[\]]/g, '').trim()).filter(x => x && x.length < 60 && x.toLowerCase() !== name.toLowerCase());
+  const artists = list('ARTISTS').slice(0, 10), genres = list('GENRES').slice(0, 3);
+  const norm = x => String(x).toLowerCase().replace(/\((musician|rapper|singer|band|artist|music|dj|producer|group)\)/g, '').replace(/[^a-z0-9]/g, '');
+  const look = async q => {
     try {
-      const r = await graph('search', { type: 'adinterest', q, limit: 5 }, 'GET');
-      const hit = (r.data || []).find(i => norm(i.name) === norm(q) || norm(i.name).startsWith(norm(q)));
-      return hit && Number(hit.audience_size_lower_bound || 0) >= 50000 ? { id: String(hit.id), name: hit.name } : null;
+      const r = await graph('search', { type: 'adinterest', q, limit: 6 }, 'GET');
+      const hit = (r.data || []).find(i => norm(i.name) === norm(q));
+      return hit && Number(hit.audience_size_lower_bound || 0) >= 50000 ? { id: String(hit.id), name: hit.name.replace(/\s*\((musician|rapper|singer|band|artist)\)$/i, '') } : null;
     } catch (e) { return null; }
-  }));
-  const interests = []; for (const f of found) if (f && !interests.some(i => i.id === f.id)) interests.push(f);
-  return { artists: list('ARTISTS').slice(0, 8), interests: interests.slice(0, 8) };
+  };
+  const [a, g] = await Promise.all([Promise.all(artists.map(look)), Promise.all(genres.map(look))]);
+  const interests = [];
+  for (const f of [...a.filter(Boolean).slice(0, 6), ...g.filter(Boolean)]) if (!interests.some(i => i.id === f.id)) interests.push(f);
+  if (interests.length < 3) for (const q of ['Spotify', 'SoundCloud']) { const f = await look(q); if (f && !interests.some(i => i.id === f.id)) interests.push(f); }   // people who stream music
+  return { artists, interests: interests.slice(0, 9) };
 }
 
 // Dev's pick: the countries and ages of the artist's YouTube viewers when we have them, else the US, 18+

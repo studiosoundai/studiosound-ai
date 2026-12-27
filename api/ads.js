@@ -30,7 +30,7 @@ export default async function handler(req, res) {
       await tryit('brand', async () => brandIds());
       if (b.permalink && /^https:\/\/(www\.)?instagram\.com\//.test(b.permalink)) await tryit('post_lookup', async () => partnerMedia(b.permalink));
       if (b.interest_q) await tryit('interest_search', async () => (await graph('search', { type: 'adinterest', q: String(b.interest_q).slice(0, 60), limit: 6 }, 'GET')).data);
-      if (b.fans_for) await tryit('fans', async () => fanSignals(b.fans_for, b.song, b.genre));
+      if (b.fans_for) await tryit('fans', async () => fanSignals(b.fans_for, b.song, b.genre, b.caption));
       if (b.preflight && out.post_lookup && out.post_lookup.id) await tryit('creative', async () => ({ id: (await partnerCreative('StudioSound check · ' + new Date().toISOString().slice(0, 16), out.post_lookup.id, out.post_lookup.ig, b.link ? cleanLink(b.link) : null)).id }));   // builds the ad creative only: nothing runs, nothing is spent
       if (b.preflight === 'full' && out.creative && out.creative.id) await tryit('paused_ad', async () => {   // whole ad, paused, then deleted: nothing runs, nothing is spent
         const start = new Date(Date.now() + 3600e3), end = new Date(start.getTime() + 864e5);
@@ -46,7 +46,7 @@ export default async function handler(req, res) {
     if (b.action === 'list') return res.json({ ready: adsReady(), feePct: FEE_PCT(), campaigns: await campaigns(owner), audience: await devAudience(owner).catch(() => ({ countries: ['US'], age_min: 18, age_max: 65, source: 'default' })) });
     if (b.action === 'fans') {   // Dev's research: fans of similar artists for the audience
       if (!adsReady()) return res.json({ artists: [], interests: [] });
-      return res.json(await fanSignals(b.artist, b.song, b.genre));
+      return res.json(await fanSignals(b.artist, b.song, b.genre, b.caption));
     }
     if (b.action === 'quote') return res.json(quote(b.daily, b.days));
     if (b.action === 'checkout') {
