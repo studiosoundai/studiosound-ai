@@ -1,7 +1,7 @@
 import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { db } from './_watch.js';
 import { profile } from './_billing.js';
-import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph } from './_ads.js';
+import { adsReady, quote, startCheckout, campaigns, FEE_PCT, graph, brandIds, partnerMedia } from './_ads.js';
 import { isOps, isFounder } from './_usage.js';
 
 // Ads on Dev's desk. POST { action: 'list' } -> { ready, feePct, campaigns }
@@ -27,6 +27,8 @@ export default async function handler(req, res) {
       await tryit('permissions', async () => { const d = await graph('me/permissions'); return (d.data || []).filter(p => p.status === 'granted').map(p => p.permission); });
       await tryit('page', async () => { const d = await graph(process.env.META_PAGE_ID + '?fields=id,name,is_published'); return { id: d.id, name: d.name, published: d.is_published }; });
       await tryit('ad_account', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '?fields=name,account_status,currency,timezone_name,disable_reason,funding_source_details'); return { name: d.name, status: d.account_status, currency: d.currency, timezone: d.timezone_name, disable_reason: d.disable_reason, has_payment_method: !!d.funding_source_details }; });
+      await tryit('brand', async () => brandIds());
+      if (b.permalink && /^https:\/\/(www\.)?instagram\.com\//.test(b.permalink)) await tryit('post_lookup', async () => partnerMedia(b.permalink));
       await tryit('page_on_account', async () => { const d = await graph('act_' + process.env.META_AD_ACCOUNT_ID + '/promote_pages?fields=id,name'); return (d.data || []).map(p => p.name + ' ' + p.id); });
       return res.json(out);
     }

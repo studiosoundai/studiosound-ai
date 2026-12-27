@@ -95,17 +95,43 @@ async function igMediaId(postId) {
   return ext && /^\d+$/.test(String(ext.id || '')) ? String(ext.id) : null;
 }
 
+// StudioSound's own business and Instagram account (env overrides, else read from the ad account and the Page)
+let brandCache = null;
+export async function brandIds() {
+  if (brandCache) return brandCache;
+  const business = process.env.META_BUSINESS_ID || ((await graph('act_' + process.env.META_AD_ACCOUNT_ID + '?fields=business', null, 'GET')).business || {}).id || null;
+  const ig = process.env.META_IG_USER_ID || ((await graph(process.env.META_PAGE_ID + '?fields=instagram_business_account', null, 'GET')).instagram_business_account || {}).id || null;
+  return (brandCache = { business, ig });
+}
+// The creator's post as Meta's partnership-ads index sees it (the id a partnership ad has to use).
+// Needs instagram_basic + instagram_branded_content_ads_brand on the token.
+export async function partnerMedia(permalink) {
+  const { business, ig } = await brandIds();
+  if (!business || !ig) throw fail('StudioSound’s Instagram account isn’t linked to the ad setup yet.', 409);
+  const d = await graph(business + '/partnership-ads-advertisable-content', { ig_user_id: ig, permalinks: [permalink], fields: 'content_id,permalink,partnership_info' }, 'GET');
+  const item = (d.data || [])[0] || null;
+  return item && { id: String(item.content_id), info: item.partnership_info || {}, ig };
+}
+
 // 3. launch on Meta: campaign -> ad set (daily budget, start now, end after N days) -> partnership creative -> ad
 export async function launch(row) {
   if (!adsReady() || !['paid', 'needs_permission'].includes(row.status)) return row.status;
   const act = 'act_' + process.env.META_AD_ACCOUNT_ID, attempts = (row.attempts || 0) + 1;
   const patch = body => db(T + '?id=eq.' + row.id, { method: 'PATCH', body: { ...body, attempts, updated_at: new Date().toISOString() } });
   try {
-    const media = await igMediaId(row.post_id);
-    if (!media) throw Object.assign(fail('Instagram hasn’t confirmed this post yet.'), { retry: true });
+    const [post] = (await db('workspace_social_posts?id=eq.' + enc(row.post_id) + '&select=public_url')) || [];
+    if (!post || !post.public_url) throw Object.assign(fail('Instagram hasn’t confirmed this post yet.'), { retry: true });
+    const found = await partnerMedia(post.public_url);
+    const ok = found && !/not|no|denied|pending/i.test(String(found.info.permission_status || '')) && !/inelig|not/i.test(String(found.info.ad_eligibility || ''));
+    if (!ok) {   // Meta can't offer this post to StudioSound yet: wait for the partner permission (refunded after 3 days if it never comes)
+      const why = found && (found.info.eligibility_errors || []).map(x => x.message).filter(Boolean).join(' ');
+      throw Object.assign(fail(why || 'Waiting for Instagram to let StudioSound boost this post.'), { meta: { code: 200, msg: 'partner permission' } });
+    }
+    const media = found.id;
     const start = new Date(Date.now() + 10 * 60000), end = new Date(start.getTime() + row.days * 864e5);
     const name = 'StudioSound · ' + row.id.slice(0, 8);
-    const creative = await graph(act + '/adcreatives', { name, object_id: process.env.META_PAGE_ID, source_instagram_media_id: media });
+    const creative = await graph(act + '/adcreatives', { name, object_id: process.env.META_PAGE_ID, source_instagram_media_id: media,
+      facebook_branded_content: { sponsor_page_id: process.env.META_PAGE_ID }, instagram_branded_content: { sponsor_id: found.ig }, branded_content: { ad_format: 1 } });
     const campaign = row.meta_campaign_id ? { id: row.meta_campaign_id } : await graph(act + '/campaigns', { name, objective: 'OUTCOME_ENGAGEMENT', status: 'ACTIVE', special_ad_categories: [], is_adset_budget_sharing_enabled: false });
     const adset = await graph(act + '/adsets', { name, campaign_id: campaign.id, daily_budget: row.daily_cents, billing_event: 'IMPRESSIONS', optimization_goal: 'POST_ENGAGEMENT',
       bid_strategy: 'LOWEST_COST_WITHOUT_CAP', start_time: start.toISOString(), end_time: end.toISOString(), status: 'ACTIVE',
@@ -114,7 +140,7 @@ export async function launch(row) {
     await patch({ status: 'active', meta_campaign_id: campaign.id, meta_adset_id: adset.id, meta_ad_id: ad.id, starts_at: start.toISOString(), ends_at: end.toISOString(), error: null });
     return 'active';
   } catch (e) {
-    if (PERMISSION(e)) { await patch({ status: 'needs_permission', error: 'Allow StudioSound to boost your posts in Instagram: Settings → Business tools and controls → Branded content → Approve StudioSound as a partner.' }); }
+    if (PERMISSION(e)) { await patch({ status: 'needs_permission', error: (/partner permission/.test(e.meta?.msg || '') && e.message && !/^Waiting/.test(e.message) ? e.message + ' ' : '') + 'Allow StudioSound to boost your posts in Instagram: Settings → Business tools and controls → Branded content → Approve StudioSound as a partner.' }); }
     else if (e.retry && attempts < 6) { await patch({ error: e.message }); }
     else { await patch({ status: 'failed', error: String(e.message).slice(0, 300) }); await refund(row, row.total_cents, 'Meta couldn’t run this ad'); }
     return 'error';
