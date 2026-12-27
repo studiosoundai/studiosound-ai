@@ -80,7 +80,7 @@ async function searchAudience(name, terms, validateOnly) {
 export async function streamGoal() {
   try {
     const rows = await gaql("SELECT conversion_action.name, conversion_action.status, conversion_action.primary_for_goal FROM conversion_action WHERE conversion_action.status = 'ENABLED'");
-    const hit = rows.map(r => r.conversionAction || {}).find(c => /stream/i.test(c.name || '') && c.primaryForGoal !== false);
+    const hit = rows.map(r => r.conversionAction || {}).find(c => /stream|click_(spotify|apple|tidal|youtube|amazon|deezer|soundcloud|audiomack|pandora)/i.test(c.name || '') && c.primaryForGoal !== false);   // GA4 events from the Stop One pages, one per streaming button
     return hit ? hit.name : null;
   } catch (e) { return null; }
 }
