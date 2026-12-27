@@ -110,7 +110,8 @@ export async function partnerMedia(permalink) {
   if (!business || !ig) throw fail('StudioSound’s Instagram account isn’t linked to the ad setup yet.', 409);
   const d = await graph(business + '/partnership-ads-advertisable-content', { ig_user_id: ig, permalinks: [permalink], fields: 'content_id,permalink,partnership_info' }, 'GET');
   const item = (d.data || [])[0] || null;
-  return item && { id: String(item.content_id), info: item.partnership_info || {}, ig };
+  const pi = Array.isArray(item && item.partnership_info) ? item.partnership_info[0] : item && item.partnership_info;   // Meta sends it as a list
+  return item && { id: String(item.content_id), info: pi || {}, ig };
 }
 
 // 3. launch on Meta: campaign -> ad set (daily budget, start now, end after N days) -> partnership creative -> ad
@@ -122,7 +123,7 @@ export async function launch(row) {
     const [post] = (await db('workspace_social_posts?id=eq.' + enc(row.post_id) + '&select=public_url')) || [];
     if (!post || !post.public_url) throw Object.assign(fail('Instagram hasn’t confirmed this post yet.'), { retry: true });
     const found = await partnerMedia(post.public_url);
-    const ok = found && !/not|no|denied|pending/i.test(String(found.info.permission_status || '')) && !/inelig|not/i.test(String(found.info.ad_eligibility || ''));
+    const ok = found && /authori[sz]ed|approved|granted|active/i.test(String(found.info.permission_status || '')) && /ready|eligible/i.test(String(found.info.ad_eligibility || '')) && !/inelig/i.test(String(found.info.ad_eligibility || ''));
     if (!ok) {   // Meta can't offer this post to StudioSound yet: wait for the partner permission (refunded after 3 days if it never comes)
       const why = found && (found.info.eligibility_errors || []).map(x => x.message).filter(Boolean).join(' ');
       throw Object.assign(fail(why || 'Waiting for Instagram to let StudioSound boost this post.'), { meta: { code: 200, msg: 'partner permission' } });
