@@ -185,7 +185,7 @@ export default async function handler(req, res) {
       let look;
       try { look = await portalLookup(w.accountEmail); } catch (e) { return res.json({ ready: true, error: 'The Stop One portal didn’t answer. Try again in a minute.' }); }
       const pages = look.artists || [], page = pickPage(pages, b.artist);
-      const out = { ready: true, email: w.accountEmail, reason: page ? null : pages.length ? 'pick' : (look.reason || 'no_page_access'),
+      const out = { ready: true, email: w.accountEmail, reason: page ? null : pages.length ? 'pick' : (look.reason || 'not_linked'),
         roles: look.roles || [], pages: pages.map(p => p.name).slice(0, 8), page: null };
       if (page) {
         const pg = page.page || {};

@@ -895,6 +895,7 @@ function stopOneWhy(d){
   if(d.error)return d.error;
   if(d.reason==='no_portal_login')return 'No Stop One portal login uses '+d.email+'. In the portal, invite '+d.email+' to this artist’s page (or sign in to Studio Sound with the email the portal already has), then tap Check again.';
   if(d.reason==='no_page_access')return d.email+' signs in to the Stop One portal'+(d.roles?.length?' as '+d.roles.join(', '):'')+', but isn’t an owner, manager or editor of an artist page yet. Make that login the page owner in the portal, then tap Check again.';
+  if(d.reason==='not_linked')return 'The Stop One portal doesn’t list '+d.email+' as owner, manager or editor of an artist page yet. Make sure the artist finished signing in to the portal from the invite email with that same address, then tap Check again.';
   if(d.reason==='pick')return d.email+' manages more than one Stop One page ('+d.pages.join(', ')+'). Change the artist name in this Workspace to match the page you want.';
   return '';
 }
