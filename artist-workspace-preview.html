@@ -382,6 +382,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <h4 style="margin:16px 0 6px">Your boosts</h4><div id="boostList"><p class="help">Nothing boosted yet.</p></div>
   </section>
   <section id="devAudit" class="opsBox" hidden><div class="opsTiny">YOUTUBE · CHANNEL AUDIT</div><h3>What’s holding your channel back</h3><p>Dev checks your last 50 videos, compares you with similar channels that are growing, rewrites your weakest titles and builds a 30-day YouTube plan.</p><div class="crewLinks"><button id="devAuditGo" type="button">Run my Channel Audit</button></div></section>
+  <section id="devTopVids" class="opsBox" hidden><div class="opsTiny">YOUR TOP VIDEOS · EVERY PLATFORM</div><h3>What’s working right now</h3><div id="devTopVidsBody"></div></section>
   <section id="ytWork" class="opsBox" hidden>
 <div class="opsTiny">YOUTUBE</div><h3>Dev’s channel report</h3><p id="ytChannel"></p><p id="ytReportsStatus" role="status"></p><div id="ytReport"></div>
 <div class="crewLinks"><button id="ytRefresh" type="button">Refresh status</button><button id="ytAnalyticsLink" type="button">Open Song Report Card</button><button id="ytAuthorize" type="button">Enable video uploads with Google</button></div>
@@ -1048,6 +1049,33 @@ function liveLinks(url,small){
   const c=document.createElement('button');c.type='button';c.textContent='Copy link';if(css)c.style.cssText=css;
   c.onclick=async()=>{try{await navigator.clipboard.writeText(url);c.textContent='Copied';}catch{c.textContent='Copy failed';}setTimeout(()=>c.textContent='Copy link',1500);};
   wrap.append(a,c);return wrap;
+}
+// Dev's top videos on every platform, each with View post and Copy link
+let topVidsAt=0,topVidsData=null,topVidsRt=null;
+async function paintTopVideos(force){
+  const box=$('devTopVidsBody');if(!box)return;const rt=teamRuntime;
+  if(!rt?.posts){box.replaceChildren(tag('p','Sign in to Studio Sound to see your top videos.'));return;}
+  if(force||topVidsRt!==rt||Date.now()-topVidsAt>10*60e3){
+    if(!topVidsData||topVidsRt!==rt)box.replaceChildren(tag('p','Dev is pulling your top videos…'));
+    try{const d=await rt.posts({action:'top_videos',release:deskScope()});if(rt!==teamRuntime)return;topVidsData=d.videos||[];topVidsAt=Date.now();topVidsRt=rt;}
+    catch(e){box.replaceChildren(tag('p','Couldn’t load your top videos. Try again in a minute.'));return;}
+  }
+  const NAMES={youtube:'YouTube',instagram:'Instagram',tiktok:'TikTok',facebook:'Facebook',threads:'Threads'};
+  box.replaceChildren();
+  if(!topVidsData.length){box.append(tag('p','Your top videos show here once your YouTube is connected (or you run the Channel Audit) and videos go out through Dev.'));return;}
+  const order=['youtube','tiktok','instagram','facebook','threads'];
+  for(const p of order){
+    const list=topVidsData.filter(v=>v.platform===p);if(!list.length)continue;
+    box.append(tag('h4',NAMES[p]));
+    for(const v of list){
+      const row=document.createElement('div');row.style.cssText='display:grid;gap:4px;padding:8px 0;border-top:1px solid rgba(255,255,255,.1)';
+      const t=document.createElement('b');t.style.fontSize='13px';t.textContent=v.title;
+      const m=document.createElement('small');m.style.cssText='color:#a9a0b0;font-size:11px';m.textContent=(v.views?Number(v.views).toLocaleString('en-US')+' views · ':'')+v.period;
+      row.append(t,m,liveLinks(v.url,true));box.append(row);
+    }
+  }
+  const missing=['instagram','tiktok','facebook'].filter(p=>!topVidsData.some(v=>v.platform===p));
+  if(missing.length)box.append(tag('small',missing.map(p=>NAMES[p]).join(', ')+': videos show here once they go out through Dev.'));
 }
 // Lil's post drafts, reviewed in his answer: each platform's caption and media, Approve or Skip each, or Approve all.
 // Nothing goes out until the artist taps; the same approval Dev's desk uses (the connected account is checked again).
@@ -1802,7 +1830,7 @@ function showDeskExtras(id){
   if(id==='release'){paintJulesStreams();void loadStreamStats();void loadLastCard();}
   if(id==='social')void loadStreamStats();
   if(id==='lil')void loadStreamStats();
-  $('ytWork').hidden=id!=='social';$('devAudit').hidden=id!=='social';$('ytFinance').hidden=id!=='finance';if(id==='social'||id==='finance'||id==='lil')void youtubeDesk.refresh();
+  $('ytWork').hidden=id!=='social';$('devAudit').hidden=id!=='social';$('devTopVids').hidden=id!=='social';if(id==='social')void paintTopVideos();$('ytFinance').hidden=id!=='finance';if(id==='social'||id==='finance'||id==='lil')void youtubeDesk.refresh();
   $('foxOps').hidden=id!=='fox';$('lilOps').hidden=id!=='lil';$('lilAuto').hidden=id!=='lil';if(id==='lil')void loadLilAuto();
   orderDesk?.();deskDialog.scrollTop=0;
   $('kaiMerch').hidden=id!=='design';$('devQueue').hidden=id!=='social';
@@ -2085,7 +2113,7 @@ function boostBox(r,yt=null){
 }
 // Dev's desk in four tabs: Posts (write and schedule), Boost (every platform in one place), YouTube (channel + audit), Stats
 let devTab=(()=>{try{return localStorage.getItem('ssDevTab')||'posts';}catch{return 'posts';}})(),boostPlat='instagram',boostPostId=null;
-const DEV_TABS={posts:['deskForm','devQueue'],boost:['boostHub'],youtube:['ytWork','devAudit'],stats:['devSocial','devTraffic']};
+const DEV_TABS={posts:['deskForm','devQueue'],boost:['boostHub'],youtube:['ytWork','devAudit','devTopVids'],stats:['devSocial','devTraffic']};
 function applyDevTab(isDev){
   const nav=$('devTabs');if(!nav)return;nav.hidden=!isDev;$('boostHub').hidden=true;
   if(!isDev){$('deskForm').hidden=false;return;}
@@ -2093,6 +2121,7 @@ function applyDevTab(isDev){
   for(const [t,ids] of Object.entries(DEV_TABS))for(const id of ids){const el=$(id);if(el)el.hidden=t!==devTab;}
   nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===devTab)));
   if(devTab==='boost')void paintBoostHub();
+  if(devTab==='youtube')void paintTopVideos();
 }
 function switchDevTab(t,opt={}){devTab=t;try{localStorage.setItem('ssDevTab',t);}catch{}if(opt.post){boostPlat='instagram';boostPostId=opt.post;}applyDevTab(true);try{deskDialog.scrollTop=0;}catch{}}
 document.addEventListener('click',e=>{const t=e.target?.closest?.('#devTabs button');if(t)switchDevTab(t.dataset.tab);const p=e.target?.closest?.('#boostChips button');if(p){boostPlat=p.dataset.plat;void paintBoostHub();}});

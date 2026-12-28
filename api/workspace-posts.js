@@ -198,6 +198,35 @@ export default async function handler(req, res) {
       }
       return res.json(out);
     }
+    // Dev's "top videos everywhere": the artist's best videos on each platform, with links to watch or share them.
+    // YouTube from their connected channel (28 days) or their latest Channel Audit; Instagram, TikTok, Facebook and
+    // Threads from the videos that went out through StudioSound (views from the platforms, through bundle.social).
+    if (b.action === 'top_videos') {
+      const out = [], seen = new Set();
+      const [snap] = (await db('youtube_snapshots?user_id=eq.' + encodeURIComponent(owner) + '&order=taken_on.desc&limit=1&select=data,taken_on').catch(() => null)) || [];
+      let yt = ((snap && snap.data && snap.data.top_videos) || []).map(v => ({ id: v.id, title: v.title, views: v.views || 0, short: v.seconds != null && v.seconds <= 60, period: '28 days' }));
+      if (!yt.length) {
+        const [au] = (await db('yt_audits?owner_id=eq.' + encodeURIComponent(owner) + '&order=created_at.desc&limit=1&select=result,created_at').catch(() => null)) || [];
+        yt = ((au && au.result && au.result.top) || []).map(v => ({ id: v.id, title: v.title, views: v.views || 0, short: !!v.short, period: 'all time' }));
+      }
+      for (const v of yt.slice(0, 3)) if (v.id && /^[\w-]{6,20}$/.test(v.id) && !seen.has('yt' + v.id)) {
+        seen.add('yt' + v.id);
+        out.push({ platform: 'youtube', title: v.title || 'YouTube video', views: v.views, period: v.period, url: (v.short ? 'https://youtube.com/shorts/' : 'https://youtu.be/') + v.id });
+      }
+      const since = new Date(Date.now() - 90 * 86400000).toISOString();
+      const rows = (await db(table + '?owner_id=eq.' + encodeURIComponent(owner) + '&public_url=not.is.null&status=eq.published&due_at=gte.' + since + '&select=platform,caption,public_url,media_url,stats,due_at&order=due_at.desc&limit=200').catch(() => null)) || [];
+      const per = {};
+      for (const r of rows) {
+        if (r.platform === 'youtube' || seen.has(r.public_url)) continue;
+        const video = r.platform === 'tiktok' || mediaType(r.media_url || '') === 'video';
+        if (!video) continue;
+        seen.add(r.public_url);
+        const views = (r.stats && (r.stats.views || r.stats.impressions)) || 0;
+        (per[r.platform] = per[r.platform] || []).push({ platform: r.platform, title: String(r.caption || '').split('\n')[0].slice(0, 90) || 'Video', views, period: 'posted ' + String(r.due_at || '').slice(0, 10), url: r.public_url });
+      }
+      for (const list of Object.values(per)) out.push(...list.sort((a, c) => c.views - a.views).slice(0, 3));
+      return res.json({ videos: out });
+    }
     if (b.action === 'list') return res.json({ posts: ((await db(scope + '&order=created_at.desc&limit=100')) || []).map(visible) });
     if (b.action === 'stats') {
       let available = socialReady() ? null : false, reason = socialReady() ? null : 'not_setup', connected = null, waiting = null;
