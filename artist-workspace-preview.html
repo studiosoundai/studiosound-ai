@@ -2631,7 +2631,7 @@ function createYouTubeDesk() {
     const rows=el('socialRows'),best=el('socialBest');rows.replaceChildren();best.replaceChildren();
     const sum=d?.summary,acc=(sum?.accounts||[]).filter(a=>a.followers!=null);
     el('socialWhen').textContent=!teamRuntime?'Sign in to Studio Sound':sum?.updated?'Updated '+sum.updated:'';
-    if(!acc.length){const p=document.createElement('p');p.className='socialEmpty';p.textContent=!teamRuntime?'Your follower numbers show here once you’re signed in.':d?.available===false?'Social numbers aren’t available yet.':'Connect your accounts at Dev’s desk. Numbers show up within a day of connecting.';rows.append(p);return;}
+    if(!acc.length){const p=document.createElement('p');p.className='socialEmpty';p.textContent=!teamRuntime?'Your follower numbers show here once you’re signed in.':d?.available===false?'Social numbers aren’t available yet.':d?.waiting?.length?'Connected: '+d.waiting.join(', ')+'. The platforms send the first numbers within about an hour of connecting; they show here on their own.':'Connect your accounts at Dev’s desk. Numbers show up within an hour of connecting.';rows.append(p);return;}
     for(const a of acc){const r=document.createElement('div');r.className='socialRow';
       const n=document.createElement('span');n.textContent=a.name+(a.destination==='artist_own_page'?' · artist':'');
       const f=document.createElement('b');f.textContent=fmt(a.followers);
@@ -2651,6 +2651,7 @@ function createYouTubeDesk() {
   el('socialTab').onclick=()=>{socialOn=true;paint();loadSocial();};
   el('socialOpen').onclick=()=>{openCrewTool('social');const d=el('devSocial');if(d&&!d.hidden)d.scrollIntoView({block:'start'});};
   setTimeout(()=>{if(teamRuntime)loadSocial();},4000);   // fill Dev's crew-rail number too
+  setInterval(()=>{if(teamRuntime&&!document.hidden&&!(socialData?.summary?.accounts||[]).some(a=>a.followers!=null))loadSocial();},10*60e3);   // just connected: numbers arrive on their own
   el('ytSample').onclick=()=>{
     if(teamRuntime)return;
     sample=true;report={connected:true,link:{channel_title:isBlackFlag()?'Black Flag · Sample':'Sample channel'},latest:{taken_on:'2026-12-11',data:{
@@ -2725,7 +2726,7 @@ async function loadWallData(){
   const rt=teamRuntime;if(!rt||wallLoading)return;wallLoading=true;
   try{
     await Promise.all([loadStreamStats().catch(()=>null),loadStopOneLink().catch(()=>null)]);
-    if(!window.__ssSocial&&rt.posts){try{const d=await rt.posts({action:'stats',release:deskScope(),refresh:false});if(rt===teamRuntime)window.__ssSocial=d?.summary||null;}catch{}}
+    if(!(window.__ssSocial?.accounts||[]).some(a=>a.followers!=null)&&rt.posts){try{const d=await rt.posts({action:'stats',release:deskScope(),refresh:false});if(rt===teamRuntime)window.__ssSocial=d?.summary||null;}catch{}}
     const live={};
     if(rt.posts){try{const d=await rt.posts({action:'autopilot',release:deskScope()});live.needs=(d.proposals||[]).length;}catch{}}
     if(rt.ads){try{const d=await rt.ads({action:'list'});if(rt===teamRuntime&&d)adsInfo=d;}catch{}}

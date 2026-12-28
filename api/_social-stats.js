@@ -33,14 +33,15 @@ async function accountNumbers(teamId, platform) {
 export async function refreshSocial(owner) {
   if (!socialReady()) return { available: false, reason: 'not_setup' };
   const today = dayOf();
-  let accounts = 0, posts = 0;
+  let accounts = 0, posts = 0, connected = 0; const waiting = [];
   try {
     for (const destination of DESTINATIONS) {
       const teamId = await storedProfile(owner, destination);
       if (!teamId) continue;
       for (const ch of await channels(teamId)) {
+        connected++;
         const n = await accountNumbers(teamId, ch.platform);
-        if (!n) continue;
+        if (!n) { waiting.push(NAME[ch.platform] || ch.platform); continue; }
         await db('workspace_social_snapshots?on_conflict=owner_id,destination,platform,day', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
           body: { owner_id: owner, destination, platform: ch.platform, day: today, label: ch.label, ...n, pulled_at: new Date().toISOString() } });
         accounts++;
@@ -67,7 +68,7 @@ export async function refreshSocial(owner) {
         }
       }
     }
-    return { available: true, accounts, posts };
+    return { available: true, accounts, posts, connected, waiting };
   } catch (e) {
     // bundle.social answers 402/403 for analytics on plans without them; posting still works
     if (e.httpStatus === 503 || e.httpStatus === 402 || e.httpStatus === 403) return { available: false, reason: 'plan' };

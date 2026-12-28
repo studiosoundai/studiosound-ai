@@ -28,6 +28,7 @@ import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, store
 // GET  ?connected=1                                                  -> "connected, close this tab" page
 // The artist or a full-control manager (approvals are recorded as theirs); view-only managers can read. Workspace accounts only. Tables: sql/workspace-social.sql. Env: BUNDLE_SOCIAL_API_KEY
 
+const statsTried = new Map();   // owner -> last time we tried a first social numbers pull (this server)
 const table = 'workspace_social_posts', returnRows = { Prefer: 'return=representation' };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SITE = (process.env.SITE_URL || 'https://studiosound.ai').replace(/\/$/, '');
@@ -199,12 +200,17 @@ export default async function handler(req, res) {
     }
     if (b.action === 'list') return res.json({ posts: ((await db(scope + '&order=created_at.desc&limit=100')) || []).map(visible) });
     if (b.action === 'stats') {
-      let available = socialReady() ? null : false, reason = socialReady() ? null : 'not_setup';
-      if (b.refresh === true && socialReady()) {   // at most once every 30 minutes per artist
+      let available = socialReady() ? null : false, reason = socialReady() ? null : 'not_setup', connected = null, waiting = null;
+      // Pull fresh numbers when asked (at most every 30 minutes) and on its own when they're old (6 hours) or there are none
+      // yet, so a newly connected account fills in without anyone tapping refresh (newly connected: every 10 minutes).
+      if (socialReady()) {
         const [last] = await db('workspace_social_snapshots?owner_id=eq.' + encodeURIComponent(owner) + '&select=pulled_at&order=pulled_at.desc.nullslast&limit=1');
-        if (!last || !last.pulled_at || Date.now() - Date.parse(last.pulled_at) > 30 * 60000) { const r = await refreshSocial(owner); available = r.available; reason = r.reason || null; }
+        const age = last && last.pulled_at ? Date.now() - Date.parse(last.pulled_at) : Infinity;
+        const tried = statsTried.get(owner) || 0;
+        const due = age === Infinity ? Date.now() - tried > 10 * 60000 : age > (b.refresh === true ? 30 * 60000 : 6 * 3600000);
+        if (due) { statsTried.set(owner, Date.now()); const r = await refreshSocial(owner); available = r.available; reason = r.reason || null; connected = r.connected ?? null; waiting = r.waiting || null; }
       }
-      return res.json({ available, reason, summary: await socialSummary(owner) });
+      return res.json({ available, reason, connected, waiting, summary: await socialSummary(owner) });
     }
     if (b.action === 'channels' || b.action === 'connect') {
       if (!DESTINATIONS.includes(b.destination)) throw bad('Choose where to post.');
