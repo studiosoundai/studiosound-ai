@@ -10,7 +10,7 @@ import { sweepOne, flagNotify } from './_post-notify.js';
 import { LIL_STYLES, styleOf } from './_voice.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
 import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage, collabInvites, answerInvite, collabTrust, setCollabTrust } from './_social-inbox.js';
-import { portalReady, portalPages, pickPage, pageText, portalUpdate, portalAddShow } from './_stopone.js';
+import { portalReady, portalPages, pickPage, pageText, portalUpdate, portalAddShow, portalLookup, portalTraffic, publicPageUrl } from './_stopone.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
 // Dev's release posts (from the Black Flag pilot handoff): drafts, artist approval, scheduling to Instagram,
@@ -173,11 +173,30 @@ export default async function handler(req, res) {
     const w = await workspaceAccess(req);
     if (!w.ok) throw bad(w.reason === 'signin' ? 'Sign in to Studio Sound.' : 'Posting is part of the Artist Workspace.', w.status || 403);
     const b = req.body || {}, owner = w.accountId;
-    if (!['list', 'channels', 'stats'].includes(b.action) && !canAct(w)) throw bad(managerDenied, 403);
+    if (!['list', 'channels', 'stats', 'stopone'].includes(b.action) && !canAct(w)) throw bad(managerDenied, 403);
     const by = w.actingAs ? { approved_by: w.actorEmail } : {};
     if (typeof b.release !== 'string' || !b.release.length || b.release.length > 400) throw bad('Choose a release.');
     const key = Buffer.from(b.release, 'utf8').toString('base64url');   // never interpolate the release label into filters
     const scope = table + '?owner_id=eq.' + encodeURIComponent(owner) + '&release_key=eq.' + key;
+    // Is this Workspace linked to a Stop One artist page? Linked = the artist's StudioSound email is an owner, manager
+    // or editor of the page in the Stop One portal. Answers why not, and brings the page's 28-day traffic when linked.
+    if (b.action === 'stopone') {
+      if (!portalReady()) return res.json({ ready: false });
+      let look;
+      try { look = await portalLookup(w.accountEmail); } catch (e) { return res.json({ ready: true, error: 'The Stop One portal didn’t answer. Try again in a minute.' }); }
+      const pages = look.artists || [], page = pickPage(pages, b.artist);
+      const out = { ready: true, email: w.accountEmail, reason: page ? null : pages.length ? 'pick' : (look.reason || 'no_page_access'),
+        roles: look.roles || [], pages: pages.map(p => p.name).slice(0, 8), page: null };
+      if (page) {
+        const pg = page.page || {};
+        out.page = { id: page.id, name: page.name, role: page.role, song: pg.song_title || '', url: publicPageUrl(page),
+          cover: /^https:\/\//.test(pg.album_cover || pg.hero_image || '') ? (pg.album_cover || pg.hero_image) : '', shows: (page.shows || []).length,
+          pendingReview: !!page.pendingReview };
+        try { const t = await portalTraffic(w.accountEmail, page.id); out.traffic = t.traffic || null; out.fanCaptures = t.fanCaptures ?? null; out.trafficError = t.trafficError || null; }
+        catch (e) { out.trafficError = 'Page traffic is unavailable right now.'; }
+      }
+      return res.json(out);
+    }
     if (b.action === 'list') return res.json({ posts: ((await db(scope + '&order=created_at.desc&limit=100')) || []).map(visible) });
     if (b.action === 'stats') {
       let available = socialReady() ? null : false, reason = socialReady() ? null : 'not_setup';

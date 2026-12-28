@@ -873,6 +873,31 @@ const ssChecklist=[
   ]
 ];
 let teamRuntime=null,deskId='',deskGeneration=0;
+// Stop One artist page link for this Workspace (any artist; Black Flag keeps its pilot report). Kept per runtime so a
+// switched account never shows another artist's page.
+let stopOneLinkRaw=null,stopOneLinkBusy=null;
+const stopOneLink=()=>stopOneLinkRaw&&stopOneLinkRaw.rt===teamRuntime&&teamRuntime?stopOneLinkRaw.d:null;
+const pageLinked=()=>isBlackFlag()||!!stopOneLink()?.page;
+async function loadStopOneLink(force){
+  const rt=teamRuntime;if(!rt?.posts||isBlackFlag())return null;
+  if(!force&&stopOneLinkRaw?.rt===rt&&Date.now()-stopOneLinkRaw.at<10*60e3)return stopOneLinkRaw.d;
+  if(stopOneLinkBusy)return stopOneLinkBusy;
+  stopOneLinkBusy=(async()=>{
+    try{const d=await rt.posts({action:'stopone',release:deskScope(),artist:s.artist});if(rt===teamRuntime&&d&&d.ready!==false)stopOneLinkRaw={rt,d,at:Date.now()};}
+    catch{}finally{stopOneLinkBusy=null;}
+    document.dispatchEvent(new Event('studio-workspace-changed'));
+    return stopOneLink();
+  })();
+  return stopOneLinkBusy;
+}
+function stopOneWhy(d){
+  if(!d)return '';
+  if(d.error)return d.error;
+  if(d.reason==='no_portal_login')return 'No Stop One portal login uses '+d.email+'. In the portal, invite '+d.email+' to this artist’s page (or sign in to Studio Sound with the email the portal already has), then tap Check again.';
+  if(d.reason==='no_page_access')return d.email+' signs in to the Stop One portal'+(d.roles?.length?' as '+d.roles.join(', '):'')+', but isn’t an owner, manager or editor of an artist page yet. Make that login the page owner in the portal, then tap Check again.';
+  if(d.reason==='pick')return d.email+' manages more than one Stop One page ('+d.pages.join(', ')+'). Change the artist name in this Workspace to match the page you want.';
+  return '';
+}
 const deskJobs=new Map();
 const deskScope=()=>JSON.stringify([s.artistId||s.artist,s.song]);
 let activeDeskScope=deskScope();
@@ -1620,11 +1645,12 @@ function devPublicPulse(box){
 function paintDevTraffic(){
   const box=$('devTrafficBody');box.replaceChildren();
   queueMicrotask(()=>{if(deskId==='social'&&$('devTrafficBody')===box)devPublicPulse(box);});
-  $('devTrafficLink').href=StopOneArtistPage.portalUrl;$('devTrafficLink').hidden=!isBlackFlag();
-  if(!isBlackFlag()){box.append(tag('p','Fan traffic shows here once your Stop One artist page is linked to this workspace.'));return;}
+  const link=stopOneLink();
+  $('devTrafficLink').href=isBlackFlag()?StopOneArtistPage.portalUrl:(link?.page?.url||StopOneArtistPage.portalUrl);$('devTrafficLink').hidden=!pageLinked();
+  if(!pageLinked()){box.append(tag('p',link?stopOneWhy(link):'Fan traffic shows here once your Stop One artist page is linked to this workspace.'));return;}
   const i=currentPilotInsights();
   if(i.views==null&&i.clicks==null){
-    box.append(tag('p',pilotStatus==='ready'?'No saved Google Analytics report yet. Open Analytics in Stop One to sync the 28-day report, then come back.':'Sign in to Studio Sound as the artist to see your page traffic.'));
+    box.append(tag('p',!isBlackFlag()?(link?.trafficError||'No page traffic yet. It shows after the page’s first analytics sync in Stop One.'):pilotStatus==='ready'?'No saved Google Analytics report yet. Open Analytics in Stop One to sync the 28-day report, then come back.':'Sign in to Studio Sound as the artist to see your page traffic.'));
     if(i.signups!=null)statLine(box,'Fan captures (28 days)',ssNum(i.signups));
     return;
   }
@@ -1748,7 +1774,7 @@ async function rehearseRelease(){
   const epoch=deskGeneration,scope=deskScope();$('prepareRelease').disabled=true;$('runDesks').hidden=true;
   if(!s.ran)$('run').click();
   const results={release:{report:Object.fromEntries(milestones().map(item=>[stamp(item.day)+' · '+item.title,item.owner||'Release team']))},
-    design:s.studioCover?{image:s.studioCover}:isBlackFlag()&&s.song.toLowerCase()===$('pilotTitle').textContent.toLowerCase()?{image:$('pilotCover').src}:{text:'Add release artwork in the signed-in design desk.'},
+    design:s.studioCover?{image:s.studioCover}:pageLinked()&&!$('pilotCover').hidden&&s.song.toLowerCase()===$('pilotTitle').textContent.toLowerCase()?{image:$('pilotCover').src}:{text:'Add release artwork in the signed-in design desk.'},
     social:{report:{primary_text:[releasePosts()[1][1]]}}};
   for(const id of ['release','design','social']){
     if(epoch!==deskGeneration||scope!==deskScope()||teamRuntime)return;
@@ -1824,7 +1850,7 @@ function setComposer(record=null){
   $('postSave').textContent=record?'Save changes':'Save draft';
 }
 function suggestedCaption(){
-  const fan=$('postAudience').value==='artist_fan_page',realLink=isBlackFlag()&&s.song.toLowerCase()===$('pilotTitle').textContent.toLowerCase()?$('pilotPublic').href:'';
+  const fan=$('postAudience').value==='artist_fan_page',realLink=pageLinked()&&s.song.toLowerCase()===$('pilotTitle').textContent.toLowerCase()?$('pilotPublic').href:'';
   return (fan?s.song+' by '+s.artist+' is out now.': 'My new song '+s.song+' is out now.')+(realLink?' Listen here: '+realLink:' Where are you listening from?');
 }
 function paintPosts(){
@@ -2584,7 +2610,7 @@ let wallLoading=false;
 async function loadWallData(){
   const rt=teamRuntime;if(!rt||wallLoading)return;wallLoading=true;
   try{
-    await loadStreamStats().catch(()=>null);
+    await Promise.all([loadStreamStats().catch(()=>null),loadStopOneLink().catch(()=>null)]);
     if(!window.__ssSocial&&rt.posts){try{const d=await rt.posts({action:'stats',release:deskScope(),refresh:false});if(rt===teamRuntime)window.__ssSocial=d?.summary||null;}catch{}}
     const live={};
     if(rt.posts){try{const d=await rt.posts({action:'autopilot',release:deskScope()});live.needs=(d.proposals||[]).length;}catch{}}
@@ -2794,6 +2820,11 @@ const isBlackFlag = () => blackFlagPilot && pilotNames.has(String(s.artist).trim
 const blankInsights = {views:null,clicks:null,signups:null,window:'Awaiting report'};
 let pilotReport = null, pilotStatus = 'signed_out', pilotReader = null;
 function currentPilotInsights() {
+  if (!isBlackFlag()) {
+    const d=stopOneLink(),t=d?.traffic;
+    return {views:t?.pageViews??null,clicks:t?.streamingClicks??null,signups:d?.page?(d.fanCaptures??null):null,
+      window:t?.syncedAt?'GA4 · '+new Date(t.syncedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):d?.page?'Waiting for the first analytics sync':'Stop One page not linked'};
+  }
   const g = pilotReport?.analytics;
   return {views:g?.views??null,clicks:g?.clicks??null,signups:pilotReport?.fanCaptures??null,
     window:g?'GA4 · '+new Date(g.syncedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):pilotReport?'No saved GA4 report':'Sign in for insights'};
@@ -2807,9 +2838,22 @@ function setupPilotPage(el) {
     sign_in:'Sign in to Studio Sound to see the report.',verify_email:'Verify your Studio Sound email to see the report.',
     unavailable:'The report is unavailable. Try again or open Stop One.',page_unavailable:'The published page is unavailable.'};
   function paint() {
-    const active=isBlackFlag();
-    el('pilotPageLinks').hidden=!active;
-    if (!active) return;
+    const bf=isBlackFlag(),link=stopOneLink();
+    el('pilotPageLinks').hidden=!(bf||link);
+    if (!bf&&link) {
+      const p=link.page,cover=el('pilotCover');
+      el('pilotArtist').textContent=p?.name||s.artist;
+      el('pilotTitle').textContent=p?(p.song||'No release on the page yet'):'Not linked yet';
+      el('pilotPublicState').textContent=p?(p.pendingReview?'Linked · changes waiting for review':'Linked to Stop One'):'';
+      if(p?.cover){if(cover.getAttribute('src')!==p.cover)cover.src=p.cover;cover.hidden=false;}else cover.hidden=true;
+      el('pilotPublic').hidden=!p;if(p)el('pilotPublic').href=p.url;
+      const t=link.traffic;
+      el('pilotNote').textContent=p?(t?.syncedAt?'GA4 covers 28 days, synced '+new Date(t.syncedAt).toLocaleDateString()+'. Fan captures cover the last 28 days.':link.trafficError||'Page traffic shows after the page’s first analytics sync. Open Analytics in Stop One to start it.'):stopOneWhy(link);
+      button.textContent=p?'Refresh':'Check again';button.hidden=false;button.disabled=!!stopOneLinkBusy;
+      return;
+    }
+    if (!bf) return;
+    button.textContent='Refresh';el('pilotPublic').hidden=false;el('pilotPublic').href=StopOneArtistPage.pageUrl;el('pilotCover').hidden=false;
     el('pilotArtist').textContent='1865 Black Flag';
     el('pilotTitle').textContent=listing?.release || 'WAVE';
     el('pilotPublicState').textContent=publicState==='ready'?'Published on Stop One':publicState==='loading'?'Checking Stop One…':'Last verified release';
@@ -2836,7 +2880,7 @@ function setupPilotPage(el) {
     return () => {if(pilotReader===mounted){mounted?.dispose();pilotReader=null;paint();}};
   };
   el('pilotPublic').href=StopOneArtistPage.pageUrl;el('pilotPortal').href=StopOneArtistPage.portalUrl;
-  button.onclick=()=>pilotReader?.refresh();
+  button.onclick=()=>{if(isBlackFlag())pilotReader?.refresh();else{button.disabled=true;void loadStopOneLink(true);}};
   StopOneArtistPage.published().then(data=>{listing=data;publicState='ready';paint();}).catch(()=>{publicState='offline';paint();});
   let lastScope=isBlackFlag();
   document.addEventListener('studio-workspace-changed',()=>{
@@ -2885,7 +2929,7 @@ function studioCalendar({el,record,scope}){
       const start=Number.isFinite(e.start)?e.start:Date.parse(e.start),end=Number.isFinite(e.end)?e.end:Date.parse(e.end),weekday=fmt(start,zone,{weekday:'short'});
       return {...e,start,end,day:dayKey(start,zone),endDay:dayKey(end-1,zone),weekday,hours:clock(start)+' - '+clock(end),brief:weekday+' '+clock(start),ongoing:start<=now};
     }).sort((a,b)=>a.start-b.start);
-    const insights=isBlackFlag()?currentPilotInsights():demo?{views:1284,clicks:218,signups:34,window:'Demo · 7 days'}:blankInsights;
+    const insights=pageLinked()?currentPilotInsights():demo?{views:1284,clicks:218,signups:34,window:'Demo · 7 days'}:blankInsights;
     memo={b,minute,cal,pilot:pilotReport,pilotMode:isBlackFlag(),zone,zoneLabel:zone===fallbackZone?'Atlanta · ET':zone.replaceAll('_',' '),start,rows,
       next:rows.find(r=>(r.allDay?r.endDay>=dayKey(now,zone):r.end>now)&&r.start<now+28*86400000),sample:demo&&!cal,insights,sampleStats:demo};return memo;
   }
@@ -4118,7 +4162,7 @@ draw();
  reviewDialog.append(btn('Approve cover',()=>decide(true)),btn('Request changes',()=>decide(false)),btn('Close',()=>reviewDialog.close()));
  function openReview(){reviewing=cover();if(!reviewing)return;preview.src=reviewing;result.textContent='';comment.value=currentReview()?.note||'';reviewDialog.showModal()}
  function update(){
-  const next=milestones().find(x=>x.day>=localDay());title.textContent=songShown()+' · '+stamp(s.date);{const own=s.studioCover||(isBlackFlag()?el('pilotCover').src:'');art.hidden=!own;if(own&&art.getAttribute('src')!==own)art.src=own;}
+  const next=milestones().find(x=>x.day>=localDay());title.textContent=songShown()+' · '+stamp(s.date);{const own=s.studioCover||(pageLinked()&&!el('pilotCover').hidden?el('pilotCover').src:'');art.hidden=!own;if(own&&art.getAttribute('src')!==own)art.src=own;}
   const source=cover(),prior=currentReview(),match=source&&prior?.signature===signature(source);
   milestone.textContent=(match?(prior.approved?'Cover approved · ':'Kai has revision notes · '):'')+'Jules · '+(next?next.title+' · '+stamp(next.day):'Release planning');
   pace.hidden=!s.ran||!s.money;

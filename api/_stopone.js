@@ -23,6 +23,16 @@ export function pickPage(pages, artistName) {
   const n = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   return pages.find(p => n(p.name) === n(artistName)) || (pages.length === 1 ? pages[0] : null);
 }
+// full answer (artists + why none are linked), and the 28-day page traffic for one linked page
+export const portalLookup = email => call('GET', email);
+export async function portalTraffic(email, artistId) {
+  const url = BASE() + '/api/studio-sound/crew?email=' + encodeURIComponent(email) + '&traffic=' + encodeURIComponent(artistId);
+  const r = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(25000), headers: { 'x-studio-sound-key': process.env.STUDIO_SOUND_CREW_KEY } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || 'The Stop One portal didn’t answer.'), { status: r.status });
+  return d;
+}
+export const publicPageUrl = p => 'https://www.stoponeartists.com' + (p && p.publicPath ? p.publicPath : '/release/' + (p && p.slug || ''));
 export const portalUpdate = (email, artistId, fields) => call('POST', email, { artistId, action: 'update_page', fields });
 export const portalAddShow = (email, artistId, show) => call('POST', email, { artistId, action: 'add_show', show });
 
