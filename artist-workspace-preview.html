@@ -409,16 +409,8 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
     <div class="crewLinks"><button id="foxSample" type="button">Try a sample order</button><button type="button" id="foxClear" hidden>Clear samples</button></div>
     <p class="opsHint">This checklist tracks packing only. Manage labels, tracking and shipment confirmation in <a href="https://zliing.com/" target="_blank" rel="noopener noreferrer">Zliing</a>. Samples never affect your store.</p>
   </section>
-  <section id="lilOps" class="opsBox" hidden>
-    <div class="opsTiny">STUDIO ASSISTANT</div><h3>Your daily briefing</h3><div class="crewLinks"><button type="button" id="playBriefing">▶ Play my briefing</button></div>
-    <p id="ytBrief" hidden></p><p><a href="https://zliing.com/#support" target="_blank" rel="noopener">Open Zliing support</a></p><div id="opsMessage" aria-live="polite"></div>
-    <h4>Preview your updates</h4>
-    <label><input type="checkbox" id="opsMail"> Daily email to my Studio Sound address</label>
-    <label><input type="checkbox" id="opsText"> Text me for urgent approvals only</label>
-    <p class="opsHint">Preview only. No emails or texts are sent. Your inbox stays private.</p>
-  </section>
   <form id="deskForm"><div id="deskInputs">
-    <label class="single" id="deskNoteWrap">Brief<textarea id="deskNote" maxlength="3500" rows="3"></textarea></label>
+    <label class="single" id="deskNoteWrap"><span id="deskNoteLabel">Brief</span><textarea id="deskNote" maxlength="3500" rows="3"></textarea></label>
     <div class="single" id="lilAskWrap" hidden><span class="help">Try asking</span><div class="crewLinks" id="lilAsk" style="flex-wrap:wrap;gap:6px;margin-top:4px"></div></div>
     <label class="single" id="deskMediaWrap" hidden>Photo, video or song <span class="help">(a flyer or clip to post, or a mix for Nova to master)</span><input type="file" id="deskMedia" accept="image/jpeg,image/png,video/mp4,video/quicktime,.wav,.aif,.aiff,.flac,.mp3,.m4a,audio/*"></label>
     <label class="single" id="deskGenreWrap">Genre<input id="deskGenre" maxlength="60"></label>
@@ -433,6 +425,10 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
   <p id="deskState" role="status"></p><div id="deskResult"></div>
   <button type="button" id="retryArchive" hidden>Retry saving result</button>
   <section class="deskExtra" id="lilAuto" hidden><h3>Ready for your OK</h3><p class="help" id="lilAutoNote">Things the crew set up on its own. Nothing goes out until you approve it.</p><div id="lilAutoRows"></div></section>
+  <section id="lilOps" class="opsBox" hidden>
+    <div class="opsTiny">TODAY</div><h3>Your daily briefing</h3><div class="crewLinks"><button type="button" id="playBriefing">▶ Play my briefing</button></div>
+    <p id="ytBrief" hidden></p><div id="opsMessage" aria-live="polite"></div>
+  </section>
   <section class="deskExtra" id="foxReleaseRun" hidden><h3>Prepare the release</h3>
     <p id="runDescription"></p>
     <button type="button" id="prepareRelease">Generate plan, cover and post draft</button><p id="prepareStatus" role="status"></p>
@@ -948,7 +944,7 @@ function drawDesk(){
   $('deskRun').hidden=!live;$('deskRun').disabled=job.busy===true;
   $('deskRun').textContent=job.busy?'Working…':job.job?'Check master preview':d[1];
   $('deskNative').href='https://studiosound.ai/'+d[2];$('deskNative').textContent='Open '+d[0]+' in Studio Sound';
-  $('deskInputs').hidden=!live;$('deskNoteWrap').hidden=!d[3];$('deskNote').placeholder=d[3];
+  $('deskInputs').hidden=!live;$('deskNoteWrap').hidden=!d[3];$('deskNoteLabel').textContent=deskId==='lil'?'Ask Lil anything':'Brief';$('deskNote').placeholder=d[3];
   $('deskAudioWrap').hidden=deskId!=='engineer'||!!job.job;$('deskMoneyWrap').hidden=deskId!=='finance';
   $('deskPlatformWrap').hidden=deskId!=='social';$('deskGenreWrap').hidden=deskId!=='release';
   $('deskMediaWrap').hidden=deskId!=='lil'||!teamRuntime?.posts;$('deskMic').hidden=deskId!=='lil'||!teamRuntime?.voice;
@@ -1475,8 +1471,7 @@ function attachOps(board){
     const b=owner();b.orders=b.orders.filter(o=>!o.sample);b.events=b.events.filter(e=>!e.sample||e.who!=='Blixy');persist();
   };
   function renderAlerts(){
-    const b=owner(),prefs=b.alertPreview||{},mail=prefs.email!==false,sms=prefs.sms===true;
-    $('opsMail').checked=mail;$('opsText').checked=sms;
+    const b=owner();
     const pending=openPacks(b.orders||[]),sample=pending.filter(o=>o.sample).length;
     const waiting=pending.filter(o=>foxStage(o)<4),delivery=pending.length-waiting.length;
     const today=localDay(),due=milestones().find(m=>m.day>=today);
@@ -1485,7 +1480,7 @@ function attachOps(board){
     const day=stamp(s.date);
     const actionText=waiting.length?'Blixy needs help with '+waiting.length+' package'+(waiting.length===1?'':'s')+source+'. Open Orders & fulfillment.':due?due.title+' · '+stamp(due.day)+'.':'Confirm the release schedule with Jules.';
     const message=tag('div','','packItem');
-    message.append(tag('b','Today in the studio'),tag('p',s.song+' · '+day),tag('p','Blixy · '+orders),tag('p',actionText));
+    message.append(tag('b','Today in the studio'),tag('p',s.song+' · '+day));if(pending.length)message.append(tag('p','Blixy · '+orders));message.append(tag('p',actionText));
     const traffic=isBlackFlag()?currentPilotInsights():null;
     if(traffic&&(traffic.views!=null||traffic.clicks!=null))message.append(tag('p',crewName('social')+' · Stop One page: '+ssNum(traffic.views)+' views and '+ssNum(traffic.clicks)+' stream clicks in the last 28 days.'));
     const streams=streamSummary();
@@ -1494,12 +1489,7 @@ function attachOps(board){
     for(const line of (window.socialBriefLines?.()||[]))message.append(tag('p',crewName('social')+' · '+line));
     if(waiting.length)message.append(action('Review orders',()=>openCrewTool('fox')));
     const box=$('opsMessage');box.replaceChildren(message);
-    if(mail)box.append(tag('small','Email preview'),tag('p',s.artist+', here’s your update for '+s.song+'. '+actionText+' Release date · '+day+'.'));
-    if(sms)box.append(tag('small','Example urgent text'),tag('p','Studio Sound · '+crewName('lil')+' here. A post for '+s.song+' needs your approval today. Open My Studio to review it.'));
   }
-  for(const id of ['opsMail','opsText'])$(id).onchange=()=>{
-    owner().alertPreview={email:$('opsMail').checked,sms:$('opsText').checked};persist();
-  };
   document.addEventListener('studio-social-changed',()=>{if(deskId==='lil')renderAlerts();});
   function refreshOps(){
     if(deskId==='fox')orders();
@@ -1681,6 +1671,14 @@ document.addEventListener('studio-stats-changed',()=>{if(deskId==='release')pain
 document.addEventListener('studio-workspace-changed',()=>{if(deskId==='social')paintDevTraffic();});
 function openChannelAudit(){try{const h=window.parent;if(h!==window&&typeof h.switchTool==='function'){h.switchTool('audit',null);deskDialog.close();h.scrollTo?.({top:0,behavior:'smooth'});return;}}catch{}window.open('/audit','_blank','noopener');}
 document.addEventListener('click',e=>{if(e.target&&e.target.id==='devAuditGo')openChannelAudit();});
+// Links to Studio Sound tools (each desk's "Open … in Studio Sound", Lyric Video, Merch…): inside the app, open the tool there
+document.addEventListener('click',e=>{
+  const a=e.target?.closest?.('a[href]');if(!a||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey)return;
+  let u;try{u=new URL(a.href,location.href);}catch{return;}
+  if(!/(^|\.)studiosound\.ai$/.test(u.hostname)&&u.origin!==location.origin)return;
+  if(!/^\/app(\.html)?$/.test(u.pathname)||!u.hash)return;
+  try{if(window.parent!==window&&typeof window.parent.ssOpenTool==='function'&&window.parent.ssOpenTool(u.hash)){e.preventDefault();}}catch{}
+},true);
 function showDeskExtras(id){
   $('devTraffic').hidden=id!=='social';$('devSocial').hidden=id!=='social';$('julesStreams').hidden=id!=='release';
   if(id==='social'){paintDevTraffic();window.paintDevSocial?.();}

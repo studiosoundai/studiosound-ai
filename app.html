@@ -2308,7 +2308,7 @@ async function loadAssets() {
 
 // Deep links: studiosound.ai/app#resize opens the Cover Resizer directly, etc.
 function applyDeepLink() {
-  const map = {
+  const map = window.ssDeepMap = {
     '#art':'art', '#cover':'art', '#plan':'plan', '#merch':'merch',
     '#writer':'writer', '#lyrics':'writer', '#lyric':'lyric', '#video':'lyric',
     '#resize':'resize', '#wav':'audio', '#audio':'audio', '#trim':'trim', '#split':'split',
@@ -2852,6 +2852,19 @@ document.addEventListener('fullscreenchange', () => {
   try { const w = document.querySelector('.ws-frame').contentWindow; if (w.ssSetFullscreen) w.ssSetFullscreen(false); } catch (e) {}
 });
 window.wsExitStudio = function () { wsShowLanding(); };
+// The room's "Open … in Studio Sound" links: open the tool right here instead of a second copy of the app in a new tab
+window.ssOpenTool = function (hash) {
+  const h = '#' + String(hash || '').replace(/^#/, '').toLowerCase();
+  if (document.body.classList.contains('ws-immersive')) window.wsFullscreen(false);
+  if (/^#(ask|assistant|ar|ar-check|archeck)$/.test(h)) { if (window.saOpen) window.saOpen(); return true; }
+  const tool = (window.ssDeepMap || {})[h];
+  if (!tool || !document.getElementById('tool-' + tool)) return false;
+  try { history.replaceState(null, '', h); } catch (e) {}
+  switchTool(tool, null);
+  document.querySelectorAll('.sidebar-item').forEach(b => b.classList.toggle('active', (b.getAttribute('onclick') || '').includes("'" + tool + "'")));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  return true;
+};
 function wsWallStop() { clearInterval(wsWallTimer); wsWallTimer = null; }
 function wsShowLanding() { wsClose(); wsPanels('ws-landing'); wsScroll(); wsWallStart(); }
 function wsClose() {
