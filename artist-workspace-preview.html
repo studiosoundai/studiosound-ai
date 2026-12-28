@@ -885,10 +885,19 @@ async function loadStopOneLink(force){
   stopOneLinkBusy=(async()=>{
     try{const d=await rt.posts({action:'stopone',release:deskScope(),artist:s.artist});if(rt===teamRuntime&&d&&d.ready!==false)stopOneLinkRaw={rt,d,at:Date.now()};}
     catch{}finally{stopOneLinkBusy=null;}
+    // still showing the Google account's real name? use the artist name from their Stop One page
+    try{const p=stopOneLink()?.page,host=hostArtistName();if(p?.name&&!window.__ssArtistNameSet&&(s.artist===host||s.artist==='Your artist name'))setArtistName(p.name);}catch{}
     document.dispatchEvent(new Event('studio-workspace-changed'));
     return stopOneLink();
   })();
   return stopOneLinkBusy;
+}
+// The artist name the studio wall, crew and emails use. Saved on the account too, so it sticks everywhere.
+function setArtistName(name){
+  name=String(name||'').trim().slice(0,80);if(!name||name===s.artist)return;
+  s.artist=name;persist();try{draw();}catch{}
+  try{window.parent!==window&&window.parent.wsArtistNameChanged?.(name);}catch{}
+  try{window.__ssRefreshRail?.();}catch{}
 }
 function stopOneWhy(d){
   if(!d)return '';
@@ -1114,6 +1123,7 @@ async function lilDesk(input,update){
   if(file&&!isAudio){update('Uploading your '+(file.type.startsWith('video')?'video':'photo')+'…');media_url=await rt.clips.media(file);}
   update(crewName('lil')+' is on it…');
   const d=await rt.posts({action:'lil',release:deskScope(),note:input.note,media_url,artist:s.artist,song:s.song,date:s.date});
+  if(d.artist_name){setArtistName(d.artist_name);}
   if(d.drafts?.length){$('deskMedia').value='';document.dispatchEvent(new Event('studio-social-changed'));}
   // a whole release: Lil's release run (the plan card on the floor; the artist checks it, then the crew works through it)
   if(d.release_run&&window.lilReleaseRun){const files={song:isAudio?file:null,cover:file&&/^image\//.test(file.type||'')?file:null};$('deskMedia').value='';
@@ -3622,7 +3632,7 @@ let renderStudioShort=null, renderStudioFrame=null;
       }catch{status('That cover could not be opened. Try a PNG, WebP or JPEG.');return;}
       finally{URL.revokeObjectURL(url);}
     }
-    s.artist=artist;s.song=song;s.date=day;persist();draw();refresh();toggleRelease(false);
+    const renamed=artist!==s.artist;s.artist=artist;s.song=song;s.date=day;persist();draw();refresh();toggleRelease(false);if(renamed)try{window.parent!==window&&window.parent.wsArtistNameChanged?.(artist);}catch{}
     byId('displayCover').value='';status('Artist release display updated.');
   };
   function fit(m) {

@@ -2791,6 +2791,16 @@ async function wsOpen() {
   box.innerHTML = h;
   wsPanels('ws-locked');
 }
+// the Workspace (Lil, or the Stop One page) changed the artist name: save it on the account so every screen agrees
+async function wsArtistNameChanged(name) {
+  name = String(name || '').trim().slice(0, 80);
+  if (!name || mgActing || !currentUser) return;
+  const m = currentUser.user_metadata || (currentUser.user_metadata = {});
+  if (m.artist_name === name) return;
+  m.artist_name = name;
+  try { await sbAuth.auth.updateUser({ data: { artist_name: name } }); } catch (e) {}
+}
+window.wsArtistNameChanged = wsArtistNameChanged;
 function wsArtistName() {
   if (mgActing) return mgActing.name || '';
   const m = (currentUser && currentUser.user_metadata) || {};
@@ -2908,6 +2918,7 @@ async function wsEnterStudio() {
       // The room's own preview header is replaced by the StudioSound app shell.
       const st = d.createElement('style'); st.textContent = '.aBrand{display:none!important}'; d.head.appendChild(st);
       w.__ssArtistName = wsArtistName();   // the big wall screen welcomes the artist by name
+      w.__ssArtistNameSet = !mgActing && !!((currentUser && currentUser.user_metadata) || {}).artist_name;   // they picked a name; don't swap it for the Stop One page's
       const world = d.getElementById('stopOneWorldLink');
       if (world && a.worldUrl) { world.href = a.worldUrl; world.hidden = false; }
       const isOwn = () => owner && !mgActing && !!currentUser && currentUser.id === startUser;

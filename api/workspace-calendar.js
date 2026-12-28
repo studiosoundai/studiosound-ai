@@ -55,6 +55,12 @@ export async function addEvents(owner, items) {
   catch (e) { if (e.expired || e.status === 401 || e.status === 403) { windows.delete(digest(link.refresh_secret)); return { error: 'reconnect' }; } throw e; }
 }
 
+// Is the artist's Google Calendar connected? (Lil answers "connect my calendar" with the real state)
+export async function calendarLinked(owner) {
+  const [link] = (await db(byUser(owner) + '&select=refresh_secret')) || [];
+  return !!(link && link.refresh_secret);
+}
+
 // Lil's daily brief: today's calendar (studio sessions, shows) for one artist; null when no calendar is connected.
 export async function todaysEvents(owner, zone = 'America/New_York', offset = 0) {
   const c = config({ headers: {} });

@@ -342,6 +342,7 @@ export default async function handler(req, res) {
         try {
           skills = await runSkills({ owner, email: w.accountEmail, artist: String(b.artist || ''), text: note, mode: 'desk', canAct: canAct(w),
             st: { artist: String(b.artist || ''), song: String(b.song || ''), date: String(b.date || '') }, stopPage: stopPage && stopPage.page });
+          if (skills.rename) { const send = res.json.bind(res); res.json = body => send(Object.assign({}, body, { artist_name: skills.rename })); }
           if (skills.lines.length) crew += '\n\nWHAT YOU JUST DID OR NEED FOR THIS MESSAGE (say exactly this, never more):\n' + skills.lines.join('\n');
           if (skills.comments && !/WHAT PEOPLE ARE SAYING/.test(crew)) { try { const cx = await crewContext(owner, w.accountEmail); cx.comments = await recentComments(owner); const t2 = contextText(cx); crew = t2 + crew.slice(crew.indexOf('\n\nWHAT YOU JUST DID')); } catch (e) {} }
         } catch (e) { console.error('lil skills', e.message); }

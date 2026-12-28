@@ -14,8 +14,9 @@ import { draftReplies } from './_social-inbox.js';
 import { socialSummary, socialLines } from './_social-stats.js';
 import { adsReady, quote, FEE_PCT } from './_ads.js';
 import { resend } from './_crew.js';
-import { addEvents } from './workspace-calendar.js';
+import { addEvents, calendarLinked } from './workspace-calendar.js';
 import { flagNotify } from './_post-notify.js';
+import { authUser } from './_welcome.js';
 
 const enc = encodeURIComponent;
 const clip = (s, n = 200) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
@@ -41,6 +42,8 @@ export const TESTS = {
   split: /\bsplit ?sheets?\b|\b(do|make|send|write) (the |my |our )?splits?\b|\bsplits? (with|for)\b/i,
   hooks: /\bhash ?tags?\b|\b(hooks?|captions?)\b[\s\S]{0,40}\b(post|posts|posting|tiktoks?|reels?|instagram|ig|shorts?|videos?|content|socials?|clips?)\b|\b(post|posts|tiktoks?|reels?|instagram|shorts?|videos?|socials?|clips?)\b[\s\S]{0,40}\b(hooks?|captions?)\b/i,
   calendar_add: /\b(add|put|schedule|set|save|block|book|mark|create)\b[\s\S]{0,60}\b(on|in|to|into)\b (my |the |our )?(google )?calendar\b|\bcalendar\b[\s\S]{0,20}\b(add|put|save)\b|\bremind me\b/i,
+  artist_name: /\b(call me|my (artist|stage) name is|change my (artist |stage )?name to|use (the name|my artist name)|put my (artist )?name as|i go by)\b/i,
+  calendar_connect: /\b(connect|link|hook ?up|sync|set ?up|attach|add)\b[\w\s']{0,25}\b(google )?(calendar|gcal|google cal)\b(?![\s\S]{0,40}\b(on|for|at)\b [\w\s]{0,15}\d)|\b(calendar|gcal)\b[\w\s']{0,20}\b(connect(ed)?|link(ed)?|sync(ed)?|hooked up)\b/i,
   email_link: /\b(e-?mail|send|text)\b[\w\s']{0,12}\bme\b[\s\S]{0,40}\b(link|links|url|video|post|cover|flyer|artwork|file|result|it|that|them)\b/i,
   notify: /\b(notify|let me know|tell me|e-?mail me|text me|ping me|alert me|send me)\b[\s\S]{0,50}\b(when|once|after|as soon as)\b[\s\S]{0,40}\b(post(ed|s)?|live|up|out|upload(ed)?|done|ready|finished)\b/i,
 };
@@ -162,7 +165,7 @@ async function saveSplitDraft(owner, draft) {
 }
 export async function runSkills(o) {
   const want = wantsSkill(o.text), lines = [], go = [];
-  let split = null, comments = false;
+  let split = null, comments = false, rename = null;
   if (o.mode === 'desk' && !want.length) {
     const draft = await splitDraft(o.owner);
     const t = String(o.text).trim();
@@ -302,6 +305,30 @@ export async function runSkills(o) {
     } catch (e) { lines.push('COULD NOT: the hooks didn’t come through just now; say to ask again in a minute.'); }
   }
 
+  if (want.includes('artist_name')) {
+    const m = String(o.text).match(/\b(?:call me|my (?:artist|stage) name is|change my (?:artist |stage )?name to|use (?:the name|my artist name)|put my (?:artist )?name as|i go by)\s*[:\-]?\s*["“']?([^"”'\n.!?,;]{2,40})/i);
+    const name = m ? m[1].trim().replace(/\s+(please|pls|instead|from now on|on the (wall|billboard|screen))$/i, '').replace(/\s+/g, ' ') : '';
+    if (!o.canAct) lines.push('COULD NOT: only the artist can change their artist name.');
+    else if (!name) lines.push('NEED: the exact artist name they want shown.');
+    else {
+      try {
+        const u = await authUser(o.owner);
+        const r = await fetch(process.env.SUPABASE_URL + '/auth/v1/admin/users/' + encodeURIComponent(o.owner), { method: 'PUT',
+          headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_metadata: Object.assign({}, (u && u.user_metadata) || {}, { artist_name: name }) }) });
+        if (!r.ok) throw Error('metadata ' + r.status);
+        rename = name;
+        lines.push(`DONE: changed their artist name to “${name}”. The studio wall, the crew and their emails use it from now on.`);
+      } catch (e) { lines.push('COULD NOT: the name didn’t save just now; say to ask again in a minute.'); }
+    }
+  }
+
+  if (want.includes('calendar_connect') && !want.includes('calendar_add')) {
+    const on = await calendarLinked(o.owner).catch(() => null);
+    if (on) lines.push('DONE: their Google Calendar is already connected. Tell them you can put sessions, shows and deadlines on it whenever they ask (day and time).');
+    else lines.push('NEED: Google Calendar gets connected by the artist, one time, because Google has them sign in themselves. Tell them exactly: open the Inbox & calendar tab in their studio, tap Connect Google Calendar, and sign in with the Google account whose calendar they use. After that you can add events for them. Never mention Stop One, Stop One links or the artist portal for this.');
+  }
+
   if (want.includes('calendar_add')) {
     if (!o.canAct) lines.push('COULD NOT: only the artist can add to their calendar.');
     else {
@@ -335,7 +362,7 @@ export async function runSkills(o) {
     else if (r.none) lines.push('NEED: nothing has been posted or saved in the last 3 days to send yet. If they meant something that’s still being made, offer to email the link the moment it’s posted (they can say “email me the link when it’s posted”).');
     else lines.push('COULD NOT: the email didn’t send just now; say to ask again in a minute.');
   }
-  return { lines, go, split, comments, hooks };
+  return { lines, go, split, comments, hooks, rename };
 }
 
 // Hooks, captions and hashtags for a post: several options to pick from, tuned per platform.
