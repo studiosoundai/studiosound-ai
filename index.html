@@ -4,21 +4,21 @@
 <meta name="google-site-verification" content="M5sWBM87CtzpsprcKGDTd9knUITtyNN4UblxHICHPwI" />
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StudioSound.ai — See what your music will earn, then change it</title>
-<meta name="description" content="Drop the royalty report you already have and see what your music will earn in 1, 3 and 5 years. Then plan the release, make the cover and cut the lyric video in one studio.">
+<title>StudioSound.ai — Your music career, with a crew behind it</title>
+<meta name="description" content="Tell Lil Stoppp what you need. The crew plans your release, makes your content, gets your posts ready and tracks your money. You approve what goes out.">
 <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/app-icon.png.png">
 <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/app-icon.png.png">
-<meta property="og:title" content="See what your music will earn in 5 years — StudioSound.ai">
-<meta property="og:description" content="Drop the royalty report you already have. Get your 1, 3 and 5-year earnings curve, then the plan, cover and video that change it.">
+<meta property="og:title" content="Your music career, with a crew behind it — StudioSound.ai">
+<meta property="og:description" content="Tell Lil Stoppp what you need. The crew plans your release, makes your content, gets your posts ready and tracks your money. You approve what goes out.">
 <meta property="og:image" content="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/og-image.png.png">
 <meta property="og:url" content="https://studiosound.ai/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="StudioSound.ai">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="See what your music will earn in 5 years — StudioSound.ai">
-<meta name="twitter:description" content="Drop the royalty report you already have. Get your 1, 3 and 5-year earnings curve, then the plan, cover and video that change it.">
+<meta name="twitter:title" content="Your music career, with a crew behind it — StudioSound.ai">
+<meta name="twitter:description" content="Tell Lil Stoppp what you need. The crew plans your release, makes your content, gets your posts ready and tracks your money. You approve what goes out.">
 <meta name="twitter:image" content="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/og-image.png.png">
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,700..900&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -36,7 +36,8 @@ img{display:block;max-width:100%;}
 .wrap{max-width:1180px;margin:0 auto;padding:0 32px;}
 section{padding:96px 0;}
 h1,h2,h3{font-weight:800;color:var(--ink);}
-h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-width:22ch;}
+h1,h2,.fc-h{font-family:'Archivo','Sora',sans-serif;font-weight:900;font-stretch:112%;letter-spacing:-0.02em;}
+h2{font-size:clamp(28px,3.4vw,44px);line-height:1.06;letter-spacing:-0.02em;max-width:22ch;text-wrap:balance;}
 .sec-lede{color:var(--muted);font-size:17px;max-width:56ch;margin-top:14px;}
 
 /* NAV */
@@ -79,12 +80,36 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 .hero{padding:72px 0 88px;position:relative;overflow:hidden;}
 .hero::before{content:'';position:absolute;top:-140px;right:-120px;width:720px;height:620px;background:radial-gradient(closest-side,rgba(0,255,209,0.09),transparent);pointer-events:none;}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:56px;align-items:center;position:relative;}
-.hero h1{font-size:clamp(40px,5.4vw,70px);line-height:1.02;letter-spacing:-0.035em;max-width:13ch;}
+.hero h1{font-size:clamp(34px,4.4vw,58px);line-height:1.04;letter-spacing:-0.02em;max-width:none;text-wrap:balance;}
 .hero-lede{color:var(--muted);font-size:18px;line-height:1.6;max-width:44ch;margin-top:22px;}
 .hero-lede strong{color:#fff;font-weight:700;}
 .hero-ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:32px;}
 .hero-note{color:var(--dim);font-size:13px;margin-top:16px;}
 .hero-chart{margin:0;}
+.hero-crew{margin:0;display:grid;gap:12px;}
+.hc-msg{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:14px 16px;}
+.hc-msg b{display:block;font-size:11px;font-weight:800;letter-spacing:0.08em;color:var(--dim);}
+.hc-msg span{display:block;font-size:15px;color:#e4e4f2;line-height:1.5;margin-top:4px;}
+.hc-msg.you{margin-left:14%;border-color:rgba(255,255,255,0.16);}
+.hc-msg.lil{display:flex;gap:12px;align-items:flex-start;margin-right:8%;border-color:rgba(0,255,209,0.35);background:var(--bg);}
+.hc-msg.lil img{width:40px;height:40px;border-radius:50%;flex-shrink:0;border:1px solid var(--neon);}
+.hc-msg.lil b{color:var(--neon);}
+.hc-ok{border:1px solid rgba(0,255,209,0.5);border-radius:16px;background:radial-gradient(120% 140% at 0% 0%,rgba(0,255,209,0.10),transparent 55%),var(--surface);padding:14px 16px;display:grid;gap:8px;}
+.hc-ok-h{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;letter-spacing:0.1em;color:var(--neon);}
+.hc-ok-h em{font-style:normal;color:var(--dim);letter-spacing:0.04em;}
+.hc-row{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:10px 12px;}
+.hc-row i{font-size:22px;color:#fff;}
+.hc-row div{flex:1;min-width:0;}
+.hc-row b{display:block;font-size:14px;color:#fff;}
+.hc-row small{display:block;font-size:12px;color:var(--muted);}
+.hc-row u{text-decoration:none;font-size:12px;font-weight:700;color:#00110d;background:var(--neon);border-radius:999px;padding:6px 12px;}
+.hc-all{text-align:center;font-size:13px;font-weight:800;color:var(--neon);border:1px solid rgba(0,255,209,0.5);border-radius:999px;padding:9px;}
+.hc-crew{display:flex;align-items:center;gap:0;}
+.hc-crew img{width:34px;height:34px;border-radius:50%;border:2px solid var(--bg);margin-left:-8px;}
+.hc-crew img:first-child{margin-left:0;}
+.hc-crew span{font-size:12.5px;color:var(--muted);margin-left:12px;}
+.fc-sec{border-top:1px solid var(--line);margin-top:72px;}
+.fc-sec .fc-h{font-size:clamp(34px,4.4vw,56px);line-height:1.04;letter-spacing:-0.02em;max-width:15ch;text-wrap:balance;}
 .chart-box{position:relative;width:100%;}
 .chart-box svg{display:block;width:100%;height:auto;overflow:visible;}
 .chart-box text{font-family:'Sora',sans-serif;}
@@ -391,7 +416,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
           <div class="dropdown-name">Free tools <span class="tag">NO ACCOUNT</span></div>
           <div class="dropdown-desc">Resizer, MP3 to WAV, trimmer, split sheet, metadata, checklist</div>
         </a>
-        <div class="dropdown-note">In development: song generator and AI video clips.</div>
+        <div class="dropdown-note">In development: song generator.</div>
       </div></div>
     </div>
     <a class="navlink" href="features.html">Features</a>
@@ -430,8 +455,64 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
   <div class="wrap hero-grid">
     <div>
       <div class="kicker">Create. Release. <span>Drop like a major.</span></div>
-      <h1>See what your music will earn in five years.</h1>
-      <p class="hero-lede"><strong>Your distributor just became your studio.</strong> Drop the royalty report you already have and get your 1, 3 and 5-year curve. Then plan the release, make the cover and cut the lyric video that change it.</p>
+      <h1>Your Music<br/> Career, With A<br/> Crew Behind It.</h1>
+      <p class="hero-lede">Tell Lil Stoppp what you need. The crew plans your release, makes your content, gets your posts ready and tracks your money. <strong>You approve what goes out.</strong></p>
+      <div class="hero-ctas">
+        <a class="btn btn-lg btn-neon" href="signup.html" onclick="if(window.__ssSignedIn){location.href='app.html';return false;}return true;">Start free</a>
+        <a class="btn btn-lg btn-ghost" href="signup.html" onclick="return go('workspace')">Request a Workspace invite</a>
+      </div>
+      <p class="hero-note">The Artist Workspace is on Premium and opening by invite.</p>
+    </div>
+    <figure class="hero-crew" aria-label="Example: an artist asks Lil Stoppp to post a show flyer, and the crew gets the posts ready for the artist to approve.">
+      <div class="hc-msg you"><b>YOU, TO LIL STOPPP</b><span>&ldquo;Post my show flyer everywhere and add the date to my artist page.&rdquo;</span></div>
+      <div class="hc-msg lil"><img src="assets/crew/lil.png" alt=""/><div><b>LIL STOPPP</b><span>On it. Kai made the flyer, Dev wrote the posts and Jules added the show to your artist page. Check them and tap Approve.</span></div></div>
+      <div class="hc-ok">
+        <div class="hc-ok-h"><span>READY FOR YOUR OK</span><em>3 posts</em></div>
+        <div class="hc-row"><i class="ti ti-brand-instagram"></i><div><b>Instagram</b><small>Fri 6:00 PM</small></div><u>Approve</u></div>
+        <div class="hc-row"><i class="ti ti-brand-tiktok"></i><div><b>TikTok</b><small>Fri 6:00 PM</small></div><u>Approve</u></div>
+        <div class="hc-row"><i class="ti ti-brand-facebook"></i><div><b>Facebook</b><small>Fri 6:30 PM</small></div><u>Approve</u></div>
+        <div class="hc-all">Approve all</div>
+      </div>
+      <div class="hc-crew" aria-hidden="true"><img src="assets/crew/jules.png" alt=""/><img src="assets/crew/dev.png" alt=""/><img src="assets/crew/kai.png" alt=""/><img src="assets/crew/nova.png" alt=""/><img src="assets/crew/carmen.png" alt=""/><img src="assets/crew/blixy.png" alt=""/><span>Jules, Dev, Kai, Nova, Carmen and Blixy</span></div>
+    </figure>
+  </div>
+</section>
+
+<!-- ARTIST WORKSPACE -->
+<section id="crew" style="padding-bottom:0;">
+  <div class="wrap">
+    <div class="crew">
+      <div>
+        <div class="tag">ARTIST WORKSPACE · INVITE ONLY</div>
+        <h2>Your Own Crew Of Agents.</h2>
+        <p class="crew-lede">Tell Lil Stoppp what you need, by voice or text. He hands it to the right agent: Jules plans the release, Kai makes covers and flyers, Dev writes your posts and drafts replies to comments and DMs, and Carmen tracks your money. Every Monday he emails you a brief on what the crew did and what&rsquo;s next. Nothing goes public without your OK, unless you turn on an automation.</p>
+        
+        <div class="crew-cta">
+          <a class="btn btn-lg btn-neon" href="signup.html" onclick="return go('workspace')">Request a Workspace invite</a>
+          <span class="crew-note">On Premium and opening by invite.</span>
+        </div>
+      </div>
+      <div class="crew-grid">
+        <div class="mate lead"><img src="assets/crew/lil.png" alt="" loading="lazy"/><div><b>Lil Stoppp</b><small>Runs the crew. Knows what everyone's doing and gets it done.</small></div></div>
+        <div class="mate"><img src="assets/crew/jules.png" alt="" loading="lazy"/><div><b>Jules</b><small>Release plan and streaming numbers</small></div></div>
+        <div class="mate"><img src="assets/crew/dev.png" alt="" loading="lazy"/><div><b>Dev</b><small>Posts, comments and DMs</small></div></div>
+        <div class="mate"><img src="assets/crew/kai.png" alt="" loading="lazy"/><div><b>Kai</b><small>Covers, flyers and visuals</small></div></div>
+        <div class="mate"><img src="assets/crew/nova.png" alt="" loading="lazy"/><div><b>Nova</b><small>Mastering and studio sessions</small></div></div>
+        <div class="mate"><img src="assets/crew/carmen.png" alt="" loading="lazy"/><div><b>Carmen</b><small>Earnings and ad budgets</small></div></div>
+        <div class="mate"><img src="assets/crew/blixy.png" alt="" loading="lazy"/><div><b>Blixy</b><small>Merch orders and fulfillment</small></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- EARNINGS FORECAST -->
+<section class="hero fc-sec" id="forecast">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="kicker">Earnings Forecast · <span>Free preview</span></div>
+      <h2 class="fc-h">See What Your Music Will Earn In Five Years.</h2>
+      <p class="hero-lede">Drop the royalty report you already have and get your 1, 3 and 5-year curve. Then plan the release, make the cover and cut the lyric video that change it.</p>
       <div class="hero-ctas">
         <a class="btn btn-lg btn-neon" href="forecast.html" onclick="return go('forecast')"><i class="ti ti-chart-line"></i> Forecast my earnings</a>
         <a class="btn btn-lg btn-ghost" href="#tools">See every tool</a>
@@ -439,12 +520,12 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
       <p class="hero-note">No account needed for the preview. Your report never leaves your browser.</p>
     </div>
     <figure class="hero-chart">
-      <div class="chart-box" id="chart" role="img" aria-label="Example five-year earnings forecast. Coasting reaches about 16 thousand dollars, working the plan about 41 thousand, and the plan plus one viral moment about 43 thousand."></div>
+      <div class="chart-box" id="chart" role="img" aria-label="Estimated five-year earnings forecast (example). Coasting reaches about 16 thousand dollars, working the plan about 41 thousand, and the plan plus one viral moment about 43 thousand."></div>
       <div class="gap">
         <div class="gap-num" id="gap-num">+$25,380</div>
-        <div class="gap-text">What working the plan adds over five years for an artist making <span id="gap-avg">$431</span> a month today.</div>
+        <div class="gap-text">Estimated: what working the plan adds over five years for an artist making <span id="gap-avg">$431</span> a month today.</div>
       </div>
-      <figcaption class="chart-cap">Example from a real DistroKid report. Your forecast uses your own numbers.</figcaption>
+      <figcaption class="chart-cap">Estimate, using a real DistroKid report as the example. Not a promise of income. Your forecast uses your own numbers.</figcaption>
     </figure>
   </div>
 </section>
@@ -453,7 +534,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 <div class="works">
   <div class="wrap">
     <div class="works-grid">
-      <h2>Works with the report you already have.</h2>
+      <h2>Works With The Report You Already Have.</h2>
       <div class="chips">
         <span class="chip">DistroKid</span>
         <span class="chip">TuneCore</span>
@@ -472,47 +553,20 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 <!-- STATS -->
 <div class="wrap stats">
   <div class="stats-grid" id="statsbar">
-    <div class="stat"><div class="stat-num" id="s1" data-target="1800" data-suffix="+">1,800+</div><div class="stat-label">Independent artists using StudioSound</div></div>
+    <div class="stat"><div class="stat-num">Stop One</div><div class="stat-label">Built by the team behind Stop One Distribution</div></div>
+    <div class="stat"><div class="stat-num" data-target="7">7</div><div class="stat-label">Agents on your crew, led by Lil Stoppp</div></div>
     <div class="stat"><div class="stat-num">&lt;30s</div><div class="stat-label">Average cover art generation time</div></div>
-    <div class="stat"><div class="stat-num" id="s2" data-target="12000" data-suffix="+">12,000+</div><div class="stat-label">Pieces of content generated</div></div>
     <div class="stat"><div class="stat-num">100%</div><div class="stat-label">Content ownership, yours forever</div></div>
   </div>
 </div>
 
 <!-- CHAIN -->
-<!-- ARTIST WORKSPACE -->
-<section id="crew" style="padding-bottom:0;">
-  <div class="wrap">
-    <div class="crew">
-      <div>
-        <div class="tag">ARTIST WORKSPACE · INVITE ONLY</div>
-        <h2>Your own crew of agents.</h2>
-        <p class="crew-lede">Tell Lil Stoppp what you need, by voice or text. He hands it to the right agent and it gets done: posts go out on your socials, comments and DMs get answered, clips get cut, and your release week runs itself. Every Monday he sends you a brief on what the crew did and what's next.</p>
-        <div class="crew-say"><img src="assets/crew/lil.png" alt=""/><div><b>YOU, TO LIL STOPPP</b><span>&ldquo;Post my show flyer everywhere and add the date to my artist page.&rdquo;</span></div></div>
-        <div class="crew-cta">
-          <a class="btn btn-lg btn-neon" href="signup.html" onclick="return go('workspace')">Request an invite</a>
-          <span class="crew-note">Part of Premium. Opening to artists in waves.</span>
-        </div>
-      </div>
-      <div class="crew-grid">
-        <div class="mate lead"><img src="assets/crew/lil.png" alt="" loading="lazy"/><div><b>Lil Stoppp</b><small>Runs the crew. Knows what everyone's doing and gets it done.</small></div></div>
-        <div class="mate"><img src="assets/crew/jules.png" alt="" loading="lazy"/><div><b>Jules</b><small>Release plan and streaming numbers</small></div></div>
-        <div class="mate"><img src="assets/crew/dev.png" alt="" loading="lazy"/><div><b>Dev</b><small>Posts, comments and DMs</small></div></div>
-        <div class="mate"><img src="assets/crew/kai.png" alt="" loading="lazy"/><div><b>Kai</b><small>Covers, flyers and visuals</small></div></div>
-        <div class="mate"><img src="assets/crew/nova.png" alt="" loading="lazy"/><div><b>Nova</b><small>Mastering and studio sessions</small></div></div>
-        <div class="mate"><img src="assets/crew/carmen.png" alt="" loading="lazy"/><div><b>Carmen</b><small>Earnings and ad budgets</small></div></div>
-        <div class="mate"><img src="assets/crew/blixy.png" alt="" loading="lazy"/><div><b>Blixy</b><small>Merch orders and fulfillment</small></div></div>
-      </div>
-    </div>
-  </div>
-</section>
-
 <section id="youtube-audit" style="padding-bottom:0;">
   <div class="wrap">
     <div class="yta">
       <div>
         <div class="tag">FREE · YOUTUBE CHANNEL AUDIT</div>
-        <h2>Find out what’s holding your YouTube back.</h2>
+        <h2>Find Out What’s Holding Your YouTube Back.</h2>
         <p class="crew-lede">For artists and creators. Paste your channel and Dev scores it from your real numbers, ranks the fixes that matter and rewrites your weakest titles, in about 30 seconds. Free, no YouTube sign-in.</p>
         <form class="yta-form" id="yta-form" autocomplete="off">
           <input id="yta-in" type="text" inputmode="url" placeholder="@yourchannel or channel link" aria-label="Your YouTube channel link or @handle"/>
@@ -540,7 +594,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 
 <section>
   <div class="wrap">
-    <h2>One release, start to finish.</h2>
+    <h2>One Release, Start To Finish.</h2>
     <p class="sec-lede">Each tool hands off to the next, so what you make in one carries into the rest.</p>
     <div class="chain">
       <div class="step">
@@ -574,7 +628,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 <!-- TOOLS -->
 <section id="tools" style="padding-top:24px;">
   <div class="wrap">
-    <h2>Everything that's live today.</h2>
+    <h2>Everything That's Live Today.</h2>
     <p class="sec-lede">No placeholders. If it's on this page, you can use it right now.</p>
     <div class="tools">
       <a class="tool wide" href="forecast.html" onclick="return go('forecast')">
@@ -710,7 +764,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 <!-- COVERS -->
 <section style="padding-top:24px;">
   <div class="wrap">
-    <h2>Covers made in the Studio.</h2>
+    <h2>Covers Made In The Studio.</h2>
     <p class="sec-lede">Every generation gives you two directions, one photoreal and one stylized. Pick the one that sounds like the record.</p>
     <div class="covers">
       <figure class="cover"><img src="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/latin-cover-art-luxury.png.png" alt="Me Llamas cover art" loading="lazy"/><figcaption>Me Llamas</figcaption></figure>
@@ -724,7 +778,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 <!-- PRICING -->
 <section id="pricing" style="border-top:1px solid var(--line);">
   <div class="wrap">
-    <h2>Start free. Upgrade when the numbers say so.</h2>
+    <h2>Start Free. Upgrade When The Numbers Say So.</h2>
     <p class="sec-lede">Every plan includes the full studio. Paid plans raise the limits and unlock the full forecast.</p>
     <div class="prices">
       <div class="price">
@@ -798,7 +852,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 <section id="google-data" style="border-top:1px solid var(--line);">
   <div class="wrap">
     <div style="font-size:11px;font-weight:800;letter-spacing:0.1em;color:var(--neon);margin-bottom:10px;">HOW STUDIOSOUND.AI USES YOUR GOOGLE ACCOUNT</div>
-    <h2>Your Google account, your call.</h2>
+    <h2>Your Google Account, Your Call.</h2>
     <p class="gd-lede">Connecting Google is optional. You can use StudioSound.ai with just your email. If you do connect, Google shows you every permission before you agree, and you can disconnect anytime.</p>
     <div class="gd-grid">
       <div class="gd"><h3>See your YouTube numbers</h3><p>Your views, watch time, subscribers and top videos show up in the Studio. Your Song Report Card and Lil Stoppp use them to tell you how your music is doing. View only: we can’t change anything on your channel.</p><p class="gd-scope">On Google’s screen: “View your YouTube account” and “View YouTube Analytics reports”</p></div>
@@ -811,11 +865,11 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 
 <section style="border-top:1px solid var(--line);">
   <div class="wrap faq-grid">
-    <h2>Questions artists ask first.</h2>
+    <h2>Questions Artists Ask First.</h2>
     <div class="faq">
       <details>
         <summary>What is the Artist Workspace? <i class="ti ti-plus"></i></summary>
-        <p>It's a studio where a crew of agents works for you. You tell Lil Stoppp what you need, by voice or text, and he passes it to the right agent: posting to your socials, answering comments and DMs, cutting clips, keeping your release week on schedule and, for Stop One artists, keeping your artist page current. Anything that goes public waits for your OK, except automations you switch on yourself, like auto-replying to comments. It's part of Premium and opening by invite. Request one from the Studio.</p>
+        <p>It's a studio where a crew of agents works for you. You tell Lil Stoppp what you need, by voice or text, and he passes it to the right agent: getting your posts ready, drafting replies to comments and DMs, cutting clips, keeping your release week on schedule and, for Stop One artists, keeping your artist page current. Nothing goes public without your OK, unless you turn on an automation, like auto-replying to comments. It's part of Premium and opening by invite. Request one from the Studio.</p>
       </details>
       <details open>
         <summary>Does it work with my distributor? <i class="ti ti-plus"></i></summary>
@@ -849,7 +903,7 @@ h2{font-size:clamp(28px,3.4vw,44px);line-height:1.08;letter-spacing:-0.03em;max-
 <section class="close">
   <div class="wrap">
     <div class="kicker">Talent should be the only barrier to success in music.</div>
-    <h2>Create. Release. Drop like a major.</h2>
+    <h2>Create. Release. Drop Like A Major.</h2>
     <p>Start with the numbers you already have. It takes about a minute.</p>
     <a class="btn btn-lg btn-neon" href="forecast.html" onclick="return go('forecast')"><i class="ti ti-chart-line"></i> Forecast my earnings</a>
   </div>

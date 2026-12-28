@@ -63,7 +63,7 @@ function values(b, owner) {
   if (b.cover_url) { try { const u = new URL(b.cover_url); if (u.protocol !== 'https:' || !/\.supabase\.co$/.test(u.hostname) || !/\.(jpg|png)$/i.test(u.pathname) || u.href.length > 600) throw 0; cover = u.href; } catch (e) { throw bad('Pick the cover again.'); } }
   const offset = b.cover_offset_ms === null || b.cover_offset_ms === undefined || b.cover_offset_ms === '' ? null : Math.round(Number(b.cover_offset_ms));
   if (offset !== null && !(offset >= 0 && offset <= 3600000)) throw bad('Pick the cover frame again.');
-  return { cover_url: cover, cover_offset_ms: offset, destination: b.destination, platform: b.platform, caption: b.caption.trim(), media_url: media, media_path: path, due_at: b.due_at ? new Date(b.due_at).toISOString() : null, collaborators: b.platform === 'instagram' ? collabs(b.collaborators) : '', ai: b.ai === true, extra_media: extra.length ? extra : null };   // ai: realistic AI visuals, labeled on the platform
+  return { cover_url: cover, cover_offset_ms: offset, destination: b.destination, platform: b.platform, caption: b.caption.trim(), media_url: media, media_path: path, due_at: b.due_at ? new Date(b.due_at).toISOString() : null, collaborators: b.platform === 'instagram' ? collabs(b.collaborators) : '', ai: b.ai === true || !!path || /\/assets\/(originals\/|[^/]+\/clip-)/.test(media), extra_media: extra.length ? extra : null };   // ai: realistic AI visuals, labeled on the platform
 }
 // Instagram collab post: up to 3 @handles (Instagram's limit), stored as "a,b,c"
 function collabs(v) {

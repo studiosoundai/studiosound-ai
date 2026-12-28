@@ -314,9 +314,9 @@ body{font-family:'Sora',sans-serif;background:var(--bg);color:var(--text);overfl
 </div>
 
 <div class="statsbar">
-  <div class="statitem"><div class="statnum" id="s1">0+</div><div class="statlabel">Independent artists using StudioSound</div></div>
+  <div class="statitem"><div class="statnum">Stop One</div><div class="statlabel">Built by the team behind Stop One Distribution</div></div>
   <div class="statitem"><div class="statnum">&lt;10s</div><div class="statlabel">Average cover art generation time</div></div>
-  <div class="statitem"><div class="statnum" id="s2">0+</div><div class="statlabel">Pieces of content generated</div></div>
+  <div class="statitem"><div class="statnum">7</div><div class="statlabel">Agents on your crew, led by Lil Stoppp</div></div>
   <div class="statitem"><div class="statnum">100%</div><div class="statlabel">Independent artist focused</div></div>
 </div>
 
@@ -501,7 +501,7 @@ body{font-family:'Sora',sans-serif;background:var(--bg);color:var(--text);overfl
 
 <script>
 function countUp(el,target,suffix,duration){let start=0;const inc=target/60;const t=setInterval(()=>{start+=inc;if(start>=target){start=target;clearInterval(t);}el.textContent=Math.round(start).toLocaleString()+suffix;},duration/60);}
-const obs=new IntersectionObserver((entries)=>{entries.forEach(e=>{if(e.isIntersecting){countUp(document.getElementById('s1'),1800,'+',2000);countUp(document.getElementById('s2'),12000,'+',2000);obs.disconnect();}});},{threshold:0.3});
+const obs=new IntersectionObserver((entries)=>{entries.forEach(e=>{if(e.isIntersecting){obs.disconnect();}});},{threshold:0.3});
 const sb=document.querySelector('.statsbar');if(sb)obs.observe(sb);
 const cats={
   cover:[
