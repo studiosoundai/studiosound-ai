@@ -142,16 +142,17 @@ async function uploadCover(teamId, url) {
   return d && typeof d.url === 'string' && /^https:\/\//.test(d.url) ? d.url : null;
 }
 // Per-platform options: videos go out as Reels on Instagram and Facebook, as Shorts on YouTube.
-// ai: realistic AI visuals get the platform's own AI label (TikTok isAiGenerated, YouTube containsSyntheticMedia).
-// (bundle.social has no AI label for Instagram/Facebook yet; captions are left as the artist wrote them.)
+// ai: realistic AI images, video or audio get the platform's own AI label, never anything in the caption:
+// Instagram isAiGenerated (any post), Facebook isAiGenerated (Reels; photo posts get it right after they publish, see check),
+// TikTok isAiGenerated, YouTube containsSyntheticMedia.
 // cover: for videos, { thumb } (an image) and/or { offset } (ms into the video). Instagram and TikTok take either, Facebook an image;
 // YouTube Shorts don't take a custom thumbnail, so YouTube keeps its own pick.
 function platformData(platform, caption, uploadIds, video, collaborators, ai, cover = {}) {
   const text = caption;
   const collab = String(collaborators || '').split(',').filter(Boolean).slice(0, 3);   // Instagram Collab: invited accounts accept in the app
   const frame = video ? (cover.thumb ? { thumbnail: cover.thumb } : Number.isFinite(cover.offset) ? { thumbnailOffset: cover.offset } : {}) : {};
-  if (platform === 'instagram') return { type: video ? 'REEL' : 'POST', text, uploadIds, ...(video ? { shareToFeed: true } : {}), ...(collab.length ? { collaborators: collab } : {}), ...frame };
-  if (platform === 'facebook') return { type: video ? 'REEL' : 'POST', text, uploadIds, ...(video && cover.thumb ? { thumbnail: cover.thumb } : {}) };
+  if (platform === 'instagram') return { type: video ? 'REEL' : 'POST', text, uploadIds, ...(video ? { shareToFeed: true } : {}), ...(collab.length ? { collaborators: collab } : {}), ...(ai ? { isAiGenerated: true } : {}), ...frame };
+  if (platform === 'facebook') return { type: video ? 'REEL' : 'POST', text, uploadIds, ...(video && cover.thumb ? { thumbnail: cover.thumb } : {}), ...(ai && video ? { isAiGenerated: true } : {}) };
   if (platform === 'youtube') return { type: 'SHORT', text: ytTitle(caption) + ' #Shorts', description: caption, uploadIds, privacy: 'PUBLIC', madeForKids: false, ...(ai ? { containsSyntheticMedia: true } : {}) };
   if (platform === 'tiktok') return { type: video ? 'VIDEO' : 'IMAGE', text, uploadIds, privacy: 'PUBLIC_TO_EVERYONE', ...(ai ? { isAiGenerated: true } : {}), ...frame };
   return { text, uploadIds };   // threads
@@ -192,7 +193,25 @@ export async function cancel(providerId) {
 }
 export async function check(post) {
   if (!safeId(post.provider_id)) return null;
-  return receipt(await bs('post/' + post.provider_id), post);
+  const p = await bs('post/' + post.provider_id), r = receipt(p, post);
+  // Facebook photo posts take the AI label only once they're up: add it the moment we see it published
+  if (r.status === 'published' && post.status !== 'published' && post.platform === 'facebook' && post.ai && mediaType(post.media_url || '') !== 'video') {
+    try { await facebookAiLabel(post, p); } catch (e) { console.error('facebook ai label', e.message); await aiLabelReminder(post, r.public_url).catch(() => {}); }
+  }
+  return r;
+}
+async function facebookAiLabel(post, p) {
+  const teamId = await storedProfile(post.owner_id, post.destination);
+  const ext = (p.externalData && p.externalData[TYPE.facebook]) || {};
+  const postId = ext.id || ext.postId;
+  if (!teamId || !postId) throw fail('No Facebook post id yet.');
+  await bs('misc/facebook/post', { method: 'PATCH', body: { teamId, postId: String(postId), isAiGenerated: true } });
+}
+// the label didn't take: Lil reminds the artist to switch it on in the Facebook app (nothing is added to the caption)
+async function aiLabelReminder(post, url) {
+  const { saveMessage } = await import('./_crew.js');
+  await saveMessage(post.owner_id, 'ai-label-' + post.id, 'assistant', 'app',
+    `Your Facebook post${url ? ' (' + url + ')' : ''} uses AI-made visuals, and Facebook didn’t take its AI label from us. Open the post in the Facebook app, tap the three dots, then Edit, and turn on the AI label. Nothing needs to change in the caption.`, 'alert');
 }
 export function receipt(p, post) {
   if (!p || !safeId(p.id)) throw fail('The social service didn’t return the post.');

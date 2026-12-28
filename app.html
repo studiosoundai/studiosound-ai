@@ -2056,6 +2056,13 @@ body{overflow:auto;height:auto;}
 
     <!-- STAFF (owner only; internal name "team") -->
     <div id="tool-team" class="hidden">
+      <div class="gen-panel" style="max-width:720px;margin-bottom:16px;" id="am-panel">
+        <div class="gen-title">Artists</div>
+        <div class="gen-sub" id="am-sub">Loading the numbers…</div>
+        <div id="am-tiles" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px;"></div>
+        <div id="am-weeks" style="margin-top:14px;"></div>
+        <div id="am-months" style="margin-top:12px;font-size:12px;color:var(--muted);"></div>
+      </div>
       <div class="gen-panel" style="max-width:720px;margin-bottom:16px;">
         <div class="gen-title">🛠️ Staff</div>
         <div class="gen-sub">Add engineers, staff or artists you want to comp. They get Premium and early access to new tools (like Mastering before launch). It works even if they haven't signed up yet: they're upgraded the moment they create an account with that email.</div>
@@ -5231,7 +5238,28 @@ function tmRender(members) {
       '<button type="button" class="tm-remove" data-email="' + tmEsc(m.email) + '" onclick="tmRemove(this.dataset.email, this)">Remove</button></div>';
   }).join('');
 }
+// Artist numbers at the top of the Staff page: paying, active each week, 30-day return
+async function amLoad() {
+  const sub = document.getElementById('am-sub'), tiles = document.getElementById('am-tiles');
+  if (!sub) return;
+  try {
+    const d = await (await fetch('/api/team?metrics=1', { headers: await authHeaders() })).json();
+    const m = d && d.metrics; if (!m) { document.getElementById('am-panel').style.display = 'none'; return; }
+    const n = x => Number(x || 0).toLocaleString('en-US');
+    const tile = (big, label, small) => '<div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);"><div style="font-size:26px;font-weight:800;color:var(--neon);">' + big + '</div><div style="font-size:13px;font-weight:700;margin-top:2px;">' + label + '</div><div style="font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.4;">' + small + '</div></div>';
+    tiles.innerHTML = tile(n(m.paying.total), 'Paying artists', n(m.paying.pro) + ' Pro · ' + n(m.paying.premium) + ' Premium' + (m.paying.label_accounts ? ' · ' + n(m.paying.label_accounts) + ' Label (' + n(m.paying.label_seats) + ' artists)' : ''))
+      + tile(n(m.active.this_week), 'Active this week', 'Used a tool or signed in in the last 7 days')
+      + tile(m.returning.rate == null ? '—' : m.returning.rate + '%', 'Come back after 30 days', n(m.returning.came_back) + ' of ' + n(m.returning.signed_up) + ' who signed up 30 to 120 days ago');
+    sub.textContent = n(m.artists) + ' artists signed up in total. Comped Staff and gifts aren’t counted as paying.';
+    const max = Math.max(1, ...m.active.weeks.map(w => w.active));
+    document.getElementById('am-weeks').innerHTML = '<div style="font-size:12px;font-weight:700;margin-bottom:6px;">Active artists, week by week</div>' + m.active.weeks.slice().reverse().map(w =>
+      '<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;margin:3px 0;"><span style="width:74px;color:var(--muted);">' + new Date(w.start + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + '</span><span style="flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden;"><span style="display:block;height:100%;width:' + Math.round(w.active / max * 100) + '%;background:var(--neon);"></span></span><b style="width:44px;text-align:right;">' + n(w.active) + '</b></div>').join('')
+      + '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Earlier weeks count tool use only (sign-ins only keep the latest one).</div>';
+    document.getElementById('am-months').innerHTML = m.returning.months.length ? 'By signup month: ' + m.returning.months.map(x => x.month + ': ' + x.came_back + ' of ' + x.signed_up + ' came back').join(' · ') : '';
+  } catch (e) { sub.textContent = 'Couldn’t load the numbers. Try again in a minute.'; }
+}
 async function tmLoad() {
+  void amLoad();
   try {
     const d = await (await fetch('/api/team', { headers: await authHeaders() })).json();
     if (!d.owner) { document.getElementById('tm-list').innerHTML = '<p style="color:var(--muted);font-size:12px;">Only the account owner can manage the team.</p>'; return; }
