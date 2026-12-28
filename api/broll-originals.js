@@ -63,7 +63,7 @@ export default async function handler(req, res) {
         logGeneration(use.userId, 'custom_clip', { scene, shape }, { url }).catch(() => {});
         return res.json({ clip: { id, url, title: scene.slice(0, 60), shape } });
       } catch (e) {
-        if (!use.founder) await refundUse(use.userId, 'custom_clip', use.credit);
+        if (!use.founder) await refundUse(use.userId, 'custom_clip', use.credit, use.reservationId);
         if (e.status === 429) return res.status(503).json({ error: 'The clip studio is busy right now. Your clip wasn’t used up, try again in a little while.', busy: true });
         if (e.filtered) return res.status(422).json({ error: 'That scene got blocked by the video maker’s safety filter. Try describing it differently. Your clip wasn’t used up.' });
         console.error('custom clip', e.message);
@@ -146,3 +146,4 @@ async function download(uri) {
   }
   throw new Error('video download timed out');
 }
+

@@ -9,6 +9,11 @@
     "framer-api": "5.2.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "terser": "^5.51.4"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node scripts/check-syntax.mjs"
   }
 }

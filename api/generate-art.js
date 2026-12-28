@@ -1,4 +1,4 @@
-import { checkAndCount, logGeneration } from './_usage.js';
+import { checkAndCount, refundUse, logGeneration } from './_usage.js';
 
 // Version A — tiered engine:
 //   free           → gemini-3.1-flash-image (Nano Banana 2)
@@ -35,6 +35,19 @@ async function callModel(model, parts) {
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const input = req.body || {};
+  if (typeof input.prompt !== 'string' || !input.prompt.trim()) {
+    return res.status(400).json({ error: 'Prompt is required' });
+  }
+  for (const key of ['imageDatas', 'inspirationDatas']) {
+    if (input[key] != null && (!Array.isArray(input[key]) || input[key].some(v => typeof v !== 'string'))) {
+      return res.status(400).json({ error: 'Invalid reference images' });
+    }
+  }
+  for (const key of ['imageData', 'inspirationData']) {
+    if (input[key] != null && typeof input[key] !== 'string') return res.status(400).json({ error: 'Invalid reference image' });
   }
 
   // ===== GATE: verify user + check/count monthly limit =====
@@ -92,6 +105,7 @@ export default async function handler(req, res) {
       data: [{ url: `data:image/png;base64,${b64}` }]
     });
   } catch (error) {
+    await refundUse(gate.userId, 'cover_art', gate.credit, gate.reservationId);
     console.error('Generate art error:', error);
     return res.status(500).json({
       error: 'Failed to generate image',
@@ -99,3 +113,4 @@ export default async function handler(req, res) {
     });
   }
 }
+

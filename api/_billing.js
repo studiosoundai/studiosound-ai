@@ -11,6 +11,8 @@
 
 export const PROMO_ENDS = '2027-01-01T05:00:00Z';            // midnight Jan 1, New York time
 export const promoOn = (now = Date.now()) => now < Date.parse(PROMO_ENDS);
+// Preserve the existing past_due grace period while blocking unpaid access.
+export const ENTITLED_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
 // The first Pro / Premium prices (still the promo monthly prices). Existing subscribers stay on these.
 const LEGACY = {
@@ -118,7 +120,12 @@ export async function creditsLeft(userId, tool) {
 // Premium some other way (gift, staff, another label), doesn't use a seat.
 export async function syncLabel(managerId) {
   const me = await profile(managerId, 'id,label_seats,label_subscription');
-  const seats = me && me.label_subscription ? Math.max(0, me.label_seats || 0) : 0;
+  let seats = 0;
+  if (me && me.label_subscription) {
+    const sub = await stripe(`subscriptions/${me.label_subscription}`);
+    seats = ENTITLED_STATUSES.has(sub.status) ? Math.max(0, sub.items?.data?.[0]?.quantity || 0) : 0;
+    if (me.label_seats !== seats) await db(`profiles?id=eq.${managerId}`, { method: 'PATCH', body: { label_seats: seats } });
+  }
   const links = await db(`managers?manager_id=eq.${managerId}&status=eq.active&select=owner_id,accepted_at&order=accepted_at.asc.nullslast`) || [];
   const ids = [...new Set(links.map(l => l.owner_id))].filter(id => id !== managerId);
   const profs = ids.length ? await db(`profiles?id=in.(${ids.join(',')})&select=id,plan,stripe_subscription,covered_by`) || [] : [];
@@ -182,3 +189,4 @@ export async function portalConfig(now = Date.now()) {
   const cfg = await stripe('billing_portal/configurations', { method: 'POST', form, idem: `ss-portal-${period}-v1` });
   return (portalCache[period] = cfg.id);
 }
+
