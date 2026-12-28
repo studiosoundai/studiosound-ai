@@ -205,8 +205,11 @@ export default async function handler(req, res) {
       const out = [], seen = new Set();
       const [snap] = (await db('youtube_snapshots?user_id=eq.' + encodeURIComponent(owner) + '&order=taken_on.desc&limit=1&select=data,taken_on').catch(() => null)) || [];
       let yt = ((snap && snap.data && snap.data.top_videos) || []).map(v => ({ id: v.id, title: v.title, views: v.views || 0, short: v.seconds != null && v.seconds <= 60, period: '28 days' }));
-      if (!yt.length) {
-        const [au] = (await db('yt_audits?owner_id=eq.' + encodeURIComponent(owner) + '&order=created_at.desc&limit=1&select=result,created_at').catch(() => null)) || [];
+      if (!yt.length) {   // their latest Channel Audit, but only of their own channel (any channel can be audited)
+        const own = new Set();
+        for (const d of DESTINATIONS) { try { for (const c of await channels(await storedProfile(owner, d))) if (c.platform === 'youtube') own.add(String(c.label || '').replace(/^@/, '').toLowerCase()); } catch (e) {} }
+        const audits = (await db('yt_audits?owner_id=eq.' + encodeURIComponent(owner) + '&order=created_at.desc&limit=10&select=result,channel_title').catch(() => null)) || [];
+        const au = audits.find(a => { const ch = (a.result && a.result.channel) || {}; return [ch.handle, ch.title, a.channel_title].some(x => x && own.has(String(x).replace(/^@/, '').toLowerCase())); });
         yt = ((au && au.result && au.result.top) || []).map(v => ({ id: v.id, title: v.title, views: v.views || 0, short: !!v.short, period: 'all time' }));
       }
       for (const v of yt.slice(0, 3)) if (v.id && /^[\w-]{6,20}$/.test(v.id) && !seen.has('yt' + v.id)) {
