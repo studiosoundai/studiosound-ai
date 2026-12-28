@@ -30,7 +30,7 @@
     },
     {
       "path": "/api/cron-crew-updates",
-      "schedule": "7 14 * * *"
+      "schedule": "7,22,37,52 14-16 * * *"
     },
     {
       "path": "/api/cron-post-watch",

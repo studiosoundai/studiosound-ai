@@ -15,6 +15,12 @@ import { buildBrief, sendBrief, todayNY } from './_brief.js';
 
 const page = msg => `<!doctype html><html><body style="font-family:Arial,sans-serif;background:#f4f5f7;color:#111;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;"><div style="background:#fff;border-radius:14px;padding:28px;max-width:420px;text-align:center;line-height:1.5;"><div style="font-weight:800;font-size:18px;margin-bottom:10px;">StudioSound<span style="color:#00b894;">.ai</span></div>${msg}<div style="margin-top:16px;"><a href="${SITE}/app.html#workspace" style="color:#00a88a;font-weight:700;">Open My Studio</a></div></div></body></html>`;
 
+// crew emails off (unsubscribe link or the switch): remembered, so the default weekly email doesn't come back on its own
+async function emailsOff(owner) {
+  const [row] = (await db('ss_inbox_threads?' + byOwner(owner) + '&select=prefs')) || [];
+  await db('ss_inbox_threads?' + byOwner(owner), { method: 'PATCH', body: { email: null, reply_key: randomUUID(), prefs: { ...((row && row.prefs) || {}), email_choice: 'off' } } });
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   try {
@@ -22,12 +28,12 @@ export default async function handler(req, res) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       const owner = String(req.query.unsub), k = String(req.query.k || '');
       if (!/^[0-9a-f-]{36}$/i.test(owner) || k !== unsubKey(owner)) return res.status(400).send(page('That link didn’t work. You can turn crew emails off in My Studio → Inbox &amp; calendar.'));
-      await db('ss_inbox_threads?' + byOwner(owner), { method: 'PATCH', body: { email: null, reply_key: randomUUID() } });
+      await emailsOff(owner);
       return res.status(200).send(page('Done. Crew emails are off. Your crew’s updates still show in My Studio, and you can turn emails back on there anytime.'));
     }
     if (req.method === 'POST' && req.query && req.query.unsub) {   // mail apps' one-click unsubscribe
       const owner = String(req.query.unsub), k = String(req.query.k || '');
-      if (/^[0-9a-f-]{36}$/i.test(owner) && k === unsubKey(owner)) await db('ss_inbox_threads?' + byOwner(owner), { method: 'PATCH', body: { email: null, reply_key: randomUUID() } });
+      if (/^[0-9a-f-]{36}$/i.test(owner) && k === unsubKey(owner)) await emailsOff(owner);
       return res.status(200).end();
     }
     if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ error: 'method' });
@@ -37,6 +43,7 @@ export default async function handler(req, res) {
     const owner = w.accountId;
     const t = await thread(owner);
     const state = () => ({ emailEnabled: !!t.email, email: t.email || null, prefs: prefsOf(t), mailReady: sendReady(), replyReady: replyReady(),
+      weeklyDefault: !t.email && prefsOf(t).email_choice !== 'off' && sendReady(), accountEmail: w.actingAs ? null : (w.accountEmail || null),
       lilAddress: t.email && replyReady() && t.reply_key ? 'lil+' + t.reply_key + '@' + process.env.SS_REPLY_DOMAIN : null });
     if (req.method === 'GET') {
       const rows = await db('ss_inbox_messages?' + byOwner(owner) + '&select=id,role,channel,kind,body,created_at&order=id.desc&limit=100');
@@ -54,9 +61,10 @@ export default async function handler(req, res) {
         const me = r.ok ? await r.json() : null;
         if (!me || me.id !== owner || !me.email || !me.email_confirmed_at) return res.status(409).json({ error: 'Verify your StudioSound email first.' });
         patch.email = String(me.email).toLowerCase(); patch.reply_key = randomUUID();
-      } else if (b.enabled === false) { patch.email = null; patch.reply_key = randomUUID(); }
+        patch.prefs = { ...prefsOf(t), email_choice: 'on' };
+      } else if (b.enabled === false) { patch.email = null; patch.reply_key = randomUUID(); patch.prefs = { ...prefsOf(t), email_choice: 'off' }; }
       if (b.prefs && typeof b.prefs === 'object') {
-        const p = prefsOf(t);
+        const p = patch.prefs || prefsOf(t);
         for (const k of ['daily', 'weekly', 'release', 'alerts', 'voice', 'credit']) if (typeof b.prefs[k] === 'boolean') p[k] = b.prefs[k];
         if (b.prefs.lil_style === 'fun' || b.prefs.lil_style === 'pro') p.lil_style = b.prefs.lil_style;
         patch.prefs = p;

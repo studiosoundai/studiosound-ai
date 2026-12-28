@@ -1,6 +1,7 @@
 import { refreshSocial } from './_social-stats.js';
 import { stopOneDay } from './workspace-command.js';
 import { db } from './_watch.js';
+import { randomUUID } from 'node:crypto';
 import { workspaceEligible } from './workspace.js';
 import { speak, spokenWeekly, saveVoiceNote } from './_voice.js';
 import { buildBrief, sendBrief } from './_brief.js';
@@ -16,19 +17,44 @@ import { crewContext, crewDigest, releaseMove, findAlerts, saveMessage, sendCrew
 //   - release week (7 days up to the drop): Lil's move for today (its own email only when the daily brief is off)
 //   - alerts: only when something moved (new Deezer playlists, Apple Music chart entries, Zliing orders, YouTube spike)
 //   - Mondays: the weekly crew update (Jules, Dev, Blixy, Carmen + what needs the artist)
-// Everything lands in the in-app inbox; it's also emailed when the artist turned crew emails on.
+// Everything lands in the in-app inbox; it's also emailed when the artist turned crew emails on. The Monday weekly
+// update is emailed to every Workspace artist by default (their verified account email) unless they turned crew emails
+// off or unsubscribed; the rest stays opt-in.
+// Batches: Vercel runs this every 15 minutes from 9:07 to 11:52am New York. Each run works through the artists not
+// done today (alert_state.ran_on) for ~50 seconds, so no artist is skipped as the roster grows. Ads and the Stop One
+// release-day step run once, on the first run of the day.
 // Manual run: GET with Authorization: Bearer CRON_SECRET, ?weekly=1 to send the weekly update on any day.
 // Env: CRON_SECRET, plus what _crew.js uses.
 
 const todayNY = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 const isMondayNY = () => new Date().toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/New_York' }) === 'Mon';
 
-async function ssEmail(id) {
+async function ssUser(id) {
   try {
     const r = await fetch(process.env.SUPABASE_URL + '/auth/v1/admin/users/' + id, { headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY } });
     const u = r.ok ? await r.json() : null;
-    return (u && (u.email || (u.user && u.user.email))) || null;
-  } catch (e) { return null; }
+    const x = (u && u.user) || u || {};
+    return { email: x.email ? String(x.email).toLowerCase() : null, verified: !!x.email_confirmed_at };
+  } catch (e) { return { email: null, verified: false }; }
+}
+// every artist, all pages (500 at a time)
+async function allThreads() {
+  const out = [];
+  for (let from = 0; from < 20000; from += 500) {
+    const page = (await db('ss_inbox_threads?select=owner_id,email,reply_key,prefs,alert_state&order=owner_id&limit=500&offset=' + from)) || [];
+    out.push(...page);
+    if (page.length < 500) break;
+  }
+  return out;
+}
+async function markRan(t, day) {
+  t.alert_state = { ...(t.alert_state || {}), ran_on: day };
+  await db('ss_inbox_threads?' + byOwner(t.owner_id), { method: 'PATCH', body: { alert_state: t.alert_state } });
+}
+async function newReplyKey(t) {
+  const key = randomUUID();
+  await db('ss_inbox_threads?' + byOwner(t.owner_id), { method: 'PATCH', body: { reply_key: key } });
+  t.reply_key = key; return key;
 }
 
 async function post(t, key, kind, content, subject) {
@@ -44,15 +70,17 @@ export default async function handler(req, res) {
   const auth = req.headers.authorization || '';
   if (!process.env.CRON_SECRET || auth !== 'Bearer ' + process.env.CRON_SECRET) return res.status(401).json({ error: 'Not allowed' });
   const started = Date.now(), day = todayNY(), weekly = isMondayNY() || (req.query && req.query.weekly === '1');
-  const report = { checked: 0, release: 0, alerts: 0, weekly: 0, emailed: 0, skipped: 0, errors: 0 };
+  const report = { checked: 0, release: 0, alerts: 0, weekly: 0, emailed: 0, skipped: 0, errors: 0, done_earlier: 0 };
+  const now = new Date(), firstRun = (now.getUTCHours() === 14 && now.getUTCMinutes() < 15) || (req.query && req.query.first === '1');
   try {
-    try { report.ads = await adsTick(); } catch (e) { console.error('ads tick', e && e.message); }   // launch paid ads, read results, refund unspent budget
-    const threads = (await db('ss_inbox_threads?select=owner_id,email,reply_key,prefs,alert_state&limit=500')) || [];
+    if (firstRun) { try { report.ads = await adsTick(); } catch (e) { console.error('ads tick', e && e.message); } }   // launch paid ads, read results, refund unspent budget
+    const threads = await allThreads();
     for (const t of threads) {
+      if ((t.alert_state || {}).ran_on === day) { report.done_earlier++; continue; }
       if (Date.now() - started > 50000) { report.unfinished = true; break; }
       try {
-        const email = await ssEmail(t.owner_id);
-        if (!email || !(await workspaceEligible(t.owner_id, email))) { report.skipped++; continue; }
+        const who = await ssUser(t.owner_id), email = who.email;
+        if (!email || !(await workspaceEligible(t.owner_id, email))) { report.skipped++; await markRan(t, day); continue; }
         report.checked++;
         try { await refreshSocial(t.owner_id); } catch (e) { console.error('social numbers', e && e.message); }   // bundle.social analytics (Pro plan)
         const prefs = prefsOf(t), ctx = await crewContext(t.owner_id, email), st = ctx.state || {};
@@ -92,7 +120,7 @@ export default async function handler(req, res) {
           const r = await post(t, 'alerts-' + day, 'alert', { title: 'Something moved', sections: [{ who: names.lil, lines: found.alerts }] }, `${names.lil}: ${found.alerts[0].slice(0, 70)}`);
           if (r.saved) report.alerts++; if (r.emailed) report.emailed++;
         }
-        await db('ss_inbox_threads?' + byOwner(t.owner_id), { method: 'PATCH', body: { alert_state: found.seen } });
+        t.alert_state = found.seen;   // saved with today's ran_on below
         // Monday crew update
         if (weekly && prefs.weekly) {
           const d = crewDigest(ctx, names);
@@ -105,13 +133,17 @@ export default async function handler(req, res) {
             if (prefs.voice && t.email) {   // a one-minute voice note from Lil, linked in the email
               try { voiceUrl = await saveVoiceNote(t.owner_id, 'weekly-' + day, await speak(spokenWeekly('', st.song, d.sections, d.needs, prefsOf(t).lil_style), null, prefsOf(t).lil_style)); } catch (e) { voiceUrl = null; }
             }
-            const r = await post(t, 'weekly-' + day, 'weekly', { title: 'Your crew’s week', intro: st.song ? `Here’s where “${st.song}” stands.` : 'Here’s what your crew is seeing.', sections: d.sections, needs: d.needs, voiceUrl }, `Your crew’s week${st.song ? ' · ' + st.song : ''}`);
+            // the weekly update is emailed by default: their verified account email, unless they turned crew emails off
+            const weeklyTo = t.email ? t : (who.verified && prefs.email_choice !== 'off' ? { ...t, email, reply_key: t.reply_key || await newReplyKey(t) } : t);
+            const r = await post(weeklyTo, 'weekly-' + day, 'weekly', { title: 'Your crew’s week', intro: st.song ? `Here’s where “${st.song}” stands.` : 'Here’s what your crew is seeing.', sections: d.sections, needs: d.needs, voiceUrl }, `Your crew’s week${st.song ? ' · ' + st.song : ''}`);
             if (r.saved) report.weekly++; if (r.emailed) report.emailed++;
           }
         }
       } catch (e) { report.errors++; console.error('crew update', t.owner_id, e && e.message); }
+      try { await markRan(t, day); } catch (e) {}
     }
-    try { report.stopOne = await stopOneDay(); } catch (e) { console.error('stop one day', e && e.message); report.errors++; }   // release day: Stop One artist page
+    report.left = threads.filter(t => (t.alert_state || {}).ran_on !== day).length;
+    if (firstRun) try { report.stopOne = await stopOneDay(); } catch (e) { console.error('stop one day', e && e.message); report.errors++; }   // release day: Stop One artist page
     return res.status(200).json(report);
   } catch (e) {
     console.error('cron-crew-updates', e && e.message);

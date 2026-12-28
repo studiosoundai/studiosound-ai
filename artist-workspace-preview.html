@@ -4214,7 +4214,10 @@ draw();
   meta.textContent=sample?'Preview conversation · saved on this device':'Artist conversation · latest 100 messages';
   briefNow.hidden=sample;prefs.hidden=sample;prefs.disabled=!info.emailEnabled&&!info.mailReady;prefs.textContent=info.emailEnabled?'Turn off crew emails':info.mailReady?'Email me my crew’s updates':'Email setup pending';
   prefBox.hidden=sample;for(const [k] of kinds){boxes[k].checked=k==='daily'?info.prefs?.daily===true:info.prefs?.[k]!==false;}paintStyle();creditBox.checked=info.prefs?.credit!==false;window.__ssCredit=creditBox.checked;
-  prefHint.replaceChildren(info.emailEnabled?'Emails go to '+info.email+'.'+(info.replyReady?' Reply to any crew email to ask Lil Stoppp.':''):'These always show here. Turn on crew emails to get them by email too.');
+  prefHint.replaceChildren(info.emailEnabled?'Emails go to '+info.email+'.'+(info.replyReady?' Reply to any crew email to ask Lil Stoppp.':''):info.weeklyDefault?'Your Monday crew update is emailed to '+(info.accountEmail||'your account email')+'. Turn on crew emails to get every update by email too.':'These always show here. Turn on crew emails to get them by email too.');
+  if(!info.emailEnabled&&info.weeklyDefault&&!sample){const stop=document.createElement('button');stop.type='button';stop.className='linkBtn';stop.textContent='Stop the Monday email';stop.style.cssText='margin-left:6px;font-size:12px';
+    stop.onclick=async()=>{stop.disabled=true;try{await teamRuntime.inbox({action:'preferences',enabled:false});await refresh();status.textContent='The Monday email is off. Your crew’s updates still show here.';}catch(e){stop.disabled=false;status.textContent=e.message||'Try again.';}};
+    prefHint.append(stop);}
   if(info.lilAddress){const box=node('span','','lilAddr'),addr=node('b',info.lilAddress),copy=btn('Copy',async()=>{try{await navigator.clipboard.writeText(info.lilAddress);copy.textContent='Copied';}catch{copy.textContent='Select and copy it';}setTimeout(()=>copy.textContent='Copy',2500);});
    box.append(node('span','Email Lil Stoppp anytime, from '+info.email+': '),addr,copy);prefHint.append(document.createElement('br'),box);}
  }
