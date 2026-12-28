@@ -11,7 +11,7 @@ import { LIL_STYLES, styleOf } from './_voice.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
 import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage, collabInvites, answerInvite, collabTrust, setCollabTrust } from './_social-inbox.js';
 import { portalReady, portalPages, pickPage, pageText, portalUpdate, portalAddShow, portalLookup, portalTraffic, publicPageUrl } from './_stopone.js';
-import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
+import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, disconnectAccount, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
 // Dev's release posts (from the Black Flag pilot handoff): drafts, artist approval, scheduling to Instagram,
 // Facebook, Threads, YouTube Shorts or TikTok through bundle.social, and delivery status. Nothing is posted until the artist approves it.
@@ -217,6 +217,15 @@ export default async function handler(req, res) {
       try { return res.json({ url: await connectDirect(profile, platform, back, { igViaFacebook: b.via === 'facebook' }) }); }
       catch (e) { console.error('direct connect', platform, e.message); }
       return res.json({ url: await connectUrl(profile, platform, SITE + '/api/workspace-posts?connected=1', typeof b.artist === 'string' ? b.artist : '') });
+    }
+    if (b.action === 'disconnect') {   // the artist drops one social account (they can connect a different one after)
+      if (!DESTINATIONS.includes(b.destination) || !PLATFORMS.includes(b.platform)) throw bad('Choose the account to disconnect.');
+      const profile = await storedProfile(owner, b.destination);
+      if (!profile) return res.json({ ok: true, channels: [] });
+      await disconnectAccount(profile, b.platform);
+      // its scheduled posts can't go out anymore: show them as cancelled here too
+      try { await db(table + '?owner_id=eq.' + encodeURIComponent(owner) + '&destination=eq.' + b.destination + '&platform=eq.' + b.platform + '&status=in.(scheduled,unconfirmed,submitting)&series_id=is.null', { method: 'PATCH', body: { status: 'cancelled' } }); } catch (e) {}
+      return res.json({ ok: true, channels: await channels(profile) });
     }
     if (b.action === 'connect_state' || b.action === 'set_channel') {   // social-connected.html, after the platform login
       if (!DESTINATIONS.includes(b.destination) || !PLATFORMS.includes(b.platform)) throw bad('Choose where to post.');

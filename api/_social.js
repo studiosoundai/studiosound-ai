@@ -65,6 +65,14 @@ export async function channels(teamId) {
     .map(a => ({ platform: FROM_TYPE[a.type], id: a.id, label: a.username ? '@' + String(a.username).replace(/^@/, '') : (a.displayName || a.userDisplayName || FROM_TYPE[a.type]) }));
 }
 
+// Disconnect one platform from the artist's team (bundle.social also takes it off any scheduled posts)
+export async function disconnectAccount(teamId, platform) {
+  if (!safeId(teamId) || !PLATFORMS.includes(platform)) throw fail('Choose the account to disconnect.', 400);
+  try { await bs('social-account/disconnect', { method: 'DELETE', body: { type: TYPE[platform], teamId } }); }
+  catch (e) { if (!e.notFound) throw e; }   // already gone
+  return true;
+}
+
 // bundle.social's hosted, StudioSound-branded connect page for one platform (it also handles picking the
 // Facebook Page or YouTube channel).
 export async function connectUrl(teamId, platform, redirect, artistName) {

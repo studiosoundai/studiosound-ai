@@ -195,7 +195,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
 .aBrand:has(#appHome:not([hidden])) .demoMark{margin-left:4px}
 @media(max-width:650px){.doorCopy{grid-template-columns:1fr}.doorCopy #enterStudio{grid-column:1;grid-row:auto;justify-self:start;margin-top:12px}.aBrand{gap:8px;flex-wrap:wrap}.aBrand strong{font-size:17px}.aBrand .demoMark{font-size:9px}.studioDoor>img{min-height:165px}}
 
-#pilotPageLinks[hidden],#pilotRefresh[hidden]{display:none!important}#pilotPageLinks p{margin:6px 0;color:#f3ede8;font-size:13px}#pilotPageLinks p span{color:#cfc3d2}.pilotActions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.pilotActions a,.pilotActions button{font:600 13px system-ui;color:#81e3d7;text-decoration:underline;text-underline-offset:3px}.pilotActions button{padding:0;border:0;background:none;cursor:pointer}#pilotNote{display:block;margin:5px 0 0;color:#d1c6d4;font:12px/1.3 system-ui}
+#socialLinked{margin:8px 0 4px;display:grid;gap:6px}#socialLinked[hidden]{display:none}#socialLinked div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;border:1px solid rgba(255,255,255,.14);border-radius:10px;font-size:13px}#socialLinked small{display:block;color:#a9a0b0;font-size:11px}#socialLinked button{font-size:12px;padding:5px 10px}#socialLinked button.sure{border-color:#ff5a5a;color:#ff8a8a}#pilotPageLinks[hidden],#pilotRefresh[hidden]{display:none!important}#pilotPageLinks p{margin:6px 0;color:#f3ede8;font-size:13px}#pilotPageLinks p span{color:#cfc3d2}.pilotActions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.pilotActions a,.pilotActions button{font:600 13px system-ui;color:#81e3d7;text-decoration:underline;text-underline-offset:3px}.pilotActions button{padding:0;border:0;background:none;cursor:pointer}#pilotNote{display:block;margin:5px 0 0;color:#d1c6d4;font:12px/1.3 system-ui}
 .pilotIdentity{display:flex;gap:10px;align-items:center;margin:8px 0}.pilotIdentity img{width:44px;height:44px;object-fit:cover;border-radius:4px}.pilotIdentity img[hidden]{display:none}.pilotIdentity b,.pilotIdentity span,.pilotIdentity small{display:block}.pilotIdentity span{font-size:14px}.pilotIdentity small{color:#a4d9c8;font-size:11px}
 
 .teamDesk .opsBox{margin:16px 0 20px;line-height:1.45;font-size:1rem}
@@ -447,7 +447,7 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
   <section class="deskExtra" id="devQueue" hidden>
     <h3>Release posts</h3><div class="deskFields"><label>Post to<select id="postAudience"><option value="artist_fan_page">Fan page</option><option value="artist_own_page">Artist’s own page</option></select></label>
     <label>Platform<select id="postPlatform"><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="threads">Threads</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option></select></label></div>
-    <p id="socialIdentity" role="status"></p><button type="button" id="linkSocial" hidden>Connect social account</button>
+    <p id="socialIdentity" role="status"></p><button type="button" id="linkSocial" hidden>Connect social account</button><div id="socialLinked" class="socialLinked" hidden></div>
     <label>Caption<textarea id="postText" rows="3" maxlength="2200"></textarea></label>
     <div class="crewLinks"><button type="button" id="postSuggest">Use release-day caption</button><button type="button" id="postHooks">Hooks &amp; hashtags</button><button type="button" id="postUseKit" hidden>Use Dev’s campaign copy</button></div>
     <div id="postHookPack"></div>
@@ -1864,6 +1864,28 @@ function suggestedCaption(){
   const fan=$('postAudience').value==='artist_fan_page',realLink=pageLinked()&&s.song.toLowerCase()===$('pilotTitle').textContent.toLowerCase()?$('pilotPublic').href:'';
   return (fan?s.song+' by '+s.artist+' is out now.': 'My new song '+s.song+' is out now.')+(realLink?' Listen here: '+realLink:' Where are you listening from?');
 }
+// Every connected account for the chosen page, each with Disconnect (two taps, so nothing drops by accident)
+const SOCIAL_NAMES={instagram:'Instagram',facebook:'Facebook',threads:'Threads',youtube:'YouTube',tiktok:'TikTok'};
+function paintLinkedSocials(cloud){
+  const box=$('socialLinked');box.replaceChildren();
+  const list=cloud&&postConfigured?postChannels:[];box.hidden=!list.length;
+  for(const c of list){
+    const row=document.createElement('div'),who=document.createElement('span'),b=document.createElement('button');
+    who.append(SOCIAL_NAMES[c.platform]||c.platform);const sm=document.createElement('small');sm.textContent=c.label||'';who.append(sm);
+    b.type='button';b.textContent='Disconnect';b.disabled=postBusy;
+    b.onclick=async()=>{
+      if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='Tap again to disconnect';setTimeout(()=>{if(b.isConnected&&!b.disabled){b.classList.remove('sure');b.textContent='Disconnect';}},5000);return;}
+      b.disabled=true;b.textContent='Disconnecting…';
+      try{
+        const d=await teamRuntime.posts({action:'disconnect',release:deskScope(),destination:$('postAudience').value,platform:c.platform});
+        postChannels=d.channels||postChannels.filter(x=>x.platform!==c.platform);
+        $('socialIdentity').textContent=(SOCIAL_NAMES[c.platform]||'That account')+' is disconnected. Its scheduled posts were cancelled. Pick a platform above to connect a different account.';
+        document.dispatchEvent(new Event('studio-social-changed'));void reloadPosts();
+      }catch(e){b.disabled=false;b.classList.remove('sure');b.textContent='Disconnect';$('socialIdentity').textContent='Couldn’t disconnect '+(SOCIAL_NAMES[c.platform]||'it')+': '+(e.message||'try again')+'.';}
+    };
+    row.append(who,b);box.append(row);
+  }
+}
 function paintPosts(){
   window.paintClips?.();void coverLoad();
   const cloud=!!teamRuntime?.posts,selected=postFields(),linked=postChannels.find(c=>c.platform===selected.platform);
@@ -1877,6 +1899,7 @@ function paintPosts(){
     $('linkSocial').hidden=true;
     $('socialIdentity').textContent='This pilot schedules Instagram only. You can still save a draft here.';
   }
+  paintLinkedSocials(cloud);
   for(const id of ['postSave','postNew','linkSocial','postAudience','postPlatform'])$(id).disabled=postBusy;
   const statusNames={draft:'Draft',submitting:'Checking submission',unconfirmed:'Confirmation pending',scheduled:'Scheduled',processing:'Processing',published:'Published',failed:'Failed',cancelled:'Cancelled',paused:'Paused',provider_review:'Waiting for provider approval'};
   const rows=$('postRows');rows.replaceChildren();
