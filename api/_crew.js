@@ -272,7 +272,7 @@ export async function exchange(owner, email, key, channel, body) {
   const history = (await db('ss_inbox_messages?' + byOwner(owner) + '&select=role,body&order=id.desc&limit=8')).reverse();
   const ctx = await crewContext(owner, email);
   if (asksAboutComments(body)) { try { ctx.comments = await recentComments(owner); } catch (e) {} }
-  try { const B = await import('./_brief.js'); if (B.asksForNumbersEmail(body)) ctx.done = B.numbersEmailNote(await B.emailNumbers(owner, email)); } catch (e) { ctx.done = ''; }
+  try { const B = await import('./_brief.js'); ctx.done = await B.emailOnAsk(owner, email, body); } catch (e) { ctx.done = ''; }
   try {   // Lil's skills: top fans, reply to all, post idea, advance, pitch, session, boost, invite, split sheet
     const K = await import('./_lil-skills.js');
     const r = await K.runSkills({ owner, email, text: body, mode: 'chat', st: ctx.state || {}, canAct: !/^\[From [^\]]*, manager\]/.test(body) });

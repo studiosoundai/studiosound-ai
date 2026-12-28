@@ -4,7 +4,7 @@ import { workspaceAccess, canAct, managerDenied } from './workspace.js';
 import { refreshSocial, socialSummary } from './_social-stats.js';
 import { crewContext, contextText, thread, prefsOf } from './_crew.js';
 import { recentComments, asksAboutComments } from './_comments.js';
-import { asksForNumbersEmail, emailNumbers, numbersEmailNote } from './_brief.js';
+import { emailOnAsk } from './_brief.js';
 import { runSkills, sendSplit, hookPack, LIL_CAN } from './_lil-skills.js';
 import { sweepOne, flagNotify } from './_post-notify.js';
 import { LIL_STYLES, styleOf } from './_voice.js';
@@ -382,7 +382,7 @@ export default async function handler(req, res) {
       } else {
         let crew = '', style = 'fun';
         try { style = prefsOf(await thread(owner)).lil_style; } catch (e) {}
-        try { const cx = await crewContext(owner, w.accountEmail); if (asksAboutComments(note)) { try { cx.comments = await recentComments(owner); } catch (e) {} } if (b.action === 'lil' && canAct(w) && asksForNumbersEmail(note)) { try { cx.done = numbersEmailNote(await emailNumbers(owner, w.accountEmail)); } catch (e) { cx.done = numbersEmailNote({}); } } crew = contextText(cx); } catch (e) { crew = ''; }
+        try { const cx = await crewContext(owner, w.accountEmail); if (asksAboutComments(note)) { try { cx.comments = await recentComments(owner); } catch (e) {} } if (b.action === 'lil' && canAct(w)) { const n = await emailOnAsk(owner, w.accountEmail, note); if (n) cx.done = n; } crew = contextText(cx); } catch (e) { crew = ''; }
         if (portalReady() && /stop ?one|page|show|concert|gig|perform|tour|spotify|apple|tidal|deezer|amazon|youtube|dsp|link|video|cover|release|pitch|playlist/i.test(note)) {
           try { stopPage = pickPage(await portalPages(w.accountEmail), b.artist); } catch (e) { stopPage = null; }
         }

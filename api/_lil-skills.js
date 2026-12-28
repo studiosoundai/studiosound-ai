@@ -49,7 +49,7 @@ export const TESTS = {
 };
 export const wantsSkill = t => {
   const s = String(t || ''), out = Object.keys(TESTS).filter(k => TESTS[k].test(s));
-  const numbers = /\b(numbers|stats|brief|recap|analytics|streams)\b/i.test(s);
+  const numbers = /\b(numbers|stats|brief(ing|s)?|recap|analytics|streams|rundown)\b/i.test(s);
   return out.filter(k => !(k === 'email_link' && (numbers || out.includes('notify'))));
 };
 
@@ -359,6 +359,10 @@ export async function runSkills(o) {
   if (want.includes('email_link')) {
     const r = await emailLatest(o).catch(e => ({ error: e.message }));
     if (r.sent) lines.push(`DONE: you just emailed them ${r.count} link${r.count === 1 ? '' : 's'} at ${o.email}: ${r.what}. Tell them it’s in their email now.`);
+    else if (r.none && !/\b(link|links|url|video|post|cover|flyer|artwork|file|clip|song|beat)\b/i.test(o.text)) {
+      try { const B = await import('./_brief.js'); lines.push(B.numbersEmailNote(await B.emailTodaysBrief(o.owner, o.email))); }
+      catch (e) { lines.push('COULD NOT: the email didn’t send just now; say to ask again in a minute.'); }
+    }
     else if (r.none) lines.push('NEED: nothing has been posted or saved in the last 3 days to send yet. If they meant something that’s still being made, offer to email the link the moment it’s posted (they can say “email me the link when it’s posted”).');
     else lines.push('COULD NOT: the email didn’t send just now; say to ask again in a minute.');
   }

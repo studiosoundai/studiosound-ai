@@ -63,9 +63,27 @@ export async function sendBrief(t, content, key, { force = false } = {}) {
 // Asking twice within 10 minutes doesn't send a second copy.
 export const asksForNumbersEmail = q => {
   const s = String(q || '');
-  return /\b(e-?mail|mail|send)\b[\s\S]{0,80}\b(brief|numbers|stats|update|report|recap|summary|week|weekly|streams|analytics)\b/i.test(s)
-      || /\b(brief|numbers|stats|recap|summary|report|analytics)\b[\s\S]{0,60}\b(e-?mail|to my email|in my inbox)\b/i.test(s);
+  return /\b(e-?mail|mail|send)\b[\s\S]{0,80}\b(brief(ing|s)?|numbers|stats|updates?|reports?|recap|summary|week|weekly|streams|analytics|rundown)\b/i.test(s)
+      || /\b(brief(ing|s)?|numbers|stats|recap|summary|reports?|analytics|rundown)\b[\s\S]{0,60}\b(e-?mail|to my email|in my inbox|g-?mail)\b/i.test(s);
 };
+// "email me my brief / today's briefing / the rundown" means today's brief (what Lil's desk shows), not the weekly numbers
+export const wantsTodaysBrief = q => /\b(brief(ing|s)?|rundown|daily|today'?s (update|plan|moves?)|my day)\b/i.test(String(q || '')) && !/\b(week|weekly|this week'?s numbers)\b/i.test(String(q || ''));
+export async function emailTodaysBrief(owner, accountEmail) {
+  const { thread, crewContext } = await import('./_crew.js');
+  const t = await thread(owner);
+  const to = (t && t.email) || accountEmail;
+  if (!to) return { sent: false, reason: 'no_email' };
+  const ctx = await crewContext(owner, accountEmail || to), st = ctx.state || {};
+  const names = { lil: st.agent || 'Lil Stoppp', release: 'Jules', social: 'Dev', fox: 'Blixy', finance: 'Carmen' };
+  const r = await sendBrief({ ...t, email: to }, await buildBrief(owner, ctx, names), 'daily-' + todayNY(), { force: true });
+  return { sent: !!r.emailed, to, brief: true, hasNumbers: true };
+}
+// one entry point for "email me …": today's brief or this week's numbers; '' when they didn't ask for either
+export async function emailOnAsk(owner, accountEmail, text) {
+  if (!asksForNumbersEmail(text)) return '';
+  try { return numbersEmailNote(wantsTodaysBrief(text) ? await emailTodaysBrief(owner, accountEmail) : await emailNumbers(owner, accountEmail)); }
+  catch (e) { console.error('lil email brief', e.message); return numbersEmailNote({}); }
+}
 export async function emailNumbers(owner, accountEmail) {
   const { thread, crewContext } = await import('./_crew.js');
   const t = await thread(owner);
@@ -96,6 +114,7 @@ export async function emailNumbers(owner, accountEmail) {
 }
 export function numbersEmailNote(r) {
   if (!r) return '';
+  if (r.sent && r.brief) return `DONE JUST NOW: you emailed the artist today’s brief at ${r.to}. Confirm it’s on the way and that it’s also saved in their inbox here.`;
   if (r.sent) return `DONE JUST NOW: you emailed the artist “Your numbers this week” at ${r.to}${r.hasNumbers ? '' : ' (it says no numbers have come in yet and how to connect them)'}. Confirm it’s on the way and mention it’s also saved in their inbox here.`;
   if (r.already) return `DONE A FEW MINUTES AGO: “Your numbers this week” was already emailed to ${r.to}. Say it’s already in their email and inbox.`;
   if (r.reason === 'no_email') return 'COULD NOT EMAIL: there’s no email address on this account. Say the numbers are in My Studio and that they can turn on crew emails in Lil’s inbox.';

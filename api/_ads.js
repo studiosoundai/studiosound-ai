@@ -423,7 +423,7 @@ async function readResults(row) {
   if (row.platform === 'youtube') return ytResults(row.meta_campaign_id, (row.targeting || {}).geo || {});
   const fields = 'impressions,reach,spend,clicks,inline_link_clicks,frequency,actions';
   const one = async (extra = {}) => { const d = await graph(row.meta_ad_id + '/insights', { fields, date_preset: 'maximum', ...extra }, 'GET'); return d.data || []; };
-  const [all, byAge, byCountry, byPlace] = await Promise.all([one(), one({ breakdowns: 'age' }).catch(() => []), one({ breakdowns: 'country' }).catch(() => []), one({ breakdowns: 'platform_position' }).catch(() => [])]);
+  const [all, byAge, byCountry, byPlace] = await Promise.all([one(), one({ breakdowns: 'age' }).catch(() => []), one({ breakdowns: 'country' }).catch(() => []), one({ breakdowns: 'publisher_platform,platform_position', fields: 'impressions,spend,inline_link_clicks' }).catch(() => [])   /* Meta refuses actions with this breakdown */]);
   const x = all[0] || {};
   const act = (r, k) => Number(((r.actions || []).find(a => a.action_type === k) || {}).value || 0);
   const stream = r => (r.actions || []).filter(a => /custom/.test(a.action_type) && /stream/i.test(a.action_type) || a.action_type === 'offsite_conversion.fb_pixel_custom').reduce((n, a) => n + Number(a.value || 0), 0);
