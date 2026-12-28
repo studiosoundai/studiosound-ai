@@ -395,7 +395,7 @@ export default async function handler(req, res) {
         if (rows && rows[0]) drafts.push(visible(rows[0]));
       }
       const whenText = due ? new Date(due).toLocaleString('en-US', { timeZone: ZONE, weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'as soon as you approve';
-      reply = (reply ? reply + ' ' : '') + 'Dev has ' + drafts.length + ' draft' + (drafts.length === 1 ? '' : 's') + ' ready for ' + drafts.map(d => PNAME[d.platform]).join(', ') + ', posting ' + whenText + '. Open Dev’s desk and tap Approve on each one.' + (skipped.length ? ' Skipped ' + skipped.join(', ') + '.' : '');
+      reply = (reply ? reply + ' ' : '') + 'Dev has ' + drafts.length + ' draft' + (drafts.length === 1 ? '' : 's') + ' ready for ' + drafts.map(d => PNAME[d.platform]).join(', ') + ', posting ' + whenText + '. Check them right below: Approve all, or approve or skip each one. Nothing goes out until you do.' + (skipped.length ? ' Skipped ' + skipped.join(', ') + '.' : '');
       return res.json({ reply, drafts, caption, tasks, page: stopPage && brain.page ? pageProposal(brain.page, stopPage, media, kind) : null });
     }
     if (b.action === 'page_apply') {   // the artist approved Lil's Stop One page change

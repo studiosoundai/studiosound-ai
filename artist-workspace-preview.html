@@ -1038,11 +1038,73 @@ function drawDesk(){
       b.onclick=()=>{openCrewTool(g.desk);if(g.note&&!$('deskNote').value)$('deskNote').value=g.note;if(g.anchor)setTimeout(()=>$(g.anchor)?.scrollIntoView({block:'start'}),350);};row.append(b);}
     result.append(row);
   }
-  if(deskId==='lil'&&r.drafts?.length){   // Lil handed Dev drafts: one tap to review and approve them
-    const go=document.createElement('button');go.type='button';go.className='askLil';go.textContent='Review and approve on Dev’s desk';
-    go.onclick=()=>{openCrewTool('social');void reloadPosts(true);setTimeout(()=>$('postRows')?.scrollIntoView({block:'start'}),400);};
-    result.append(go);
+  if(deskId==='lil'&&r.drafts?.length)result.append(lilDraftReview(r.drafts));   // Lil handed Dev drafts: review and approve them right here
+}
+// Lil's post drafts, reviewed in his answer: each platform's caption and media, Approve or Skip each, or Approve all.
+// Nothing goes out until the artist taps; the same approval Dev's desk uses (the connected account is checked again).
+function lilDraftReview(drafts){
+  const NAMES={instagram:'Instagram',facebook:'Facebook',threads:'Threads',youtube:'YouTube',tiktok:'TikTok'};
+  const LIVE={scheduled:'Approved · scheduled',processing:'Approved · posting',published:'Posted',unconfirmed:'Approved · confirming',submitting:'Approved · sending',provider_review:'Waiting for the platform',failed:'Didn’t go out',cancelled:'Cancelled',paused:'Paused'};
+  const rt=teamRuntime,scope=deskScope(),rows=new Map(drafts.map(d=>[d.id,{...d}])),chans=new Map();
+  const box=document.createElement('div');box.style.cssText='margin:12px 0;padding:12px 14px;border:1px solid rgba(0,255,209,.45);border-radius:12px;background:rgba(0,255,209,.05);display:grid;gap:10px';
+  const head=document.createElement('b');head.style.fontSize='13px';const msg=document.createElement('small');msg.role='status';msg.style.cssText='font-size:12px;color:#cfc3d2';
+  const all=document.createElement('button');all.type='button';all.className='askLil';all.textContent='Approve all';
+  const list=document.createElement('div');list.style.cssText='display:grid;gap:8px';
+  const open=document.createElement('button');open.type='button';open.textContent='Edit on Dev’s desk';open.style.cssText='font-size:12px;padding:5px 10px';
+  open.onclick=()=>{openCrewTool('social');void reloadPosts(true);setTimeout(()=>$('postRows')?.scrollIntoView({block:'start'}),400);};
+  const bar=document.createElement('div');bar.className='crewLinks';bar.append(all,open);
+  box.append(head,list,bar,msg);
+  let busy=false;
+  const waiting=()=>[...rows.values()].filter(d=>d.status==='draft');
+  async function channelFor(d){
+    if(!chans.has(d.destination)){const c=await rt.posts({action:'channels',release:scope,destination:d.destination});chans.set(d.destination,c.channels||[]);}
+    return chans.get(d.destination).find(c=>c.platform===d.platform);
   }
+  async function approve(d){
+    const ch=await channelFor(d);if(!ch)throw Error((NAMES[d.platform]||d.platform)+' isn’t connected anymore. Connect it on Dev’s desk');
+    const out=await rt.posts({action:'schedule',release:scope,id:d.id,revision:d.revision,channel_id:ch.id,approved:true});
+    if(out.post)rows.set(d.id,{...d,...out.post});
+  }
+  async function skip(d){await rt.posts({action:'delete',release:scope,id:d.id});rows.set(d.id,{...d,status:'skipped'});}
+  async function act(list,fn,doneText){
+    if(busy||!rt?.posts)return;busy=true;paint();msg.textContent='';const errs=[];
+    for(const d of list){try{await fn(d);}catch(e){errs.push((NAMES[d.platform]||d.platform)+': '+(e.message||'try again'));}}
+    busy=false;paint();msg.textContent=errs.length?errs.join('. ')+'.':doneText;
+    document.dispatchEvent(new Event('studio-social-changed'));
+  }
+  function paint(){
+    const left=waiting().length;
+    head.textContent=left?'Review '+left+' post'+(left===1?'':'s')+' before they go out':'All set';
+    all.hidden=left<2;all.disabled=busy;
+    list.replaceChildren(...[...rows.values()].filter(d=>d.status!=='skipped').map(d=>{
+      const card=document.createElement('div');card.style.cssText='display:grid;grid-template-columns:auto 1fr;gap:10px;padding:9px 10px;border:1px solid rgba(255,255,255,.14);border-radius:10px';
+      const media=d.media_url||'';let thumb;
+      if(/\.(mp4|mov|webm|m4v)(\?|$)/i.test(media)){thumb=document.createElement('video');thumb.muted=true;thumb.playsInline=true;thumb.preload='metadata';thumb.src=media;}
+      else if(media){thumb=document.createElement('img');thumb.alt='';thumb.referrerPolicy='no-referrer';thumb.src=media;}
+      else{thumb=document.createElement('div');}
+      thumb.style.cssText='width:56px;height:56px;object-fit:cover;border-radius:8px;background:rgba(255,255,255,.06)';
+      const body=document.createElement('div');body.style.cssText='display:grid;gap:4px;min-width:0';
+      const top=document.createElement('b');top.style.fontSize='13px';top.textContent=(NAMES[d.platform]||d.platform)+(d.due_at?' · '+new Date(d.due_at).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):' · as soon as you approve');
+      const cap=document.createElement('p');cap.style.cssText='margin:0;font-size:12px;line-height:1.45;white-space:pre-wrap;max-height:5.8em;overflow:auto';cap.textContent=d.caption||'';
+      body.append(top,cap);
+      if(d.status==='draft'){
+        const acts=document.createElement('div');acts.style.cssText='display:flex;gap:6px';
+        const ok=document.createElement('button');ok.type='button';ok.textContent='Approve';ok.style.cssText='font-size:12px;padding:4px 10px';ok.disabled=busy;
+        ok.onclick=()=>act([d],approve,(NAMES[d.platform]||'It')+' is approved.');
+        const no=document.createElement('button');no.type='button';no.textContent='Skip';no.style.cssText='font-size:12px;padding:4px 10px';no.disabled=busy;
+        no.onclick=()=>act([d],skip,'Skipped '+(NAMES[d.platform]||'that one')+'.');
+        acts.append(ok,no);body.append(acts);
+      }else{const st=document.createElement('small');st.style.cssText='font-size:11px;color:#00ffd1';st.textContent=LIVE[d.status]||d.status;body.append(st);}
+      card.append(thumb,body);return card;
+    }));
+  }
+  all.onclick=()=>act(waiting(),approve,'All approved. They go out '+(waiting().some(d=>d.due_at)?'at the times shown.':'now.'));
+  paint();
+  // the answer may be from earlier: show where each post stands now
+  if(rt?.posts)rt.posts({action:'list',release:scope}).then(d=>{if(rt!==teamRuntime)return;let gone=false;
+    for(const [id,v] of rows){const now=(d.posts||[]).find(p=>p.id===id);if(now)rows.set(id,{...v,...now});else if(v.status==='draft'){rows.set(id,{...v,status:'skipped'});gone=true;}}
+    paint();}).catch(()=>{});
+  return box;
 }
 // "Try asking" on Lil's desk: tap to ask. The ones that need details fill the box for the artist to finish.
 const LIL_ASKS=[
@@ -1393,7 +1455,7 @@ async function lilPostArtwork(image,post){
   document.dispatchEvent(new Event('studio-social-changed'));
   const n=(r.drafts||[]).length;
   const lil=deskJobs.get('lil');if(lil?.result?.page?.show&&!lil.result.page.flyer){lil.result.page.flyer=url;lil.result.page.summary+=' · with Kai’s flyer';}
-  if(lil?.result){lil.result.text+=' '+(n?crewName('social')+' has '+n+' draft'+(n===1?'':'s')+' with the artwork ready to approve.':r.reply||'');lil.result.drafts=r.drafts||[];void saveDeskRecord('lil',lil);if(deskId==='lil')drawDesk();}
+  if(lil?.result){lil.result.text+=' '+(n?crewName('social')+' has '+n+' draft'+(n===1?'':'s')+' with the artwork. Review them below and tap Approve all, or approve each one.':r.reply||'');lil.result.drafts=r.drafts||[];void saveDeskRecord('lil',lil);if(deskId==='lil')drawDesk();}
   notice(n?crewName('social')+' put '+crewName('design')+'’s artwork in '+n+' post draft'+(n===1?'':'s')+'. Approve them on '+crewName('social')+'’s desk.':(r.reply||'No drafts were made.'));
 }
 
