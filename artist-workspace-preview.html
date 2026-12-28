@@ -2579,12 +2579,26 @@ function createYouTubeDesk() {
 }
 
 const youtubeDesk=createYouTubeDesk();
+// Billboard data: streams, followers, approvals waiting and live boosts, loaded when the room connects
+let wallLoading=false;
+async function loadWallData(){
+  const rt=teamRuntime;if(!rt||wallLoading)return;wallLoading=true;
+  try{
+    await loadStreamStats().catch(()=>null);
+    if(!window.__ssSocial&&rt.posts){try{const d=await rt.posts({action:'stats',release:deskScope(),refresh:false});if(rt===teamRuntime)window.__ssSocial=d?.summary||null;}catch{}}
+    const live={};
+    if(rt.posts){try{const d=await rt.posts({action:'autopilot',release:deskScope()});live.needs=(d.proposals||[]).length;}catch{}}
+    if(rt.ads){try{const d=await rt.ads({action:'list'});if(rt===teamRuntime&&d)adsInfo=d;}catch{}}
+    if(rt===teamRuntime)window.__ssWallLive=live;
+  }finally{wallLoading=false;try{window.__ssRefreshRail?.();}catch{}}
+}
+setInterval(()=>{if(!document.hidden)void loadWallData();},10*60e3);
 function mountWorkspaceTools(runtime,isOwnAccount,artistScope=calendarOwner()){
   const isCurrent=()=>isOwnAccount()&&calendarOwner()===artistScope;
   calendarMount?.dispose();googleOwner=artistScope;clearCrewWork();teamRuntime=isCurrent()?runtime:null;
   let closed=false,version=0,timer,flowTimer,polling=false,mutation=false,scopeOn=isCurrent();
   const current=()=>!closed&&isCurrent();
-  const stopRoomSync=mountRoomSync(runtime,current);youtubeDesk.reset();if(isCurrent())void youtubeDesk.refresh();
+  const stopRoomSync=mountRoomSync(runtime,current);youtubeDesk.reset();if(isCurrent()){void youtubeDesk.refresh();setTimeout(()=>void loadWallData(),1500);}
   function reset(){version++;googleSchedule=null;googleMessage='';googleMode='ready';calendarWeek=0;}
   async function refresh(){
     if(!current()||mutation)return;
@@ -3423,15 +3437,26 @@ function setupArtistDashboard({cast,faces,board,placements,focus}){
   function update(routes={}){
     lastRoutes=routes;const {v,d,ins,next,p,active,values}=model(routes);
     try{
-      const wall=[
-        {label:'DAYS TO RELEASE',value:values.release[0],sub:(v.song||'Your release')+'  ·  Jules'},
-        {label:'STOP ONE PAGE VIEWS',value:pageNumber(ins.views),sub:ins.window||'Your artist page'},
-        {label:'STREAM CLICKS',value:pageNumber(ins.clicks),sub:'From your Stop One artist page'},
-        {label:'FAN CAPTURES',value:pageNumber(ins.signups),sub:'New VIP list signups'},
-        {label:'MERCH ORDERS OPEN',value:values.fox[0],sub:'Blixy  ·  Zliing'},
-        {label:'EARNED THIS YEAR',value:values.finance[0],sub:'Carmen  ·  Finance'},
-        {label:'NEEDS YOUR OK',value:values.lil[0],sub:'Lil Stoppp  ·  Studio assistant'}
-      ];
+      // The billboard shows real numbers only (the demo room keeps its sample figures); anything we don't have stays off
+      const demo=s.artist==='Demo artist',st=streamSummary(),live=window.__ssWallLive||{},fmt=n=>Number(n).toLocaleString('en-US');
+      const wall=[],add=(label,value,sub)=>{if(value===undefined||value===null||value===''||value==='—'||(typeof value==='number'&&!Number.isFinite(value)))return;wall.push({label,value:typeof value==='number'?fmt(value):String(value),sub});};
+      const delta=(a,b)=>a!=null&&b!=null&&a!==b?(a>b?'+':'−')+fmt(Math.abs(a-b))+' this week':'';
+      add('DAYS TO RELEASE',values.release[0],(v.song||'Your release')+'  ·  Jules');
+      const soc=(window.__ssSocial?.accounts||[]).filter(a=>a.followers!=null);
+      if(soc.length){const ch=soc.reduce((n,a)=>n+(a.followers_change||0),0);add('FOLLOWERS',soc.reduce((n,a)=>n+a.followers,0),[ch?(ch>0?'+':'−')+fmt(Math.abs(ch))+' this week':'',soc.map(a=>a.label||a.name).filter(Boolean).slice(0,3).join(', ')].filter(Boolean).join('  ·  '));}
+      if(!demo||ins.views!=null){add('STOP ONE PAGE VIEWS',ins.views,ins.window||'Your artist page');add('STREAM CLICKS',ins.clicks,'From your Stop One artist page');add('FAN CAPTURES',ins.signups,'New VIP list signups');}
+      const boost=(adsInfo?.campaigns||[]).find(c=>c.status==='active'&&c.results&&(c.results.impressions||0)>0);
+      if(boost){const r=boost.results,taps=r.page_visits||r.link_taps||0,where={instagram:'Instagram',youtube:'YouTube',tiktok:'TikTok'}[boost.platform]||'Ads';
+        add('BOOST REACH',boost.platform==='instagram'?(r.reach||r.impressions):r.impressions,where+' boost  ·  live now');if(taps)add('TAPS FROM THE BOOST',taps,'To your music page  ·  '+where);}
+      if(st){
+        if(st.charts?.length)add('APPLE MUSIC CHARTS','#'+st.charts[0].position,'In '+st.charts[0].country+(st.charts.length>1?'  ·  on '+st.charts.length+' charts':''));
+        add('DEEZER FANS',st.fans,delta(st.fans,st.fansWas)||'Deezer');add('ON PLAYLISTS',st.playlists,delta(st.playlists,st.playlistsWas)||'Deezer playlists');
+        add('LISTENERS',st.listeners,delta(st.listeners,st.listenersWas)||'Last.fm');add('YOUTUBE SUBSCRIBERS',st.ytSubs,delta(st.ytSubs,st.ytSubsWas)||'Your channel');
+        if(st.lyricViews)add('LYRIC VIEWS',st.lyricViews,(st.lyricSong||'Your lyrics')+'  ·  Genius');
+      }
+      if(!(v.annual?.sample)||demo)add('EARNED THIS YEAR',values.finance[0],'Carmen  ·  Finance');
+      const realOrders=openPacks(v.b.orders||[]).filter(o=>demo||!o.sample).length;if(realOrders)add('MERCH ORDERS OPEN',realOrders,'Blixy  ·  Zliing');
+      const needsOk=demo?values.lil[0]:live.needs;if(needsOk)add('NEEDS YOUR OK',needsOk,'Lil Stoppp  ·  waiting for your approval');
       window.__ssWallStats=wall.filter(x=>x.value!==undefined&&x.value!==null&&x.value!==''&&x.value!=='—');
     }catch(e){}
     const key=JSON.stringify([values,v.song,v.date,v.artist,v.annual,ins,next,!!d.cal,p,active,selected,s.engineer,s.agent,v.b.events[0]]);
