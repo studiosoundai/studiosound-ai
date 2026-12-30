@@ -1550,8 +1550,9 @@ floorTalk.onclick=async function start(){
 };
 window.talkToLil=talkToLil;
 // full screen on the TV: hide the buttons and the pointer after 3 seconds of no movement (screen recordings stay clean)
-(()=>{let t=0;const wake=()=>{document.body.classList.remove('ssIdle');clearTimeout(t);t=setTimeout(()=>{if(document.body.classList.contains('ssImmersive')&&!deskDialog.open)document.body.classList.add('ssIdle');},3000);};
-  for(const e of ['mousemove','pointerdown','keydown','touchstart'])addEventListener(e,wake,{passive:true});wake();})();
+(()=>{let last=Date.now();const wake=()=>{last=Date.now();document.body.classList.remove('ssIdle');};
+  for(const e of ['mousemove','pointerdown','keydown','touchstart','wheel'])addEventListener(e,wake,{passive:true});
+  setInterval(()=>{const b=document.body;if(b.classList.contains('ssImmersive')&&!deskDialog.open&&Date.now()-last>3000)b.classList.add('ssIdle');else if(!b.classList.contains('ssImmersive'))b.classList.remove('ssIdle');},500);})();
 // Kai's artwork → Dev drafts the post Lil wrote (one per connected account, artist approves each)
 // small "Made with StudioSound.ai" pill in the bottom-right corner (artists can turn it off in Lil's settings)
 function stampCredit(g,w,h){
