@@ -960,6 +960,7 @@ function planNode(r){
   const box=tag('div','','toolReportGroup'),events=planDays(r);
   if(r.summary)box.append(tag('p',r.summary));
   if(r.artist_snapshot)box.append(tag('p',r.artist_snapshot,'muted'));
+  if(r.built_from?.length){box.append(tag('h4','Built from your numbers'));const ul=document.createElement('ul');for(const x of r.built_from)ul.append(tag('li',x));box.append(ul);}
   if(Array.isArray(r.trend_tactics)&&r.trend_tactics.length){box.append(tag('b','What’s working right now'));const ul=document.createElement('ul');for(const t of r.trend_tactics)ul.append(tag('li',String(t)));box.append(ul);}
   if(Array.isArray(r.budget_breakdown)&&r.budget_breakdown.length){box.append(tag('b','Budget'));const ul=document.createElement('ul');for(const b of r.budget_breakdown)ul.append(tag('li',(b.amount?b.amount+' · ':'')+(b.item||'')+(b.why?' — '+b.why:'')));box.append(ul);}
   if(events.length){box.append(tag('b','Timeline'));const ol=document.createElement('ol');ol.style.paddingLeft='18px';

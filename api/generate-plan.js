@@ -1,4 +1,34 @@
 import { checkAndCount, logGeneration } from './_usage.js';
+import { db } from './_watch.js';
+import { socialSummary } from './_social-stats.js';
+
+// The artist's own numbers inside StudioSound: their latest Song Report Card (for this song if there is one),
+// connected socials and their YouTube Studio numbers. The plan leans on these before anything found on the web.
+async function artistNumbers(owner, song) {
+  const out = {};
+  const safe = p => p.catch(() => null);
+  const [cards, yt, social] = await Promise.all([
+    safe(db('assets?user_id=eq.' + encodeURIComponent(owner) + '&tool=eq.Report%20Card&order=created_at.desc&limit=6&select=name,data,created_at')),
+    safe(db('youtube_snapshots?user_id=eq.' + encodeURIComponent(owner) + '&order=taken_on.desc&limit=1&select=taken_on,data')),
+    safe(socialSummary(owner))
+  ]);
+  const list = (cards || []).filter(c => c && c.data && (c.data.card || c.data.metrics));
+  const want = String(song || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const card = (want && list.find(c => String(c.name || '').toLowerCase().replace(/[^a-z0-9]/g, '').includes(want))) || list[0];
+  if (card) {
+    const c = card.data.card || {}, m = card.data.metrics || {};
+    out.report_card = {
+      song: card.name, date: String(card.created_at || '').slice(0, 10), verdict: c.verdict, headline: c.headline,
+      numbers: c.numbers, working: c.working, watch: c.watch, where: c.where, moves: c.moves,
+      stats: Array.isArray(m.stats) ? m.stats.slice(0, 30) : [], trend: m.trend, top_countries: (m.top_countries || []).slice(0, 5), top_cities: (m.top_cities || []).slice(0, 5)
+    };
+  }
+  const snap = yt && yt[0] && yt[0].data;
+  if (snap) out.youtube = { as_of: yt[0].taken_on, week: snap.week, prev_week: snap.prev_week, formats: snap.formats, traffic: snap.traffic, top_videos: (snap.top_videos || []).slice(0, 5).map(v => ({ title: v.title, views: v.views, short: v.seconds != null && v.seconds <= 60 })) };
+  const acc = social && (social.accounts || []).filter(a => a.followers != null);
+  if (acc && acc.length) out.socials = acc.map(a => ({ platform: a.name || a.platform, followers: a.followers, change_this_week: a.followers_change, views: a.views }));
+  return Object.keys(out).length ? out : null;
+}
 
 // STAGE 1 — Research the artist across the live web
 async function researchArtist(artistName, artistHandle, genre, city) {
@@ -54,7 +84,18 @@ export default async function handler(req, res) {
 
   try {
     // STAGE 1: live web research on the artist + their lane
-    const research = await researchArtist(artistName, artistHandle, genre, city);
+    const [research, numbers] = await Promise.all([
+      researchArtist(artistName, artistHandle, genre, city),
+      gate.userId ? artistNumbers(gate.userId, projectName).catch(() => null) : null
+    ]);
+    const numbersBlock = numbers
+      ? `THE ARTIST'S OWN NUMBERS (from StudioSound: their latest Song Report Card, their connected socials and their YouTube Studio). These are real and beat anything from the web. Build the plan around them:
+- Double down on the platforms and formats that are growing: if a DSP is up (for example Amazon Music), give it its own steps (claim that platform's artist profile, pitch its playlists through the distributor, point fans there in posts and links); if a content format is working (for example YouTube Shorts), make it the backbone of the posting schedule with a set cadence.
+- Treat what's slipping as something to fix or to spend less time on, and say which.
+- The summary and artist_snapshot must name at least two of these numbers in plain words (no jargon), and every timeline step should follow from them where it can.
+- Never invent a number that isn't here.
+${JSON.stringify(numbers).slice(0, 9000)}`
+      : '';
 
     const researchBlock = research
       ? `LIVE WEB RESEARCH ON THIS ARTIST AND THEIR LANE (gathered just now — build the plan around this):
@@ -90,11 +131,14 @@ PROJECT:
 - Artist name: ${artistName || 'not provided'} (social: ${artistHandle || 'not provided'})
 - Artist's own description: ${details || 'None provided'}
 
+${numbersBlock}
+
 ${researchBlock}
 
 Return ONLY valid JSON (no markdown, no other text) with this exact shape:
 {
-  "summary": "3-4 sentence strategy overview written directly to the artist, referencing their real situation from the research",
+  "summary": "3-4 sentence strategy overview written directly to the artist, referencing their real situation (their own numbers first, then the research)",
+  "built_from": [ "up to 4 short lines naming the artist's own numbers that shaped this plan, e.g. 'Amazon Music streams up 40% on your last Report Card', 'Shorts brought most of your YouTube views'. Empty array if no artist numbers were given." ],
   "artist_snapshot": "2-3 sentences on where they stand right now (cite real findings: platforms, audience sizes, comparable artists) and the single biggest lever for this release",
   "budget_breakdown": [ { "item": "what to spend on", "amount": "$X", "why": "one sentence" } ],
   "trend_tactics": [ "5 specific tactics working RIGHT NOW in their genre at their size — pulled from the research where possible, each concrete enough to start today" ],
@@ -136,10 +180,11 @@ Rules: 12-14 timeline items covering 4 weeks pre-release through 1 week post-rel
       });
     }
     if (rel) plan.release_date = releaseDate;
+    plan.built_from = numbers && Array.isArray(plan.built_from) ? plan.built_from.map(x => String(x || '').slice(0, 160)).filter(Boolean).slice(0, 4) : [];
 
     // Log the full generation — inputs, research, and output — to the dataset
     logGeneration(gate.userId, 'release_plan',
-      { projectName, releaseDate, genre, careerStage, city, details, artistName, artistHandle, budget, research },
+      { projectName, releaseDate, genre, careerStage, city, details, artistName, artistHandle, budget, research, numbers },
       plan
     );
 

@@ -3408,6 +3408,7 @@ function renderPlan(data, assetId) {
   let html = '';
   if(data.summary) html += `<div class="plan-item" style="border-left:3px solid var(--neon);"><div class="plan-date">YOUR STRATEGY</div><div class="plan-detail" style="color:var(--L-text2,#e8e8f5);">${data.summary}</div></div>`;
   if(data.artist_snapshot) html += `<div class="plan-item"><div class="plan-date">WHERE YOU STAND</div><div class="plan-detail">${data.artist_snapshot}</div></div>`;
+  if(Array.isArray(data.built_from) && data.built_from.length) html += `<div class="plan-item"><div class="plan-date">BUILT FROM YOUR NUMBERS</div><div class="plan-detail">${data.built_from.map(x=>'• '+String(x).replace(/[<>&]/g,'')).join('<br>')}</div></div>`;
   if(data.budget_breakdown && data.budget_breakdown.length) {
     html += `<div class="plan-item"><div class="plan-date">BUDGET BREAKDOWN</div>` +
       data.budget_breakdown.map(b => `<div class="plan-detail" style="margin-bottom:4px;"><strong style="color:var(--L-ink,var(--neon));">${b.amount}</strong> — ${b.item}: ${b.why}</div>`).join('') + `</div>`;
