@@ -1,8 +1,13 @@
-import { checkAndCount, logGeneration } from './_usage.js';
+import { checkAndCount, refundUse, logGeneration } from './_usage.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const input = req.body || {};
+  if (typeof input.prompt !== 'string' || !input.prompt.trim()) {
+    return res.status(400).json({ error: 'Prompt is required' });
   }
 
   // ===== GATE: verify user + check/count monthly limit =====
@@ -65,6 +70,7 @@ export default async function handler(req, res) {
     }
     throw new Error(data.error?.message || 'No image returned');
   } catch (error) {
+    await refundUse(gate.userId, 'cover_art', gate.credit, gate.reservationId);
     console.error('Gemini error:', error);
     return res.status(500).json({
       error: 'Gemini generation failed',
@@ -72,3 +78,4 @@ export default async function handler(req, res) {
     });
   }
 }
+

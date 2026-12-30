@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 // api/_usage.js
 // Shared gatekeeper: identifies the user, checks their plan's monthly limit,
 // and counts the generation. Files starting with "_" are NOT exposed as
@@ -104,9 +105,13 @@ export async function resolveAccount(req) {
 
 // For routes that need "the account" as a user-like object (Mastering, A&R Check):
 // { id: account id, email: account email, actor_email } ; { denied, status, error } ; or null if not signed in
-export async function accountUser(req) {
+export const canWriteAccount = a => !!a && a.ok && (!a.actingAs || a.managerAccess === 'full');
+export const VIEW_ONLY_ERROR = 'Your manager access is view only. Ask the artist for full control to do this.';
+
+export async function accountUser(req, { write = false } = {}) {
   const a = await resolveAccount(req);
   if (!a.ok) return a.status === 401 || a.status === 500 ? null : { denied: true, status: a.status, error: a.message || a.error };
+  if (write && !canWriteAccount(a)) return { denied: true, status: 403, error: VIEW_ONLY_ERROR };
   return { id: a.accountId, email: a.accountEmail, actor_email: a.user.email, acting_as: a.actingAs };
 }
 
@@ -114,11 +119,11 @@ export async function accountUser(req) {
 // (e.g. a TikTok or YouTube kit for a song that already has an ad kit this month).
 export async function checkAndCount(req, tool, opts = {}) {
   const url = process.env.SUPABASE_URL;
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   // 1. Who is asking, and which account are they working in? (a manager works in the artist's account)
   const acct = await resolveAccount(req);
   if (!acct.ok) return { ok: false, status: acct.status, error: acct.message || acct.error };
+  if (!canWriteAccount(acct)) return { ok: false, status: 403, error: VIEW_ONLY_ERROR };
   const uid = acct.accountId;
   const who = { userId: uid, actorId: acct.user.id, actorEmail: acct.user.email, actingAs: acct.actingAs };
 
@@ -136,58 +141,52 @@ export async function checkAndCount(req, tool, opts = {}) {
   if (free) return { ok: true, ...who, plan, free: true };
   const limit = (LIMITS[plan] || LIMITS.free)[tool] ?? 0;
 
-  // 3. How much have they used this month?
-  const month = new Date().toISOString().slice(0, 7); // e.g. "2026-07"
-  const useRes = await fetch(
-    `${url}/rest/v1/usage?user_id=eq.${uid}&month=eq.${month}&tool=eq.${tool}&select=count`,
-    { headers: { apikey: service, Authorization: `Bearer ${service}` } }
-  );
-  const rows = await useRes.json();
-  const count = (Array.isArray(rows) && rows[0] && rows[0].count) || 0;
-
-  // 4. At the limit? Stop BEFORE spending money on the AI call.
-  // Over the monthly limit: use a top-up credit if the account bought a pack (oldest pack first)
-  let credit = false;
-  if (count >= limit) {
-    try {
-      const cr = await fetch(`${url}/rest/v1/rpc/use_credit`, {
-        method: 'POST',
-        headers: { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_user: uid, p_tool: tool })
-      });
-      credit = cr.ok && (await cr.json()) === true;
-    } catch (e) { credit = false; }
-    if (!credit) return { ok: false, status: 402, error: 'limit_reached', plan, limit, actingAs: acct.actingAs, topup: tool === 'cover_art' ? 'covers20' : tool === 'custom_clip' ? 'clips5' : null };
+  // The database checks and reserves allowance in the same transaction. Never fall
+  // back to read-then-increment if the RPC is missing or unavailable.
+  const reservationId = randomUUID();
+  const month = new Date().toISOString().slice(0, 7);
+  try {
+    const r = await fetch(`${url}/rest/v1/rpc/reserve_usage`, {
+      method: 'POST', signal: AbortSignal.timeout(10000),
+      headers: { ...svcHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_user: uid, p_month: month, p_tool: tool, p_limit: limit, p_reservation: reservationId })
+    });
+    if (!r.ok) throw new Error('Usage reservation unavailable');
+    const result = await r.json();
+    if (result?.ok === false && result.reason === 'limit_reached') {
+      return { ok: false, status: 402, error: 'limit_reached', plan, limit, actingAs: acct.actingAs,
+        topup: tool === 'cover_art' ? 'covers20' : tool === 'custom_clip' ? 'clips5' : null };
+    }
+    if (result?.ok !== true || result.reservation_id !== reservationId || typeof result.credit !== 'boolean') {
+      throw new Error('Invalid usage reservation');
+    }
+    return { ok: true, ...who, plan, credit: result.credit, reservationId };
+  } catch (e) {
+    // The response may have been lost after the reservation committed. A refund
+    // uses the same ID and is safe whether the reservation exists or not.
+    await refundUse(uid, tool, false, reservationId);
+    console.error('Usage reservation failed', tool);
+    return { ok: false, status: 503, error: 'Usage accounting is temporarily unavailable. Please try again.' };
   }
-
-  // 5. Count this generation (atomic increment via Postgres function)
-  await fetch(`${url}/rest/v1/rpc/increment_usage`, {
-    method: 'POST',
-    headers: {
-      apikey: service,
-      Authorization: `Bearer ${service}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ p_user: uid, p_month: month, p_tool: tool })
-  });
-
-  return { ok: true, ...who, plan, credit };
 }
 
-// Give back one use when the work didn't happen (e.g. the video model was busy or refused).
-export async function refundUse(uid, tool, usedCredit) {
-  const url = process.env.SUPABASE_URL, h = { ...svcHeaders(), 'Content-Type': 'application/json' };
+// Refund the original reservation exactly once, including its original month or
+// top-up pack. The old boolean remains in the signature for existing callers;
+// the server ledger, not that boolean, decides what is returned.
+export async function refundUse(uid, tool, usedCredit, reservationId) {
+  if (!reservationId) return false; // founder/free requests have no reservation
   try {
-    if (usedCredit) {
-      await fetch(`${url}/rest/v1/rpc/grant_credit`, { method: 'POST', headers: h, body: JSON.stringify({ p_user: uid, p_tool: tool, p_amount: 1, p_source: 'refund-' + tool + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) }) });
-      return;
-    }
-    const month = new Date().toISOString().slice(0, 7);
-    const q = `${url}/rest/v1/usage?user_id=eq.${uid}&month=eq.${month}&tool=eq.${tool}`;
-    const rows = await (await fetch(q + '&select=count', { headers: h })).json();
-    const n = (Array.isArray(rows) && rows[0] && rows[0].count) || 0;
-    if (n > 0) await fetch(q, { method: 'PATCH', headers: h, body: JSON.stringify({ count: n - 1 }) });
-  } catch (e) { console.error('refund', tool, e.message); }
+    const r = await fetch(`${process.env.SUPABASE_URL}/rest/v1/rpc/refund_usage`, {
+      method: 'POST', signal: AbortSignal.timeout(10000),
+      headers: { ...svcHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_user: uid, p_tool: tool, p_reservation: reservationId })
+    });
+    if (!r.ok) throw new Error('Refund unavailable');
+    return (await r.json()) === true;
+  } catch (e) {
+    console.error('Usage refund needs reconciliation', reservationId, tool);
+    return false;
+  }
 }
 
 // Log every generation (inputs + outputs) — builds the StudioSound dataset
@@ -207,3 +206,4 @@ export async function logGeneration(userId, tool, inputs, output) {
     });
   } catch (e) { console.error('logGeneration failed', e); }
 }
+

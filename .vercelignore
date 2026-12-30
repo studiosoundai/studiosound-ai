@@ -4,3 +4,8 @@ README.md
 *.md
 cron-secret.txt
 .git
+
+tests
+docs
+.github
+scripts/check-syntax.mjs

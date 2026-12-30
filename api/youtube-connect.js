@@ -1,4 +1,4 @@
-import { resolveAccount, hasEarlyAccess } from './_usage.js';
+import { resolveAccount, hasEarlyAccess, canWriteAccount, VIEW_ONLY_ERROR } from './_usage.js';
 import { inPilot } from './workspace.js';
 import { db } from './_watch.js';
 import { googleReady, authUrl, readState, exchangeCode, lock, unlock, revoke, myChannel, pullAndSave, baseUrl, forgetYoutube } from './_youtube.js';
@@ -70,6 +70,7 @@ export default async function handler(req, res) {
       return res.status(200).json(Object.assign({ enabled: true, ready: googleReady() }, await state(uid)));
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+    if (!canWriteAccount(acct)) return res.status(403).json({ error: VIEW_ONLY_ERROR });
     if (!enabled) return res.status(403).json({ error: 'Connect YouTube is coming soon.' });
     const body = req.body || {};
     if (body.action === 'start') {
@@ -93,3 +94,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Something went wrong. Try again.' });
   }
 }
+

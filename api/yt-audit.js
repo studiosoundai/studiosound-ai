@@ -254,10 +254,11 @@ Space the plan to fit a realistic rhythm a little faster than the channel's curr
     if (use) { try { await logGeneration(use.userId, 'yt_audit', { channel: cid }, { score: audit.score }); } catch (e) {} }
     return res.json({ audit });
   } catch (e) {
-    if (use && use.ok && !use.founder) { try { await refundUse(use.userId, 'yt_audit', use.credit); } catch (x) {} }
+    if (use && use.ok && !use.founder) { try { await refundUse(use.userId, 'yt_audit', use.credit, use.reservationId); } catch (x) {} }
     if (e.public) return res.status(e.status || 400).json({ error: e.message });
     if (e.reason === 'quotaExceeded') return res.status(503).json({ error: 'The audit has hit YouTube’s daily limit. Try again tomorrow.' });
     console.error('yt-audit', e.message);
     return res.status(500).json({ error: 'The audit couldn’t finish. Try again in a minute.' });
   }
 }
+

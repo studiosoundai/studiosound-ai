@@ -4,7 +4,7 @@
 // POST { action: 'seats', seats } -> change the Label plan's seat count (prorated by Stripe), then re-sync covered artists
 // Env: STRIPE_SECRET_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 
-import { promoOn, PROMO_ENDS, stripe, profile, creditsLeft, syncLabel, LABEL_MIN_SEATS, LABEL_MAX_SEATS, PRICES } from './_billing.js';
+import { promoOn, PROMO_ENDS, stripe, profile, creditsLeft, syncLabel, LABEL_MIN_SEATS, LABEL_MAX_SEATS, PRICES, ENTITLED_STATUSES, db } from './_billing.js';
 import { resolveAccount } from './_usage.js';
 
 export default async function handler(req, res) {
@@ -26,21 +26,18 @@ export default async function handler(req, res) {
       if (!p || !p.label_subscription) return res.status(400).json({ error: 'You don’t have the Label plan yet.' });
       const seats = Math.min(LABEL_MAX_SEATS, Math.max(LABEL_MIN_SEATS, parseInt(body.seats, 10) || 0));
       const sub = await stripe(`subscriptions/${p.label_subscription}`);
+      if (!ENTITLED_STATUSES.has(sub.status)) return res.status(403).json({ error: 'Resolve your Label subscription payment before changing seats.' });
       const item = sub.items && sub.items.data && sub.items.data[0];
       if (!item) return res.status(400).json({ error: 'Could not find your Label plan at Stripe.' });
       if (item.quantity !== seats) {
         await stripe(`subscription_items/${item.id}`, { method: 'POST', form: { quantity: String(seats), proration_behavior: 'create_prorations' } });
       }
-      await fetch(`${process.env.SUPABASE_URL}/rest/v1/profiles?id=eq.${me}`, {
-        method: 'PATCH',
-        headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-        body: JSON.stringify({ label_seats: seats })
-      });
+      await db(`profiles?id=eq.${me}`, { method: 'PATCH', body: { label_seats: seats } });
     }
 
     const p = await profile(me, 'label_subscription,label_seats');
     let label = { active: false, seats: 0, covered: [], waiting: [] };
-    if (p && p.label_subscription) { const s = await syncLabel(me); label = { active: true, ...s }; }
+    if (p && p.label_subscription) { const s = await syncLabel(me); label = { active: s.seats > 0, ...s }; }
     label.minSeats = LABEL_MIN_SEATS;
     label.perSeat = PRICES.ss_label_seat.cents / 100;
     const credits = { covers: Math.floor((await creditsLeft(acct.accountId, 'cover_art')) / 2) };
@@ -50,3 +47,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: e.message || 'Billing error' });
   }
 }
+

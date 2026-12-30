@@ -1,8 +1,13 @@
-import { checkAndCount } from './_usage.js';
+import { checkAndCount, refundUse } from './_usage.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const input = req.body || {};
+  if (typeof input.imageData !== 'string' || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(input.imageData)) {
+    return res.status(400).json({ error: 'A valid image is required' });
   }
 
   // ===== GATE: verify user + check/count monthly limit =====
@@ -47,6 +52,7 @@ export default async function handler(req, res) {
       throw new Error(result.error?.message || 'No image returned');
     }
   } catch (error) {
+    await refundUse(gate.userId, 'merch', gate.credit, gate.reservationId);
     console.error('Generate merch error:', error);
     return res.status(500).json({
       error: 'Failed to generate mockup',
@@ -54,3 +60,4 @@ export default async function handler(req, res) {
     });
   }
 }
+
