@@ -231,6 +231,8 @@ body{background:#100e16;color:#faf4ee}.aBrand{max-width:1680px;padding:12px 24px
 .lilTalk .ltCrew{display:flex;gap:6px;flex-wrap:wrap}.lilTalk .ltCrew em{font-style:normal;font-size:12px;font-weight:700;color:#0f2226;background:#91e9da;border-radius:999px;padding:4px 10px}
 .lilTalk .ltFoot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.lilTalk .ltBar{display:flex;gap:8px;justify-content:flex-end;margin-left:auto}.lilTalk .ltBar button{font-size:12px;padding:6px 12px;border-radius:999px;border:1px solid #2f6f66;background:#10292a;color:#cfeee8;cursor:pointer}
 @keyframes ltPulse{70%{box-shadow:0 0 0 8px #91e9da00}100%{box-shadow:0 0 0 0 #91e9da00}}
+body.ssImmersive .wideBar{transition:opacity .6s}body.ssImmersive.ssIdle .wideBar{opacity:0;pointer-events:none}body.ssImmersive.ssIdle{cursor:none}
+body.ssImmersive .lilTalk{width:min(1040px,calc(100% - 28px))}body.ssImmersive .lilTalk .ltText{font-size:clamp(18px,2.1vw,30px)}body.ssImmersive .lilTalk .ltYou{font-size:clamp(13px,1.2vw,17px)}
 @media(max-width:700px){.lilTalk{padding:9px 11px}.lilTalk .ltText{max-height:3.2em}.floorTalk{right:10px;top:10px;padding:9px 13px;font-size:13px}}</style><style id="ss-no-zoom">/* iPhone Safari zooms into any field under 16px; keep fields at 16px on phones */@media (max-width:768px),(pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important;}}</style>
 </head>
 <body>
@@ -1547,6 +1549,9 @@ floorTalk.onclick=async function start(){
   finally{floorTalk.classList.remove('rec');floorTalk.textContent='🎙 Talk to Lil';floorTalk.onclick=start;}
 };
 window.talkToLil=talkToLil;
+// full screen on the TV: hide the buttons and the pointer after 3 seconds of no movement (screen recordings stay clean)
+(()=>{let t=0;const wake=()=>{document.body.classList.remove('ssIdle');clearTimeout(t);t=setTimeout(()=>{if(document.body.classList.contains('ssImmersive')&&!deskDialog.open)document.body.classList.add('ssIdle');},3000);};
+  for(const e of ['mousemove','pointerdown','keydown','touchstart'])addEventListener(e,wake,{passive:true});wake();})();
 // Kai's artwork → Dev drafts the post Lil wrote (one per connected account, artist approves each)
 // small "Made with StudioSound.ai" pill in the bottom-right corner (artists can turn it off in Lil's settings)
 function stampCredit(g,w,h){
@@ -3301,8 +3306,8 @@ function makeActivityBoard(onUpdate){
     return {b,annual,mix,order,date:dateLabel,song:title(),artist:s.artist};
   }
   function samples(v){const d=calendar.data();return [
-    {who:'700 Studios',text:d.next?'Next session · '+d.next.brief+' · '+(d.next.artist||d.next.title)+' · '+d.next.room:'No upcoming studio bookings',sample:d.sample},
-    {who:'Stop One',text:d.insights.views==null?'Artist page · '+d.insights.window:pageNumber(d.insights.views)+' page views · '+pageNumber(d.insights.clicks)+' stream clicks · '+pageNumber(d.insights.signups)+' fan captures',sample:d.sampleStats},
+    {who:'700 Studios',text:d.next?'Next session · '+d.next.brief+' · '+(d.next.artist||d.next.title)+' · '+d.next.room:'No upcoming studio bookings',sample:d.sample||!d.next},
+    {who:'Stop One',text:d.insights.views==null?'Artist page · '+d.insights.window:pageNumber(d.insights.views)+' page views · '+pageNumber(d.insights.clicks)+' stream clicks · '+pageNumber(d.insights.signups)+' fan captures',sample:d.sampleStats||d.insights.views==null},
     {who:s.engineer||'Nova',text:v.mix+' · '+v.song,sample:!v.b.mixes.some(x=>x.track===key())},
     {who:'Blixy',text:v.order.id?'Order #'+v.order.id+' · '+packSteps[foxStage(v.order)]:'No orders',sample:v.order.sample},
     {who:'Jules',text:v.song+' · '+v.date},
@@ -3723,7 +3728,7 @@ function setupArtistDashboard({cast,faces,board,placements,focus}){
     if(cache===key)return;cache=key;
     for(const id of ids){
       const m=cast.find(a=>a.id===id),r=nodes.get(id),[n,unit,status]=values[id],name=id==='engineer'?(s.engineer||m.name):id==='lil'?(s.agent||m.name):m.name;
-      r.name.textContent=name;r.role.textContent=selected===id?status:m.role;r.num.textContent=n;r.unit.textContent=unit;
+      const blank=n==='—'||n==null||n==='';r.name.textContent=name;r.role.textContent=selected===id?status:m.role;r.num.textContent=blank?'':n;r.unit.textContent=blank?({release:'name your release',finance:'add your earnings',social:'connect your socials'}[id]||unit):unit;
       r.button.setAttribute('aria-pressed',String(selected===id));r.button.title=name+' · '+status;
     }
     assign('aEarn',dollars(v.annual.actual));assign('aGoal','of '+dollars(v.annual.goal));assign('aPercent',(100*v.annual.actual/v.annual.goal).toFixed(1)+'%');
