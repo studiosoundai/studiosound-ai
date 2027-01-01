@@ -32,7 +32,7 @@ export const welcomeHtml = firstName => {
       </table>
       <a href="https://studiosound.ai/app" style="display:inline-block;background:#00FFD1;color:#05050a;font-weight:800;font-size:14px;padding:14px 28px;border-radius:10px;text-decoration:none;">Open your studio</a>
       <p style="color:#a0a0b8;font-size:13px;line-height:1.7;margin:26px 0 0;">Connect with other artists in the <a href="https://discord.gg/SN6uRybqK" style="color:#00FFD1;font-weight:700;text-decoration:none;">StudioSound Discord</a>.</p>
-      <p style="color:#5a5a72;font-size:12px;margin:26px 0 0;">Create. Release. Elevate.<br/>The StudioSound Team</p>
+      <p style="color:#5a5a72;font-size:12px;margin:26px 0 0;">Work Smarter Not Harder.<br/>The StudioSound Team</p>
     </div>
     <p style="color:#5a5a72;font-size:11px;text-align:center;margin-top:18px;">StudioSound.ai · You are receiving this because you created a StudioSound account.</p>
   </div>`;

@@ -112,7 +112,7 @@ ${dl}${need}${sec}${voice}
 ${replyNote ? `<tr><td style="font-size:13px;color:${MUTED};padding:10px 0 0;">${esc(replyNote)}</td></tr>` : ''}
 <tr><td style="height:22px;line-height:22px;font-size:0;">&nbsp;</td></tr>
 <tr><td style="border-top:1px solid ${LINE};padding:18px 0 0;color:#6b7086;font-size:11px;line-height:1.7;text-align:center;">
-<div style="font-weight:700;letter-spacing:.14em;color:${MUTED};">CREATE. RELEASE. ELEVATE.</div>
+<div style="font-weight:700;letter-spacing:.14em;color:${MUTED};">WORK SMARTER NOT HARDER.</div>
 You get this because you turned on crew emails in your StudioSound Artist Workspace.<br>
 <a href="${owner ? unsubLink(owner) : SITE}" style="color:#8a90a6;">Turn off crew emails</a> &middot; change which ones in My Studio &rarr; Inbox &amp; calendar</td></tr>
 </table></td></tr></table></body></html>`;

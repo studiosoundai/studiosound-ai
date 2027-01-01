@@ -39,7 +39,7 @@ async function tell(owner, items) {
   try {
     await resend('emails', { method: 'POST', headers: { 'Idempotency-Key': 'ss-live-' + owner + '-' + items.map(i => i.key).join('-').slice(0, 150) }, body: JSON.stringify({
       from: 'Lil Stoppp from StudioSound <hello@studiosound.ai>', to: [to], subject: items.length === 1 ? `It’s live on ${items[0].platform}` : `Your posts are live (${items.length})`,
-      html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#111;line-height:1.6;font-size:15px;"><p>You asked me to send the link when it went live. Here ${items.length === 1 ? 'it is' : 'they are'}:</p><ul style="padding-left:18px;">${list}</ul><p>Everything else is in My Studio: <a href="https://studiosound.ai/app.html#workspace">studiosound.ai</a></p><p style="color:#777;font-size:12px;margin-top:24px;">Lil Stoppp · your crew at 700 Studios · Create. Release. Elevate.</p></div>` }) });
+      html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#111;line-height:1.6;font-size:15px;"><p>You asked me to send the link when it went live. Here ${items.length === 1 ? 'it is' : 'they are'}:</p><ul style="padding-left:18px;">${list}</ul><p>Everything else is in My Studio: <a href="https://studiosound.ai/app.html#workspace">studiosound.ai</a></p><p style="color:#777;font-size:12px;margin-top:24px;">Lil Stoppp · your crew at 700 Studios · Work Smarter Not Harder.</p></div>` }) });
     return true;
   } catch (e) { console.error('post notify email', e.message); return false; }
 }

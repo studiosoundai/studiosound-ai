@@ -246,7 +246,7 @@ ${move}${yt}${sections}${s1}
 <tr><td style="padding:8px 0 4px;"><a href="${SITE}/app.html" style="display:inline-block;background:${T};color:${BG};font-weight:800;font-size:15px;text-decoration:none;border-radius:12px;padding:13px 22px;">Open StudioSound</a></td></tr>
 <tr><td style="height:22px;line-height:22px;font-size:0;">&nbsp;</td></tr>
 <tr><td style="border-top:1px solid ${LINE};padding:18px 0 0;color:#6b7086;font-size:11px;line-height:1.7;text-align:center;">
-<div style="font-weight:700;letter-spacing:.14em;color:${MUTED};">CREATE. RELEASE. ELEVATE.</div>
+<div style="font-weight:700;letter-spacing:.14em;color:${MUTED};">WORK SMARTER NOT HARDER.</div>
 You get the StudioSound Weekly because you have a StudioSound account or signed up for our newsletter.<br>
 <a href="${email ? unsubUrl(email) : SITE}" style="color:#8a90a6;">Unsubscribe from the Weekly</a><br>${esc(ADDRESS)}</td></tr>
 </table></td></tr></table></body></html>`);
