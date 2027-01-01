@@ -226,6 +226,11 @@ html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:n
 .door small{font-size:12px;color:var(--muted);line-height:1.4;}
 .door-more{margin-top:12px;font-size:12px;color:var(--muted);}.door-more a{color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;margin-left:4px;}
 .free-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+.lv-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.lv-choice{padding:12px;gap:4px;}.lv-choice i{font-size:22px;}.lv-choice b{font-size:13px;}.lv-choice small{font-size:11px;}
+.lv-choice.on{border-color:var(--neon);background:#00FFD10f;}
+.lv-bg-label{margin-top:8px;font-size:12px;color:var(--L-text,#fff);font-weight:600;}
+@media(max-width:520px){.lv-choices{grid-template-columns:1fr;}}
 @media(max-width:900px){.door-grid,.free-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 .welcome-pills{display:flex;gap:8px;flex-wrap:wrap;}
 .wpill{display:flex;align-items:center;gap:5px;background:#00FFD110;border:0.5px solid var(--neon);border-radius:20px;padding:4px 10px;font-size:10px;color:var(--L-ink,var(--neon));font-weight:600;}
@@ -1691,13 +1696,16 @@ body{overflow:auto;height:auto;}
             <div id="lv-auto-status" style="color:var(--muted);font-size:11px;margin-top:6px;"></div>
           </div>
           <div class="form-group">
-            <label class="form-label">2. Background <span style="color:var(--L-ink,var(--neon));">*</span> <span style="color:var(--L-dim2,#5a5a72);font-weight:600;">— cover art, your own footage, or b-roll</span></label>
-            <div style="border:1px dashed var(--border);border-radius:8px;padding:14px;text-align:center;cursor:pointer;background:var(--L-field,#0f0f1a);" onclick="document.getElementById('lv-bg').click()">
-              <div id="lv-bg-label" style="color:var(--L-text,#fff);font-size:12px;font-weight:600;">Upload your cover art or a video clip</div>
-              <input type="file" id="lv-bg" accept="image/*,video/*" style="display:none;" onchange="lvLoadBg(this)"/>
+            <label class="form-label">2. Pick a background <span style="color:var(--L-ink,var(--neon));">*</span></label>
+            <div class="lv-choices" role="group" aria-label="Background">
+              <button type="button" class="door lv-choice" data-bg="cover" onclick="lvChoose('cover')"><i class="ti ti-disc"></i><b>Use My Cover</b><small>Your latest cover, or upload one</small></button>
+              <button type="button" class="door lv-choice" data-bg="video" onclick="lvChoose('video')"><i class="ti ti-upload"></i><b>Upload My Video</b><small>A clip that loops behind your lyrics</small></button>
+              <button type="button" class="door lv-choice lv-lib-choice" data-bg="library" onclick="lvChoose('library')" style="display:none;"><i class="ti ti-movie"></i><b>Pick From The Library</b><small>City nights, smoke, crowds and more</small></button>
             </div>
+            <div id="lv-bg-label" class="lv-bg-label">No background yet</div>
+            <input type="file" id="lv-bg" accept="image/*,video/*" style="display:none;" onchange="lvLoadBg(this)"/>
             <div id="lv-broll" style="display:none;margin-top:8px;">
-              <button type="button" class="result-btn" style="width:100%;" onclick="lvBrollToggle()"><i class="ti ti-movie"></i> Find b-roll or make your own clip</button>
+
               <div id="lv-broll-panel" style="display:none;margin-top:8px;padding:10px;border:0.5px solid var(--border);border-radius:10px;background:var(--L-field,#0f0f1a);">
                 <div style="display:flex;gap:6px;"><input class="form-input" id="lv-broll-q" placeholder="city at night, ocean, smoke, crowd…" onkeydown="if(event.key==='Enter')lvBrollSearch()" style="flex:1;"/><button type="button" class="result-btn primary" onclick="lvBrollSearch()">Search</button></div>
                 <div id="lv-broll-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;max-height:300px;overflow:auto;"></div>
@@ -6882,6 +6890,7 @@ function artToVideo() {
     img.onload = () => {
       lvBgImg = img;
       document.getElementById('lv-bg-label').textContent = '✓ Using your generated cover';
+      try { lvMarkChoice('cover'); } catch (e) {}
       lvRefresh();
     };
     img.src = selectedArtUrl;
@@ -7793,6 +7802,7 @@ function lvBgSource() {   // what's behind the lyrics: a storyline, a looping b-
   return null;
 }
 function lvSetBgVideo(url, label, ai) {
+  try { if (!/^blob:/.test(url)) lvMarkChoice('library'); } catch (e) {}
   return new Promise((ok, no) => {
     const v = document.createElement('video');
     v.crossOrigin = 'anonymous'; v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
@@ -7834,6 +7844,7 @@ async function lvSetBgStory(clips, name) {
 function lvLoadBg(input) {
   if(!input.files || !input.files[0]) return;
   const f0 = input.files[0];
+  try { lvMarkChoice(/^video\//.test(f0.type || '') ? 'video' : 'cover'); } catch (e) {}
   if (/^video\//.test(f0.type || '')) {
     if (f0.size > 200 * 1048576) { document.getElementById('lv-bg-label').textContent = 'That video is over 200MB. Trim it to a short loop first.'; return; }
     lvSetBgVideo(URL.createObjectURL(f0), f0.name + ' (loops behind your lyrics)', false).catch(e => { document.getElementById('lv-bg-label').textContent = e.message; });
@@ -8348,6 +8359,26 @@ async function lvBrollInit() {
     lvBrollReady = !!d.configured;
   } catch (e) {}
   const box = document.getElementById('lv-broll'); if (box) box.style.display = lvBrollReady ? '' : 'none';
+  document.querySelectorAll('.lv-lib-choice').forEach(b => { b.style.display = lvBrollReady ? '' : 'none'; });
+}
+// Step 2: three big choices. Use My Cover = the latest cover made in Studio Sound (or pick an image),
+// Upload My Video = a clip from their phone or computer, Pick From The Library = the b-roll library and custom clips.
+function lvMarkChoice(which) { document.querySelectorAll('.lv-choice').forEach(b => b.classList.toggle('on', b.dataset.bg === which)); }
+async function lvChoose(which) {
+  const input = document.getElementById('lv-bg'), label = document.getElementById('lv-bg-label'), panel = document.getElementById('lv-broll-panel');
+  if (which !== 'library' && panel) panel.style.display = 'none';
+  if (which === 'video') { lvMarkChoice('video'); input.accept = 'video/*'; input.value = ''; input.click(); return; }
+  if (which === 'library') { lvMarkChoice('library'); if (panel && panel.style.display === 'none') lvBrollToggle(); panel && panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+  lvMarkChoice('cover');
+  let items = assetsCache;
+  if (!items || !items.length) { try { items = (await loadAssets()).items || []; } catch (e) { items = []; } }
+  const cover = (items || []).find(a => a.tool === 'Cover Art' && a.url);
+  if (!cover) { input.accept = 'image/*'; input.value = ''; input.click(); return; }
+  label.textContent = 'Loading your cover…';
+  const img = new Image(); img.crossOrigin = 'anonymous';
+  img.onload = () => { lvClearBgVideo(); lvBgImg = img; label.innerHTML = '✓ Using your cover “' + String(cover.name || 'Cover Art').replace(/[<>&]/g, '') + '” · <a role="button" tabindex="0" style="color:var(--L-ink,var(--neon));cursor:pointer;font-weight:700;">use a different image</a>'; label.querySelector('a').onclick = () => { input.accept = 'image/*'; input.value = ''; input.click(); }; lvRefresh(); };
+  img.onerror = () => { label.textContent = 'That cover didn’t load. Pick an image instead.'; input.accept = 'image/*'; input.value = ''; input.click(); };
+  img.src = cover.url;
 }
 function lvBrollToggle() {
   const p = document.getElementById('lv-broll-panel'); const open = p.style.display === 'none';
