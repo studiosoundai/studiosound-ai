@@ -1387,7 +1387,7 @@ body{overflow:auto;height:auto;}
             <div class="form-group"><label class="form-label">Song title <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="rc-title" placeholder="The song you want a report on"/></div>
             <div class="form-group"><label class="form-label">Artist name <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="rc-artist" placeholder="As it appears on Spotify"/></div>
           </div>
-          <div class="form-group"><label class="form-label">Your stats <span style="color:var(--L-dim2,#5a5a72);font-weight:600;">optional: we pull your connected socials, YouTube and Stop One page for you. Screenshots add Spotify and Apple detail.</span></label>
+          <div class="form-group"><label class="form-label">Your stats <span style="color:var(--L-ink,var(--neon));">*</span></label>
             <div class="rc-drop" id="rc-drop" onclick="document.getElementById('rc-input').click()"><i class="ti ti-photo-up" style="font-size:24px;color:var(--L-ink,var(--neon));display:block;margin-bottom:4px;"></i><b>Add screenshots of your stats</b><small><span class="rc-desk">Drag them here, click to choose, or just press <b style="display:inline;color:var(--L-text,#fff);">Ctrl+V</b> to paste one</span><span class="rc-mob">Tap to pick them from your Photos</span> · up to 6, or the file from Spotify for Artists' download button</small></div>
             <div class="rc-paste-row"><button type="button" class="rc-paste" onclick="rcPasteButton()"><i class="ti ti-clipboard"></i> Paste screenshot</button><span id="rc-paste-msg"></span></div>
             <input type="file" id="rc-input" accept="image/*,.csv,text/csv" multiple style="display:none;" onchange="rcAdd(this.files);this.value=''"/>
@@ -6931,7 +6931,7 @@ async function adSaveCover() {
 }
 
 // ====== NEXT-STEP FLOW (keeps artists moving tool to tool) ======
-// From the Monday email: fill in the song and build the card from connected numbers (no screenshots)
+// From the Monday email: open the Report Card with the song filled in, ready for this week's screenshots
 function rcAutoFromLink() {
   let song = '';
   try { song = localStorage.getItem('ssRcAuto') || ''; localStorage.removeItem('ssRcAuto'); if (localStorage.getItem('ssNext') === 'report') localStorage.removeItem('ssNext'); } catch (e) {}
@@ -6939,16 +6939,13 @@ function rcAutoFromLink() {
   if (!song) return;
   const t = document.getElementById('rc-title'), a = document.getElementById('rc-artist');
   if (t) t.value = song;
-  const started = Date.now();
-  const go = () => {
+  setTimeout(() => {
     try { ssProfileFill(); } catch (e) {}
     if (a && !a.value && rwState && rwState.watch && rwState.watch.artist_name) a.value = rwState.watch.artist_name;
-    const waited = Date.now() - started;
-    if ((rwState || ytState || waited > 5000) && ((a && a.value) || waited > 5000)) {
-      if (a && a.value) rcGenerate(); else if (a) a.focus();
-    } else setTimeout(go, 400);
-  };
-  setTimeout(go, 500);
+    const drop = document.getElementById('rc-drop');
+    if (drop) { drop.scrollIntoView({ behavior: 'smooth', block: 'center' }); drop.classList.add('over'); setTimeout(() => drop.classList.remove('over'), 2500); }
+    rcSayPaste('Add this week\u2019s screenshots for \u201c' + song + '\u201d and we\u2019ll show what changed since last time.');
+  }, 800);
 }
 // "New week of numbers" on the See My Numbers door: their last Report Card is 6+ days old
 async function ssNumbersDot() {

@@ -3,10 +3,9 @@ import { authUser, setAppMeta } from './_welcome.js';
 import { hasEarlyAccess } from './_usage.js';
 
 // Monday "your numbers" email (Vercel Cron, see vercel.json). Every artist who ran a Song Report Card in the last
-// 8 weeks gets one short email with a button per song: "See This Week's Report Card". The button opens the Studio
-// and builds the card from the numbers we already have (connected socials, YouTube Studio, their Stop One page,
-// the free weekly numbers), so there are no screenshots to find.
-// Nothing is built ahead of time: the card (and its AI cost) only happens when the artist taps.
+// 8 weeks gets one short email with a button per song: "Add This Week's Screenshots". The button opens the Report
+// Card with the song filled in. Screenshots (Spotify for Artists, the Distribution Dashboard) are what make the card
+// deep, so the email asks for them; we add connected socials, YouTube and their Stop One page on top.
 // Rollout: founders and Staff only until NUMBERS_EMAIL_PUBLIC=true in Vercel.
 // Once per artist per week (app_metadata.numbers_week); one-tap opt-out (app_metadata.numbers_email_off).
 // Env: CRON_SECRET, RESEND_API_KEY, NUMBERS_EMAIL_PUBLIC (optional)
@@ -32,17 +31,19 @@ async function youtubeLine(uid) {
 export function emailHtml(uid, first, songs, ytLine) {
   const rows = songs.map(s => `<tr><td style="padding:12px 0;border-top:1px solid #eee;">
     <div style="font-weight:800;font-size:15px;margin-bottom:8px;">${esc(s)}</div>
-    <a href="${cardLink(s)}" style="display:inline-block;background:#00d9b5;color:#05050a;font-weight:800;text-decoration:none;border-radius:10px;padding:11px 18px;">See This Week's Report Card</a>
+    <a href="${cardLink(s)}" style="display:inline-block;background:#00d9b5;color:#05050a;font-weight:800;text-decoration:none;border-radius:10px;padding:11px 18px;">Add This Week's Screenshots</a>
   </td></tr>`).join('');
   return `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#111;">
 <div style="max-width:560px;margin:0 auto;padding:24px 16px;">
 <div style="font-weight:800;font-size:18px;margin-bottom:16px;">StudioSound<span style="color:#00b894;">.ai</span></div>
 <div style="background:#fff;border-radius:14px;padding:24px;line-height:1.55;font-size:15px;">
 <p style="margin:0 0 10px;font-size:20px;font-weight:800;">A new week of numbers${first ? ', ' + esc(first) : ''}</p>
-<p style="margin:0 0 12px;">Tap a song and we'll build this week's Report Card from the numbers we already have: your connected socials, YouTube and your Stop One page. No screenshots needed. You'll see what changed since last time and your next 3 moves.</p>
+<p style="margin:0 0 12px;">Time for this week's Report Card. Grab two screenshots, drop them in, and we'll show what changed since last time and your next 3 moves:</p>
+<p style="margin:0 0 12px;"><b>1.</b> Spotify for Artists, your song: the numbers at the top<br><b>2.</b> Distribution Dashboard, Tracks, your song with <b>1m</b> picked</p>
+<p style="margin:0 0 12px;">We add your connected socials, YouTube and your Stop One page on top.</p>
 ${ytLine ? `<p style="margin:0 0 12px;">${ytLine}</p>` : ''}
 <table role="presentation" style="width:100%;border-collapse:collapse;">${rows}</table>
-<p style="margin:14px 0 0;color:#555;font-size:13px;">Want more detail? Add a screenshot from Spotify for Artists or your distributor on the Report Card and it reads those too.</p>
+<p style="margin:14px 0 0;color:#555;font-size:13px;">Want it even deeper? Add Source of streams and Audience Location from Spotify for Artists too.</p>
 </div>
 <div style="color:#888;font-size:11px;line-height:1.6;margin-top:14px;text-align:center;">You get this because you ran a Song Report Card in StudioSound.<br><a href="${optOut(uid)}" style="color:#888;">Stop the Monday numbers email</a></div>
 </div></body></html>`;
