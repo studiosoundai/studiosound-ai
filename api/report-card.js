@@ -1,6 +1,7 @@
 import { checkAndCount, logGeneration, hasEarlyAccess, accountUser } from './_usage.js';
 import { socialSummary } from './_social-stats.js';
 import { db } from './_watch.js';
+import { portalReady, portalPages, pickPage, portalTraffic } from './_stopone.js';
 
 // Social numbers from the Artist Workspace's connected accounts (bundle.social analytics, saved daily):
 // followers per account and how this song's posts and clips are doing. Empty when nothing is connected.
@@ -22,6 +23,20 @@ async function socialFor(owner, title) {
     if (!accounts.length && !song_posts.length) return null;
     return { updated: s.updated, accounts, song_posts, by_platform: s.platforms || [] };
   } catch (e) { return null; }
+}
+
+// Their Stop One artist page (if they have one): the last 28 days of page views, taps to their music and fan signups.
+// Capped at 9 seconds so a slow portal never holds up the card.
+async function stopOneFor(email, artist) {
+  if (!portalReady() || !email) return null;
+  const work = (async () => {
+    const page = pickPage(await portalPages(email), artist);
+    if (!page) return null;
+    const t = await portalTraffic(email, page.id);
+    if (!t || !t.traffic) return null;
+    return { page: page.name, song: (page.page && page.page.song_title) || '', last_28_days: t.traffic, fan_signups: t.fanCaptures ?? null };
+  })().catch(() => null);
+  return Promise.race([work, new Promise(r => setTimeout(() => r(null), 9000))]);
 }
 
 // Song Report Card: "how is my song doing?" in plain words, with the next move.
@@ -119,8 +134,8 @@ export default async function handler(req, res) {
   const images = (Array.isArray(body.images) ? body.images : []).filter(x => typeof x === 'string' && /^data:image\/(png|jpe?g|webp);base64,/.test(x) && x.length < 2500000).slice(0, 6);
   const files = (Array.isArray(body.files) ? body.files : []).filter(f => f && typeof f.text === 'string').slice(0, 3).map(f => ({ name: clip(f.name, 80), text: clip(f.text, 20000) }));
   const pubIn = body.public_numbers && typeof body.public_numbers === 'object', ytIn = body.youtube_studio && typeof body.youtube_studio === 'object';
-  const social = await socialFor(user.id, title);
-  if (!images.length && !files.length && !social && !ytIn && !pubIn) return res.status(400).json({ error: 'Add at least one screenshot of your stats, or connect your socials or YouTube so we can pull your numbers.' });
+  const [social, stopOne] = await Promise.all([socialFor(user.id, title), stopOneFor(user.email, artist)]);
+  if (!images.length && !files.length && !social && !ytIn && !pubIn && !stopOne) return res.status(400).json({ error: 'Add at least one screenshot of your stats, or connect your socials or YouTube so we can pull your numbers.' });
 
   const gate = await checkAndCount(req, 'report_card');
   if (!gate.ok) return res.status(gate.status).json({ error: gate.error, plan: gate.plan || null });
@@ -133,7 +148,8 @@ export default async function handler(req, res) {
     const uploads = images.length + files.length > 0;
     const metrics = uploads ? await ai([{ role: 'system', content: EXTRACT }, { role: 'user', content }], 2500)
       : { sources: [], period: 'last 7 days', scope: 'artist', stats: [] };   // no screenshots: connected accounts only
-    if (!uploads) metrics.sources = [social && 'Your connected socials', ytIn && 'YouTube Studio', pubIn && 'Public stats'].filter(Boolean);
+    if (!uploads) metrics.sources = [social && 'Your connected socials', ytIn && 'YouTube Studio', stopOne && 'Your Stop One page', pubIn && 'Public stats'].filter(Boolean);
+    else if (stopOne) metrics.sources = [...(Array.isArray(metrics.sources) ? metrics.sources : []), 'Your Stop One page'];
     if (uploads && (!Array.isArray(metrics.stats) || !metrics.stats.length)) {
       return res.status(422).json({ error: 'We couldn’t read any numbers from those. Try clear screenshots of your Spotify for Artists or distributor stats pages.' });
     }
@@ -149,6 +165,7 @@ export default async function handler(req, res) {
         (prev ? `\n\nTHEIR LAST REPORT CARD'S NUMBERS (for vs_last):\n${prev}` : '\n\nNo last report card.') +
         (pub ? `\n\nPUBLIC NUMBERS WE TRACK EVERY WEEK FOR THIS ARTIST (this_week vs week_before): Last.fm listeners/plays (artist, and "latest" = their newest song), Deezer fans, each song's Deezer rank (higher = more popular on Deezer right now) and public Deezer playlists, Apple Music top-100 chart spots by country, YouTube channel subscribers/views and their newest videos' views, Genius lyric-page views, and real YouTube comments. Use them: say what changed week to week, mention any chart spot, and if comments are included, add one "working" or "watch" point that sums up what commenters are saying in plain words (what they quote or ask for, where they're from) without quoting usernames. Numbers here are for the whole artist unless they name a song:\n${pub}` : '') +
         (social ? `\n\nTHEIR SOCIAL ACCOUNTS (connected in their StudioSound Artist Workspace; numbers from the platforms themselves). "accounts" = followers on each account now and the change over the last week: that is the whole artist account, not just this song. "song_posts" = their posts and clips about THIS song (part = which clip of the daily clip drop) with views, likes, comments, shares and saves. "by_platform" = average views per post by platform over the last two weeks. Use these for numbers, what's working and what to watch (e.g. which platform the clips do best on, a clip that took off, followers growing during release week). If they posted clips, one move can build on the best one:\n${JSON.stringify(social).slice(0, 6000)}` : '') +
+        (stopOne ? `\n\nTHEIR STOP ONE ARTIST PAGE (their music link page on stoponeartists.com, last 28 days): views = people who opened the page, clicks = taps out to Spotify, Apple Music, YouTube and the other links (by link when given), fan_signups = fans who joined their email list. Call it "your Stop One page". It shows how many people the promo is sending to the music, not streams:\n${JSON.stringify(stopOne).slice(0, 4000)}` : '') +
         (yts ? `\n\nTHEIR PRIVATE YOUTUBE STUDIO NUMBERS (from their connected channel; YouTube's own data, so trust it over guesses; "week" vs "prev_week" are the last 7 settled days vs the 7 before; traffic, countries, cities, formats, audience and top_videos cover the last 28 days; retention is for their top video). Use them: views and watch-time change, subscribers gained vs lost, where views come from (search, Shorts feed, suggested, outside links), Shorts vs long videos, top cities and countries (add them to "where"), who's watching (age/gender), and where viewers drop off in the top video (if half are gone in the first seconds, a "watch" point about a faster start). Whole channel unless a video is named:\n${yts}` : '') },
     ], 1800);
 

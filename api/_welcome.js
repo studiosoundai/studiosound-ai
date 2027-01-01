@@ -7,6 +7,10 @@ export async function authUser(id) {
   const r = await fetch(process.env.SUPABASE_URL + '/auth/v1/admin/users/' + encodeURIComponent(id), { headers: svc() });
   return r.ok ? await r.json() : null;
 }
+export async function setAppMeta(user, patch) {
+  await fetch(process.env.SUPABASE_URL + '/auth/v1/admin/users/' + encodeURIComponent(user.id), { method: 'PUT', headers: svc(),
+    body: JSON.stringify({ app_metadata: Object.assign({}, user.app_metadata || {}, patch) }) });
+}
 export async function markWelcomed(user) {
   await fetch(process.env.SUPABASE_URL + '/auth/v1/admin/users/' + encodeURIComponent(user.id), { method: 'PUT', headers: svc(),
     body: JSON.stringify({ app_metadata: Object.assign({}, user.app_metadata || {}, { welcomed: true }) }) });
