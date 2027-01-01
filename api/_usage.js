@@ -104,9 +104,14 @@ export async function resolveAccount(req) {
 
 // For routes that need "the account" as a user-like object (Mastering, A&R Check):
 // { id: account id, email: account email, actor_email } ; { denied, status, error } ; or null if not signed in
-export async function accountUser(req) {
+// A manager with view-only access can look but not create, spend or change anything in the artist's account.
+export const canWriteAccount = a => !!a && a.ok && (!a.actingAs || a.managerAccess === 'full');
+export const VIEW_ONLY_ERROR = 'Your manager access is view only. Ask the artist for full control to do this.';
+
+export async function accountUser(req, { write = false } = {}) {
   const a = await resolveAccount(req);
   if (!a.ok) return a.status === 401 || a.status === 500 ? null : { denied: true, status: a.status, error: a.message || a.error };
+  if (write && !canWriteAccount(a)) return { denied: true, status: 403, error: VIEW_ONLY_ERROR };
   return { id: a.accountId, email: a.accountEmail, actor_email: a.user.email, acting_as: a.actingAs };
 }
 
@@ -119,6 +124,7 @@ export async function checkAndCount(req, tool, opts = {}) {
   // 1. Who is asking, and which account are they working in? (a manager works in the artist's account)
   const acct = await resolveAccount(req);
   if (!acct.ok) return { ok: false, status: acct.status, error: acct.message || acct.error };
+  if (!canWriteAccount(acct)) return { ok: false, status: 403, error: VIEW_ONLY_ERROR };   // before any founder or free pass
   const uid = acct.accountId;
   const who = { userId: uid, actorId: acct.user.id, actorEmail: acct.user.email, actingAs: acct.actingAs };
 
