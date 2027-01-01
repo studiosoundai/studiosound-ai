@@ -2,13 +2,16 @@ import { db, sendEmail, emailReady, SITE, unsubKey } from './_watch.js';
 import { authUser, setAppMeta } from './_welcome.js';
 import { hasEarlyAccess } from './_usage.js';
 import { socialSummary } from './_social-stats.js';
-import { portalReady, portalPages, pickPage, portalTraffic } from './_stopone.js';
+import { cardLink, stopOneNumbers, within } from './_numbers.js';
+import { prefsOf } from './_crew.js';
+import { workspaceEligible } from './workspace.js';
 
 // Monday "your numbers" email (Vercel Cron, see vercel.json). Every artist who ran a Song Report Card in the last
 // 8 weeks gets one short email: the numbers we already have (YouTube views, followers on their connected socials,
 // their Stop One page), then "for deeper numbers, add these screenshots" with a button per song that opens the
 // Report Card with the song filled in. Screenshots (Spotify for Artists, the Distribution Dashboard) are what make
 // the full card deep. No AI runs here: the email only shows numbers we've already saved or can read for free.
+// Workspace artists who get the Monday crew update by email are skipped: their numbers ride in that update instead.
 // Rollout: founders and Staff only until NUMBERS_EMAIL_PUBLIC=true in Vercel.
 // Once per artist per week (app_metadata.numbers_week); one-tap opt-out (app_metadata.numbers_email_off).
 // Env: CRON_SECRET, RESEND_API_KEY, NUMBERS_EMAIL_PUBLIC (optional)
@@ -18,10 +21,19 @@ const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&a
 const fmt = n => Number(n || 0).toLocaleString('en-US');
 const monday = () => { const d = new Date(); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
 const optOut = uid => `${SITE()}/api/release-watch?unsub=${encodeURIComponent(uid)}&k=${unsubKey(uid)}&what=numbers`;
-const cardLink = song => `${SITE()}/app.html?rc=${encodeURIComponent(song)}#report`;
 
 const change = (now, was) => now != null && was != null && now !== was ? (now > was ? '+' : '\u2212') + fmt(Math.abs(now - was)) : '';
-const within = (p, ms) => Promise.race([p.catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
+
+// Workspace artists get their numbers in the Monday crew update instead (same rules as cron-crew-updates.js)
+async function getsCrewUpdate(uid, email) {
+  try {
+    const [t] = (await db(`ss_inbox_threads?owner_id=eq.${uid}&select=owner_id,email,prefs&limit=1`)) || [];
+    if (!t) return false;
+    const p = prefsOf(t);
+    if (!p.weekly || (!t.email && p.email_choice === 'off')) return false;
+    return !!(await workspaceEligible(uid, email));
+  } catch (e) { return false; }
+}
 
 // the numbers we can show without spending anything: YouTube (last 7 days vs the 7 before), followers on their
 // connected socials (change over the week) and their Stop One page (last 28 days)
@@ -30,17 +42,16 @@ async function numbersFor(uid, email, artist) {
   const [yt, social, stop] = await Promise.all([
     within(db(`youtube_snapshots?user_id=eq.${uid}&order=taken_on.desc&limit=1&select=data`), 6000),
     within(socialSummary(uid), 6000),
-    portalReady() ? within((async () => { const p = pickPage(await portalPages(email), artist); return p ? portalTraffic(email, p.id) : null; })(), 9000) : null,
+    stopOneNumbers(email, artist),
   ]);
   const w = yt && yt[0] && yt[0].data && yt[0].data.week, pw = yt && yt[0] && yt[0].data && yt[0].data.prev_week;
   if (w && w.views != null) rows.push({ label: 'YouTube views, last 7 days', value: fmt(w.views), change: change(w.views, pw && pw.views) });
   if (w && w.subscribers_gained != null) rows.push({ label: 'New YouTube subscribers', value: fmt(w.subscribers_gained), change: '' });
   for (const a of ((social && social.accounts) || []).filter(a => a.followers != null).slice(0, 4))
     rows.push({ label: a.name + ' followers', value: fmt(a.followers), change: a.followers_change ? (a.followers_change > 0 ? '+' : '\u2212') + fmt(Math.abs(a.followers_change)) : '' });
-  const t = stop && stop.traffic;
-  if (t && t.views != null) rows.push({ label: 'Stop One page views, 28 days', value: fmt(t.views), change: '' });
-  if (t && t.clicks != null) rows.push({ label: 'Taps to your music, 28 days', value: fmt(t.clicks), change: '' });
-  if (stop && stop.fanCaptures) rows.push({ label: 'New fan signups, 28 days', value: fmt(stop.fanCaptures), change: '' });
+  if (stop && stop.views != null) rows.push({ label: 'Stop One page views, 28 days', value: fmt(stop.views), change: '' });
+  if (stop && stop.clicks != null) rows.push({ label: 'Taps to your music, 28 days', value: fmt(stop.clicks), change: '' });
+  if (stop && stop.signups) rows.push({ label: 'New fan signups, 28 days', value: fmt(stop.signups), change: '' });
   return rows.slice(0, 8);
 }
 
@@ -95,6 +106,7 @@ export default async function handler(req, res) {
       const am = (u && u.app_metadata) || {}, meta = (u && u.user_metadata) || {};
       if (!u || !u.email || !u.email_confirmed_at || am.numbers_email_off || am.numbers_week === week) { out.skipped++; continue; }
       if (!everyone && !(await hasEarlyAccess(u.email))) { out.skipped++; continue; }
+      if (await getsCrewUpdate(uid, u.email)) { out.in_crew_update = (out.in_crew_update || 0) + 1; continue; }
       const first = String(meta.artist_name || meta.first_name || meta.full_name || '').trim().split(/\s+/)[0] || '';
       const subject = songs.length === 1 ? `This week's numbers for "${songs[0]}"` : 'Your numbers for the week are in';
       await sendEmail(u.email, subject, emailHtml(uid, first, songs, await numbersFor(uid, u.email, meta.artist_name || '')));

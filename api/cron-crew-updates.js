@@ -10,6 +10,7 @@ import { runAutopilot } from './_autopilot.js';
 import { adsTick } from './_ads.js';
 import { todaysEvents } from './workspace-calendar.js';
 import { spotify, spotifyReady } from './_watch.js';
+import { reportSongs, stopOneNumbers, stopOneLine, deeperLine, cardLink } from './_numbers.js';
 import { crewContext, crewDigest, releaseMove, findAlerts, saveMessage, sendCrewEmail, markEmailed, crewEmailHtml, plainText, prefsOf, byOwner } from './_crew.js';
 
 // Daily crew run (Vercel cron, 9am New York). For every Artist Workspace account that has opened its inbox:
@@ -126,6 +127,17 @@ export default async function handler(req, res) {
           const d = crewDigest(ctx, names);
           if (fanLine) { const dev = d.sections.find(x => x.who === names.social); if (dev) dev.lines.push(fanLine); else d.sections.push({ who: names.social, lines: [fanLine] }); }
           if (fanNeed) d.needs.unshift(fanNeed);
+          // their numbers (this replaces the separate Monday numbers email for Workspace artists)
+          let links = [];
+          try {
+            const [stop, songs] = await Promise.all([stopOneNumbers(email, st.artist || artist), reportSongs(t.owner_id)]);
+            const sl = stopOneLine(stop);
+            if (sl) { const dev = d.sections.find(x => x.who === names.social); if (dev) dev.lines.push(sl); else d.sections.push({ who: names.social, lines: [sl] }); }
+            if (songs.length) {
+              const jules = d.sections.find(x => x.who === names.release); if (jules) jules.lines.push(deeperLine); else d.sections.unshift({ who: names.release, lines: [deeperLine] });
+              links = songs.map(s => ({ url: cardLink(s), label: `Full Report Card: “${s}”`, icon: 'go' }));
+            }
+          } catch (e) { console.error('crew numbers', e && e.message); }
           if (auto.lines.length) { const lil = d.sections.find(x => x.who === names.lil); if (lil) lil.lines.unshift(...auto.lines); else d.sections.unshift({ who: names.lil, lines: auto.lines }); }
           d.needs.unshift(...auto.needs);
           if (d.sections.some(s => s.lines.length) || d.needs.length) {
@@ -135,7 +147,7 @@ export default async function handler(req, res) {
             }
             // the weekly update is emailed by default: their verified account email, unless they turned crew emails off
             const weeklyTo = t.email ? t : (who.verified && prefs.email_choice !== 'off' ? { ...t, email, reply_key: t.reply_key || await newReplyKey(t) } : t);
-            const r = await post(weeklyTo, 'weekly-' + day, 'weekly', { title: 'Your crew’s week', intro: st.song ? `Here’s where “${st.song}” stands.` : 'Here’s what your crew is seeing.', sections: d.sections, needs: d.needs, voiceUrl }, `Your crew’s week${st.song ? ' · ' + st.song : ''}`);
+            const r = await post(weeklyTo, 'weekly-' + day, 'weekly', { title: 'Your crew’s week', intro: st.song ? `Here’s where “${st.song}” stands.` : 'Here’s what your crew is seeing.', sections: d.sections, needs: d.needs, voiceUrl, links }, `Your crew’s week${st.song ? ' · ' + st.song : ''}`);
             if (r.saved) report.weekly++; if (r.emailed) report.emailed++;
           }
         }
