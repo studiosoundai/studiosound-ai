@@ -200,7 +200,7 @@ html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:n
 .soon{background:var(--L-raise2,#1a1a28);color:var(--L-dim2,#5a5a72);font-size:9px;font-weight:700;padding:1px 6px;border-radius:20px;margin-left:auto;}
 .sidebar-bottom{margin-top:auto;padding:12px;border-top:0.5px solid var(--border);}
 .user-card{display:flex;align-items:center;gap:10px;padding:10px;background:var(--card);border-radius:10px;border:0.5px solid var(--border);margin-bottom:8px;}
-.user-av{width:32px;height:32px;background:#00FFD120;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;}
+.user-av{width:32px;height:32px;background:#00FFD120;color:var(--L-ink,var(--neon));border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Archivo Black','Sora',sans-serif;font-size:13px;flex-shrink:0;}
 .user-name{color:var(--L-text,#fff);font-size:12px;font-weight:700;}
 .user-plan{color:var(--L-ink,var(--neon));font-size:10px;font-weight:600;}
 .signout-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;background:transparent;border:0.5px solid var(--border);color:var(--muted);border-radius:8px;padding:8px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Sora',sans-serif;transition:all 0.15s;}
@@ -221,7 +221,15 @@ html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:n
 .door-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px;}
 .door{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:18px 16px;border-radius:14px;border:1px solid var(--L-line,#1f2a2a);background:var(--L-card,#0d0d14);color:var(--L-text,#fff);cursor:pointer;font:inherit;transition:border-color .15s,transform .15s;}
 .door:hover,.door:focus-visible{border-color:var(--neon);transform:translateY(-2px);outline:none;}
-.door i{font-size:26px;color:var(--L-ink,var(--neon));}
+.door i{font-size:22px;color:var(--muted);}
+.door-pic{padding:0;overflow:hidden;gap:0;position:relative;}
+.door-grid-3{grid-template-columns:repeat(3,minmax(0,1fr));}
+.door-dot{position:absolute;top:10px;right:10px;z-index:2;background:var(--neon);color:#05050a;font-size:11px;font-weight:800;padding:5px 10px;border-radius:20px;box-shadow:0 2px 10px #0008;}
+.door-pic img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-bottom:1px solid var(--L-line,#1f2a2a);transition:transform .25s;}
+.door-pic:hover img,.door-pic:focus-visible img{transform:scale(1.04);}
+.door-pic b{padding:14px 16px 2px;font-family:'Archivo Black','Sora',sans-serif;font-weight:400;font-size:17px;letter-spacing:-0.01em;}
+.door-pic small{padding:0 16px 16px;}
+.gen-title > i.ti{display:none;}
 .door b{font-size:16px;font-weight:800;}
 .door small{font-size:12px;color:var(--muted);line-height:1.4;}
 .door-more{margin-top:12px;font-size:12px;color:var(--muted);}.door-more a{color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;margin-left:4px;}
@@ -259,7 +267,7 @@ html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:n
 .generator{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
 .gen-panel{background:var(--card);border:0.5px solid var(--border);border-radius:14px;padding:20px;display:flex;flex-direction:column;}
 .gen-title i{color:var(--L-ink,var(--neon));margin-right:2px;}
-.gen-title{font-size:14px;font-weight:800;color:var(--L-text,#fff);margin-bottom:4px;}
+.gen-title{font-family:'Archivo Black','Sora',sans-serif;font-size:18px;font-weight:400;letter-spacing:-0.01em;color:var(--L-text,#fff);margin-bottom:6px;}
 .gen-sub{color:var(--muted);font-size:11px;margin-bottom:16px;}
 .form-group{margin-bottom:12px;}
 .form-label{color:var(--L-text2,#e0e0f0);font-size:11px;font-weight:700;margin-bottom:5px;display:block;}
@@ -673,7 +681,7 @@ body{overflow:auto;height:auto;}
       <select id="mg-select" onchange="mgSwitch(this.value)" aria-label="Choose which account to work in"></select>
     </div>
     <div class="user-card">
-      <div class="user-av">🎤</div>
+      <div class="user-av" id="user-av"></div>
       <div>
         <div class="user-name" id="user-name">Artist</div>
         <div class="user-plan">Free Plan</div>
@@ -712,14 +720,16 @@ body{overflow:auto;height:auto;}
         <div class="sa-hero sa-gate" style="display:none;">
           <i class="ti ti-message-circle"></i>
           <input id="sa-hero-q" type="text" maxlength="500" placeholder="Type what you need, like “Help me promote my new single”" onkeydown="if(event.key==='Enter'){event.preventDefault();saAsk();}"/>
-          <button type="button" class="sa-hero-song ar-btn" style="display:none;" onclick="saOpen();saPickSong()" title="Get feedback on a song">🎵</button>
+          <button type="button" class="sa-hero-song ar-btn" style="display:none;" onclick="saOpen();saPickSong()" title="Get feedback on a song"><i class="ti ti-music"></i></button>
           <button type="button" onclick="saAsk()">Ask</button>
         </div>
-        <div class="door-grid">
-          <button type="button" class="door" onclick="ssDoor('plan')"><i class="ti ti-rocket"></i><b>Release Planner</b><small>A plan for your next song, step by step</small></button>
-          <button type="button" class="door" onclick="ssDoor('art')"><i class="ti ti-disc"></i><b>Make A Cover Art</b><small>Two versions in about 30 seconds</small></button>
-          <button type="button" class="door" onclick="ssDoor('lyric')"><i class="ti ti-video"></i><b>Make A Lyric Video</b><small>Your song and cover, timed line by line</small></button>
-          <button type="button" class="door" onclick="ssDoor('numbers')"><i class="ti ti-chart-line"></i><b>See My Numbers</b><small>How your music is doing, in plain words</small></button>
+        <div class="door-grid door-grid-3">
+          <button type="button" class="door door-pic" onclick="ssDoor('plan')"><img src="assets/doors/plan.jpg" alt="A 30-day release plan" loading="lazy" decoding="async"/><b>Release Planner</b><small>A plan for your next song, step by step</small></button>
+          <button type="button" class="door door-pic" onclick="ssDoor('art')"><img src="assets/doors/cover.jpg" alt="A cover made in StudioSound" loading="lazy" decoding="async"/><b>Make A Cover Art</b><small>Two versions in about 30 seconds</small></button>
+          <button type="button" class="door door-pic" onclick="ssDoor('lyric')"><img src="assets/doors/lyric.jpg" alt="A lyric video being made" loading="lazy" decoding="async"/><b>Make A Lyric Video</b><small>Your song and cover, timed line by line</small></button>
+          <button type="button" class="door door-pic" onclick="ssDoor('numbers')"><span class="door-dot" id="door-numbers-dot" style="display:none;"></span><img src="assets/doors/numbers.jpg" alt="A Song Report Card" loading="lazy" decoding="async"/><b>See My Numbers</b><small>How your music is doing, in plain words</small></button>
+          <button type="button" class="door door-pic" onclick="ssDoor('forecast')"><img src="assets/doors/forecast.jpg" alt="An Earnings Forecast" loading="lazy" decoding="async"/><b>Earnings Forecast</b><small>What your music could earn in 1, 3 and 5 years</small></button>
+          <button type="button" class="door door-pic" onclick="ssDoor('audit')"><img src="assets/doors/audit.jpg" alt="A YouTube Channel Audit" loading="lazy" decoding="async"/><b>YouTube Channel Audit</b><small>What's working on your channel and what to fix</small></button>
         </div>
         <div class="door-more">Everything else is in the menu. <a role="button" tabindex="0" onclick="ssDoor('free')">Free tools</a></div>
       </div>
@@ -1377,7 +1387,7 @@ body{overflow:auto;height:auto;}
             <div class="form-group"><label class="form-label">Song title <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="rc-title" placeholder="The song you want a report on"/></div>
             <div class="form-group"><label class="form-label">Artist name <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="rc-artist" placeholder="As it appears on Spotify"/></div>
           </div>
-          <div class="form-group"><label class="form-label">Your stats <span style="color:var(--L-ink,var(--neon));">*</span></label>
+          <div class="form-group"><label class="form-label">Your stats <span style="color:var(--L-dim2,#5a5a72);font-weight:600;">screenshots make your card deeper. No screenshots? We'll show the numbers from your connected accounts.</span></label>
             <div class="rc-drop" id="rc-drop" onclick="document.getElementById('rc-input').click()"><i class="ti ti-photo-up" style="font-size:24px;color:var(--L-ink,var(--neon));display:block;margin-bottom:4px;"></i><b>Add screenshots of your stats</b><small><span class="rc-desk">Drag them here, click to choose, or just press <b style="display:inline;color:var(--L-text,#fff);">Ctrl+V</b> to paste one</span><span class="rc-mob">Tap to pick them from your Photos</span> · up to 6, or the file from Spotify for Artists' download button</small></div>
             <div class="rc-paste-row"><button type="button" class="rc-paste" onclick="rcPasteButton()"><i class="ti ti-clipboard"></i> Paste screenshot</button><span id="rc-paste-msg"></span></div>
             <input type="file" id="rc-input" accept="image/*,.csv,text/csv" multiple style="display:none;" onchange="rcAdd(this.files);this.value=''"/>
@@ -2144,6 +2154,8 @@ let currentUser = null;
 let currentPlan = 'free';
 setTimeout(() => { try { ssTagNotes(); } catch (e) {} }, 0);
 
+// Monday numbers email: app.html?rc=<song>#report builds this week's Report Card for that song in one tap
+try { const rcq = new URLSearchParams(location.search).get('rc'); if (rcq) { localStorage.setItem('ssRcAuto', rcq.slice(0, 120)); localStorage.setItem('ssNext', 'report'); } } catch (e) {}
 sbAuth.auth.getSession().then(async ({ data }) => {
   if (!data.session) {
     try { if (/^#(artist-)?workspace$/i.test(location.hash)) localStorage.setItem('ssNext', 'workspace'); } catch (e) {}
@@ -2160,6 +2172,8 @@ sbAuth.auth.getSession().then(async ({ data }) => {
   const first = meta.first_name || String(meta.artist_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] || 'Artist';
   document.getElementById('user-name').textContent = first + (meta.last_name ? ' ' + meta.last_name.charAt(0) + '.' : '');
   try { ssProfileFill(); } catch (e) {}
+  setTimeout(() => { try { ssNumbersDot(); } catch (e) {} }, 2500);
+  try { const av = document.getElementById('user-av'), nm = String(meta.artist_name || first || '').trim(); if (av) av.textContent = nm.charAt(0).toUpperCase(); } catch (e) {}
   document.getElementById('welcome-title').innerHTML = first === 'Artist'
     ? 'Welcome back <button type="button" id="ss-add-name" style="font:inherit;font-size:12px;font-weight:700;color:var(--L-ink,var(--neon));background:none;border:0.5px solid var(--neon);border-radius:20px;padding:4px 10px;cursor:pointer;vertical-align:middle;">Add your name</button>'
     : 'Welcome back, <span>' + first.replace(/[<>&"]/g, '') + '</span>';
@@ -2335,6 +2349,7 @@ function applyDeepLink() {
   }
   if (!tool) return;
   switchTool(tool, null);
+  if (tool === 'report') setTimeout(rcAutoFromLink, 300);
   // highlight the matching sidebar button
   document.querySelectorAll('.sidebar-item').forEach(b => {
     if ((b.getAttribute('onclick') || '').includes("'" + tool + "'")) {
@@ -2507,7 +2522,7 @@ function downloadPlanPDF() {
     '.detail{font-size:12px;color:#333;line-height:1.6;}' +
     'footer{margin-top:30px;color:#999;font-size:10px;text-align:center;}' +
     '</style></head><body><h1>' + name + ' — 30-Day Release Plan</h1>' +
-    '<p class="sub">Generated by StudioSound.ai — Create. Release. Elevate.</p>' + rows +
+    '<p class="sub">Generated by StudioSound.ai — Work Smarter Not Harder.</p>' + rows +
     '<footer>studiosound.ai</footer></body></html>');
   w.document.close();
   w.focus();
@@ -4039,7 +4054,7 @@ function printSplitSheet() {
     '<tr><td colspan="2" style="text-align:right;font-weight:bold;">TOTAL</td><td style="font-weight:bold;">' + total + '%</td></tr></table>' +
     '<p style="font-size:11px;color:#444;">The undersigned agree that the ownership shares of the musical composition listed above are as stated. Each party should keep a signed copy.</p>' +
     '<div class="sig">' + rows.map(r => '<div class="sigline">Signature — ' + r.name + '</div>').join('') + '</div>' +
-    '<footer>Generated with StudioSound.ai — Create. Release. Elevate. · This document is a mutual agreement record, not legal advice.</footer></body></html>');
+    '<footer>Generated with StudioSound.ai — Work Smarter Not Harder. · This document is a mutual agreement record, not legal advice.</footer></body></html>');
   w.document.close(); w.focus();
   setTimeout(() => w.print(), 400);
 }
@@ -4067,7 +4082,7 @@ function printChecklist() {
   const w = window.open('', '_blank');
   w.document.write('<html><head><title>Release Checklist — StudioSound.ai</title><style>body{font-family:Arial;color:#111;padding:40px;max-width:700px;margin:auto;}h1{font-size:20px;}h2{font-size:13px;color:#00997d;letter-spacing:0.05em;margin:18px 0 6px;}div.i{font-size:12px;padding:4px 0;}span.box{display:inline-block;width:12px;height:12px;border:1.5px solid #333;margin-right:8px;vertical-align:middle;}footer{margin-top:30px;color:#999;font-size:10px;text-align:center;}</style></head><body><h1>INDEPENDENT RELEASE CHECKLIST</h1>' +
     CHECKLIST.map(([phase, items]) => '<h2>' + phase + '</h2>' + items.map(it => '<div class="i"><span class="box"></span>' + it + '</div>').join('')).join('') +
-    '<footer>studiosound.ai — Create. Release. Elevate.</footer></body></html>');
+    '<footer>studiosound.ai — Work Smarter Not Harder.</footer></body></html>');
   w.document.close(); w.focus();
   setTimeout(() => w.print(), 400);
 }
@@ -4757,6 +4772,9 @@ function rcRender(saved) {
     '<div class="rc-move"><div class="n">' + (i + 1) + '</div><div><p>' + rcEsc(m.text) + '</p>' + (RC_TOOLS[m.tool] ? '<button type="button" onclick="' + RC_TOOLS[m.tool][1] + '">' + RC_TOOLS[m.tool][0] + ' \u2192</button>' : '') + '</div></div>').join('') + '</div>';
   h += '<div class="rc-src">' + ((c.sources || []).length ? 'Read from: ' + rcEsc(c.sources.join(', ')) + (c.period ? ' \u00b7 ' + rcEsc(c.period) : '') + '. ' : '') + 'Run it again next week on \u201c' + rcEsc(inp.title || 'this song') + '\u201d and your card will show what changed.</div>';
   h += '</div>';
+  if (c.quick) h += '<div class="rc-sec" style="border-color:var(--neon);"><div class="t" style="color:var(--L-ink,var(--neon));">FOR DEEPER NUMBERS, ADD THESE SCREENSHOTS</div>' +
+    '<div style="color:var(--L-text2,#e8e8f5);font-size:12.5px;line-height:1.6;">This card used your connected accounts only. Add these and run it again to see your streams, listeners, saves and where people found your song:<br><b>1.</b> Spotify for Artists, your song: the numbers at the top<br><b>2.</b> Distribution Dashboard, Tracks, your song with <b>1m</b> picked</div>' +
+    '<button type="button" class="result-btn primary" style="margin-top:10px;" onclick="rcAddScreens()">Add Screenshots</button></div>';
   h += nextStepHtml('Now turn these numbers into a plan. The Release Planner reads this Report Card and leans into what\u2019s working.', 'Build My Plan From These Numbers', "rcToPlan()");
   const r = document.getElementById('rc-result'); r.innerHTML = h; r.style.display = 'block';
   document.getElementById('rc-placeholder').style.display = 'none';
@@ -4868,7 +4886,7 @@ function pcIcs(name, events, base, uidSeed) {
     const link = base + '/app.html#' + (e.tool || 'plan');
     L.push('BEGIN:VEVENT', 'UID:' + seed + '-' + e.iso + '-' + i + '@studiosound', 'DTSTAMP:' + stamp,
       'DTSTART;VALUE=DATE:' + e.iso.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + pcAddDays(e.iso, 1).replace(/-/g, ''),
-      pcFold('SUMMARY:' + pcEsc('🎵 ' + e.title)),
+      pcFold('SUMMARY:' + pcEsc(e.title)),
       pcFold('DESCRIPTION:' + pcEsc(e.detail + '\n\nDo it in StudioSound: ' + link)),
       pcFold('URL:' + link),
       'BEGIN:VALARM', 'ACTION:DISPLAY', pcFold('DESCRIPTION:' + pcEsc(e.title)), 'TRIGGER:PT9H', 'END:VALARM',
@@ -6916,6 +6934,35 @@ async function adSaveCover() {
 }
 
 // ====== NEXT-STEP FLOW (keeps artists moving tool to tool) ======
+// From the Monday email: open the Report Card with the song filled in, ready for this week's screenshots
+function rcAutoFromLink() {
+  let song = '';
+  try { song = localStorage.getItem('ssRcAuto') || ''; localStorage.removeItem('ssRcAuto'); if (localStorage.getItem('ssNext') === 'report') localStorage.removeItem('ssNext'); } catch (e) {}
+  try { const q = new URLSearchParams(location.search); if (q.has('rc')) { q.delete('rc'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } } catch (e) {}
+  if (!song) return;
+  const t = document.getElementById('rc-title'), a = document.getElementById('rc-artist');
+  if (t) t.value = song;
+  setTimeout(() => {
+    try { ssProfileFill(); } catch (e) {}
+    if (a && !a.value && rwState && rwState.watch && rwState.watch.artist_name) a.value = rwState.watch.artist_name;
+    const drop = document.getElementById('rc-drop');
+    if (drop) { drop.scrollIntoView({ behavior: 'smooth', block: 'center' }); drop.classList.add('over'); setTimeout(() => drop.classList.remove('over'), 2500); }
+    rcSayPaste('Add this week\u2019s screenshots for \u201c' + song + '\u201d and we\u2019ll show what changed since last time.');
+  }, 800);
+}
+// "New week of numbers" on the See My Numbers door: their last Report Card is 6+ days old
+async function ssNumbersDot() {
+  try {
+    const d = document.getElementById('door-numbers-dot'); if (!d) return;
+    const r = await loadAssets();
+    const last = Math.max(0, ...(r.items || []).filter(x => x.tool === 'Report Card').map(x => new Date(x.created_at).getTime() || 0));
+    if (last && Date.now() - last > 6 * 86400000) { d.textContent = 'New week of numbers'; d.style.display = ''; } else d.style.display = 'none';
+  } catch (e) {}
+}
+function rcAddScreens() {
+  const d = document.getElementById('rc-drop'); if (!d) return;
+  d.scrollIntoView({ behavior: 'smooth', block: 'center' }); d.classList.add('over'); setTimeout(() => d.classList.remove('over'), 2500);
+}
 function rcToPlan() {
   const song = (document.getElementById('rc-title') || {}).value || '';
   const pn = document.getElementById('plan-name'); if (pn && song && !pn.value) pn.value = song;
@@ -7537,7 +7584,7 @@ function fcExportImage() {
   ctx.fillStyle = '#5a5a72'; ctx.font = '500 20px Arial';
   ctx.fillText('Scenario estimates — not guarantees, not financial advice.', 60, H - 70);
   ctx.fillStyle = '#00FFD1'; ctx.font = '700 22px Arial';
-  ctx.fillText('studiosound.ai — Create. Release. Elevate.', 60, H - 36);
+  ctx.fillText('studiosound.ai — Work Smarter Not Harder.', 60, H - 36);
   // download
   const a = document.createElement('a');
   a.download = 'earnings-forecast.png';
@@ -7589,7 +7636,7 @@ function fcExportPdf() {
     (data.milestones && data.milestones.length ? '<h2>Milestones Ahead</h2>' + data.milestones.map(m => '<div class="move">• ' + m + '</div>').join('') : '') +
     (data.watch_outs && data.watch_outs.length ? '<h2>Watch Out For</h2>' + data.watch_outs.map(m => '<div class="move">• ' + m + '</div>').join('') : '') +
     '<p class="disc">Scenario estimates derived from the artist\'s historical royalty data and standard independent-music income patterns. These are projections, not guarantees, and do not constitute financial advice. Streaming income is variable.</p>' +
-    '<footer>studiosound.ai — Create. Release. Elevate.</footer></body></html>');
+    '<footer>studiosound.ai — Work Smarter Not Harder.</footer></body></html>');
   w.document.close(); w.focus();
   setTimeout(() => w.print(), 500);
 }
@@ -9302,7 +9349,7 @@ function loadRecent(index) {
   </div>
   <div class="sa-msgs" id="sa-msgs" aria-live="polite"></div>
   <div class="sa-input">
-    <button type="button" class="sa-song ar-btn" onclick="saPickSong()" aria-label="Get feedback on a song" title="Get feedback on a song">🎵</button>
+    <button type="button" class="sa-song ar-btn" onclick="saPickSong()" aria-label="Get feedback on a song" title="Get feedback on a song"><i class="ti ti-music"></i></button>
     <input type="file" id="sa-song-file" accept=".wav,.aif,.aiff,.flac,.mp3,.m4a,audio/*" style="display:none;" onchange="saSongChosen(this.files)"/>
     <button type="button" id="sa-mic" onclick="saTalk()" aria-label="Talk to the Studio" title="Talk to the Studio" style="display:none;"><i class="ti ti-microphone"></i></button>
     <textarea id="sa-text" rows="1" placeholder="Ask anything about your release..." onkeydown="saKey(event)" oninput="saGrow(this)"></textarea>

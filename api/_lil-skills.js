@@ -55,7 +55,7 @@ export const wantsSkill = t => {
 
 function mail(html) {
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#111;line-height:1.6;font-size:15px;">${html}
-  <p style="color:#777;font-size:12px;margin-top:28px;">Sent by Lil Stoppp for the artist through StudioSound.ai · Create. Release. Elevate.</p></div>`;
+  <p style="color:#777;font-size:12px;margin-top:28px;">Sent by Lil Stoppp for the artist through StudioSound.ai · Work Smarter Not Harder.</p></div>`;
 }
 async function send({ to, cc, replyTo, subject, html, key }) {
   if (!process.env.RESEND_API_KEY) return false;

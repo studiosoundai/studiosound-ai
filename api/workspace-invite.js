@@ -42,7 +42,7 @@ async function giftPremium(email, months, note) {
 
 function mail(html) {
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#111;line-height:1.6;font-size:15px;">${html}
-  <p style="color:#777;font-size:12px;margin-top:28px;">StudioSound.ai · Create. Release. Elevate.</p></div>`;
+  <p style="color:#777;font-size:12px;margin-top:28px;">StudioSound.ai · Work Smarter Not Harder.</p></div>`;
 }
 async function emailArtist(to, name, months) {
   try {

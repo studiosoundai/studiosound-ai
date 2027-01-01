@@ -1,4 +1,5 @@
 import { hasEarlyAccess, resolveAccount } from './_usage.js';
+import { authUser, setAppMeta } from './_welcome.js';
 import { db, spotifyReady, emailReady, resolveArtist, latestReleases, takeSnapshot, saveSnapshot, unsubKey, resolveYouTubeChannel } from './_watch.js';
 
 // Release Watch: the artist pastes their Spotify artist link once; we email them when a new song drops,
@@ -31,6 +32,10 @@ export default async function handler(req, res) {
     const uid = String(req.query.unsub), k = String(req.query.k || '');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     if (!/^[0-9a-f-]{36}$/i.test(uid) || k !== unsubKey(uid)) return res.status(400).send(page('That link didn’t work. You can turn release emails off in the Studio under Song Report Card.'));
+    if (String(req.query.what || '') === 'numbers') {   // the Monday "your numbers" email
+      try { const u = await authUser(uid); if (u) await setAppMeta(u, { numbers_email_off: true }); } catch (e) {}
+      return res.status(200).send(page('Done. You won’t get the Monday numbers email anymore. Your Report Card still works anytime in the Studio.'));
+    }
     try { await db(`release_watch?user_id=eq.${uid}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { alerts: false } }); } catch (e) {}
     return res.status(200).send(page('Done. You won’t get release emails anymore. Turn them back on anytime in the Studio under Song Report Card.'));
   }

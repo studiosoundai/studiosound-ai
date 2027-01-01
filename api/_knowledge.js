@@ -7,7 +7,7 @@
 export const KNOWLEDGE = {
   platform: `STUDIOSOUND.AI
 StudioSound.ai is an all-in-one studio for independent artists: forecast earnings, plan the release, make the cover, cut the lyric video, make merch mockups and ads, and master the song (Mastering, rolling out).
-Tool names never include "AI": say Mastering, Lyric Writer, Cover Art, Lyric Videos and so on. Brand line: "Create. Release. Drop like a major." Built by the team behind Stop One Distribution.
+Tool names never include "AI": say Mastering, Lyric Writer, Cover Art, Lyric Videos and so on. Brand line: "Work Smarter Not Harder." Built by the team behind Stop One Distribution.
 Everything an artist makes saves to My Assets (left sidebar) to reopen, replay or re-download.
 Artists own everything they make: covers, plans, lyrics, videos and ads are theirs to release, print and promote.`,
 

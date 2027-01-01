@@ -95,7 +95,7 @@ export function crewEmailHtml({ title, intro, sections = [], needs = [], voiceUr
   }).join('');
   const need = needs.length ? `<tr><td style="padding:4px 0 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#1d1708" style="background:#1d1708;border:1px solid #5c4410;border-radius:14px;"><tr><td style="padding:14px 16px;"><div style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#ffc14d;">NEEDS YOU</div>` +
     needs.map(n => `<div style="font-size:15px;line-height:1.5;color:${TEXT};margin-top:6px;">&#8226;&nbsp; ${esc(n)}</div>`).join('') + '</td></tr></table></td></tr>' : '';
-  const dl = links.filter(l => l && /^https:\/\//.test(l.url || '')).map(l => `<tr><td style="padding:0 0 10px;"><a href="${esc(l.url)}" style="display:block;background:${CARD};border:1px solid ${T};border-radius:12px;padding:12px 16px;color:${T};font-weight:700;font-size:15px;text-decoration:none;">&#8595;&nbsp; ${esc(l.label)}</a></td></tr>`).join('');
+  const dl = links.filter(l => l && /^https:\/\//.test(l.url || '')).map(l => `<tr><td style="padding:0 0 10px;"><a href="${esc(l.url)}" style="display:block;background:${CARD};border:1px solid ${T};border-radius:12px;padding:12px 16px;color:${T};font-weight:700;font-size:15px;text-decoration:none;">${l.icon === 'go' ? '&#8594;' : '&#8595;'}&nbsp; ${esc(l.label)}</a></td></tr>`).join('');
   const voice = voiceUrl ? `<tr><td style="padding:0 0 12px;"><a href="${esc(voiceUrl)}" style="display:block;background:${CARD};border:1px solid ${LINE};border-radius:12px;padding:12px 16px;color:${T};font-weight:700;font-size:15px;text-decoration:none;">&#9654;&nbsp; Listen to Lil Stoppp’s update</a></td></tr>` : '';
   return `<!doctype html><html><head><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head>
 <body style="margin:0;padding:0;background:${BG};font-family:Arial,Helvetica,sans-serif;color:${TEXT};">
@@ -112,7 +112,7 @@ ${dl}${need}${sec}${voice}
 ${replyNote ? `<tr><td style="font-size:13px;color:${MUTED};padding:10px 0 0;">${esc(replyNote)}</td></tr>` : ''}
 <tr><td style="height:22px;line-height:22px;font-size:0;">&nbsp;</td></tr>
 <tr><td style="border-top:1px solid ${LINE};padding:18px 0 0;color:#6b7086;font-size:11px;line-height:1.7;text-align:center;">
-<div style="font-weight:700;letter-spacing:.14em;color:${MUTED};">CREATE. RELEASE. ELEVATE.</div>
+<div style="font-weight:700;letter-spacing:.14em;color:${MUTED};">WORK SMARTER NOT HARDER.</div>
 You get this because you turned on crew emails in your StudioSound Artist Workspace.<br>
 <a href="${owner ? unsubLink(owner) : SITE}" style="color:#8a90a6;">Turn off crew emails</a> &middot; change which ones in My Studio &rarr; Inbox &amp; calendar</td></tr>
 </table></td></tr></table></body></html>`;
