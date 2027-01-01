@@ -706,10 +706,10 @@ body{overflow:auto;height:auto;}
           <button type="button" onclick="saAsk()">Ask</button>
         </div>
         <div class="door-grid">
-          <button type="button" class="door" onclick="ssDoor('plan')"><i class="ti ti-rocket"></i><b>Drop a release</b><small>A plan for your next song, step by step</small></button>
-          <button type="button" class="door" onclick="ssDoor('art')"><i class="ti ti-disc"></i><b>Make a cover</b><small>Two versions in about 30 seconds</small></button>
-          <button type="button" class="door" onclick="ssDoor('lyric')"><i class="ti ti-video"></i><b>Make a lyric video</b><small>Your song and cover, timed line by line</small></button>
-          <button type="button" class="door" onclick="ssDoor('numbers')"><i class="ti ti-chart-line"></i><b>See my numbers</b><small>How your music is doing, in plain words</small></button>
+          <button type="button" class="door" onclick="ssDoor('plan')"><i class="ti ti-rocket"></i><b>Release Planner</b><small>A plan for your next song, step by step</small></button>
+          <button type="button" class="door" onclick="ssDoor('art')"><i class="ti ti-disc"></i><b>Make A Cover Art</b><small>Two versions in about 30 seconds</small></button>
+          <button type="button" class="door" onclick="ssDoor('lyric')"><i class="ti ti-video"></i><b>Make A Lyric Video</b><small>Your song and cover, timed line by line</small></button>
+          <button type="button" class="door" onclick="ssDoor('numbers')"><i class="ti ti-chart-line"></i><b>See My Numbers</b><small>How your music is doing, in plain words</small></button>
         </div>
         <div class="door-more">Everything else is in the menu. <a role="button" tabindex="0" onclick="ssDoor('free')">Free tools</a></div>
       </div>
@@ -1687,7 +1687,7 @@ body{overflow:auto;height:auto;}
             </div>
           </div>
           <div class="form-group">
-            <button class="result-btn primary" style="width:100%;padding:11px;" onclick="lvAutoLyrics()"><i class="ti ti-wand"></i> ✨ Auto-Lyrics — AI pulls lyrics + timing from your song</button>
+            <button class="result-btn primary" style="width:100%;padding:11px;" onclick="lvAutoLyrics()"><i class="ti ti-wand"></i> Auto-Lyrics — AI pulls lyrics + timing from your song</button>
             <div id="lv-auto-status" style="color:var(--muted);font-size:11px;margin-top:6px;"></div>
           </div>
           <div class="form-group">
@@ -1697,7 +1697,7 @@ body{overflow:auto;height:auto;}
               <input type="file" id="lv-bg" accept="image/*,video/*" style="display:none;" onchange="lvLoadBg(this)"/>
             </div>
             <div id="lv-broll" style="display:none;margin-top:8px;">
-              <button type="button" class="result-btn" style="width:100%;" onclick="lvBrollToggle()"><i class="ti ti-movie"></i> 🎬 Find b-roll or make your own clip</button>
+              <button type="button" class="result-btn" style="width:100%;" onclick="lvBrollToggle()"><i class="ti ti-movie"></i> Find b-roll or make your own clip</button>
               <div id="lv-broll-panel" style="display:none;margin-top:8px;padding:10px;border:0.5px solid var(--border);border-radius:10px;background:var(--L-field,#0f0f1a);">
                 <div style="display:flex;gap:6px;"><input class="form-input" id="lv-broll-q" placeholder="city at night, ocean, smoke, crowd…" onkeydown="if(event.key==='Enter')lvBrollSearch()" style="flex:1;"/><button type="button" class="result-btn primary" onclick="lvBrollSearch()">Search</button></div>
                 <div id="lv-broll-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;max-height:300px;overflow:auto;"></div>
