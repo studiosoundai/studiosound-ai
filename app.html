@@ -200,7 +200,7 @@ html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:n
 .soon{background:var(--L-raise2,#1a1a28);color:var(--L-dim2,#5a5a72);font-size:9px;font-weight:700;padding:1px 6px;border-radius:20px;margin-left:auto;}
 .sidebar-bottom{margin-top:auto;padding:12px;border-top:0.5px solid var(--border);}
 .user-card{display:flex;align-items:center;gap:10px;padding:10px;background:var(--card);border-radius:10px;border:0.5px solid var(--border);margin-bottom:8px;}
-.user-av{width:32px;height:32px;background:#00FFD120;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;}
+.user-av{width:32px;height:32px;background:#00FFD120;color:var(--L-ink,var(--neon));border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Archivo Black','Sora',sans-serif;font-size:13px;flex-shrink:0;}
 .user-name{color:var(--L-text,#fff);font-size:12px;font-weight:700;}
 .user-plan{color:var(--L-ink,var(--neon));font-size:10px;font-weight:600;}
 .signout-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;background:transparent;border:0.5px solid var(--border);color:var(--muted);border-radius:8px;padding:8px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Sora',sans-serif;transition:all 0.15s;}
@@ -221,7 +221,13 @@ html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:n
 .door-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px;}
 .door{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:18px 16px;border-radius:14px;border:1px solid var(--L-line,#1f2a2a);background:var(--L-card,#0d0d14);color:var(--L-text,#fff);cursor:pointer;font:inherit;transition:border-color .15s,transform .15s;}
 .door:hover,.door:focus-visible{border-color:var(--neon);transform:translateY(-2px);outline:none;}
-.door i{font-size:26px;color:var(--L-ink,var(--neon));}
+.door i{font-size:22px;color:var(--muted);}
+.door-pic{padding:0;overflow:hidden;gap:0;}
+.door-pic img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-bottom:1px solid var(--L-line,#1f2a2a);transition:transform .25s;}
+.door-pic:hover img,.door-pic:focus-visible img{transform:scale(1.04);}
+.door-pic b{padding:14px 16px 2px;font-family:'Archivo Black','Sora',sans-serif;font-weight:400;font-size:17px;letter-spacing:-0.01em;}
+.door-pic small{padding:0 16px 16px;}
+.gen-title > i.ti{display:none;}
 .door b{font-size:16px;font-weight:800;}
 .door small{font-size:12px;color:var(--muted);line-height:1.4;}
 .door-more{margin-top:12px;font-size:12px;color:var(--muted);}.door-more a{color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;margin-left:4px;}
@@ -259,7 +265,7 @@ html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:n
 .generator{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
 .gen-panel{background:var(--card);border:0.5px solid var(--border);border-radius:14px;padding:20px;display:flex;flex-direction:column;}
 .gen-title i{color:var(--L-ink,var(--neon));margin-right:2px;}
-.gen-title{font-size:14px;font-weight:800;color:var(--L-text,#fff);margin-bottom:4px;}
+.gen-title{font-family:'Archivo Black','Sora',sans-serif;font-size:18px;font-weight:400;letter-spacing:-0.01em;color:var(--L-text,#fff);margin-bottom:6px;}
 .gen-sub{color:var(--muted);font-size:11px;margin-bottom:16px;}
 .form-group{margin-bottom:12px;}
 .form-label{color:var(--L-text2,#e0e0f0);font-size:11px;font-weight:700;margin-bottom:5px;display:block;}
@@ -673,7 +679,7 @@ body{overflow:auto;height:auto;}
       <select id="mg-select" onchange="mgSwitch(this.value)" aria-label="Choose which account to work in"></select>
     </div>
     <div class="user-card">
-      <div class="user-av">🎤</div>
+      <div class="user-av" id="user-av"></div>
       <div>
         <div class="user-name" id="user-name">Artist</div>
         <div class="user-plan">Free Plan</div>
@@ -716,10 +722,10 @@ body{overflow:auto;height:auto;}
           <button type="button" onclick="saAsk()">Ask</button>
         </div>
         <div class="door-grid">
-          <button type="button" class="door" onclick="ssDoor('plan')"><i class="ti ti-rocket"></i><b>Release Planner</b><small>A plan for your next song, step by step</small></button>
-          <button type="button" class="door" onclick="ssDoor('art')"><i class="ti ti-disc"></i><b>Make A Cover Art</b><small>Two versions in about 30 seconds</small></button>
-          <button type="button" class="door" onclick="ssDoor('lyric')"><i class="ti ti-video"></i><b>Make A Lyric Video</b><small>Your song and cover, timed line by line</small></button>
-          <button type="button" class="door" onclick="ssDoor('numbers')"><i class="ti ti-chart-line"></i><b>See My Numbers</b><small>How your music is doing, in plain words</small></button>
+          <button type="button" class="door door-pic" onclick="ssDoor('plan')"><img src="assets/doors/plan.jpg" alt="A 30-day release plan" loading="lazy" decoding="async"/><b>Release Planner</b><small>A plan for your next song, step by step</small></button>
+          <button type="button" class="door door-pic" onclick="ssDoor('art')"><img src="assets/doors/cover.jpg" alt="A cover made in StudioSound" loading="lazy" decoding="async"/><b>Make A Cover Art</b><small>Two versions in about 30 seconds</small></button>
+          <button type="button" class="door door-pic" onclick="ssDoor('lyric')"><img src="assets/doors/lyric.jpg" alt="A lyric video being made" loading="lazy" decoding="async"/><b>Make A Lyric Video</b><small>Your song and cover, timed line by line</small></button>
+          <button type="button" class="door door-pic" onclick="ssDoor('numbers')"><img src="assets/doors/numbers.jpg" alt="A Song Report Card" loading="lazy" decoding="async"/><b>See My Numbers</b><small>How your music is doing, in plain words</small></button>
         </div>
         <div class="door-more">Everything else is in the menu. <a role="button" tabindex="0" onclick="ssDoor('free')">Free tools</a></div>
       </div>
@@ -2160,6 +2166,7 @@ sbAuth.auth.getSession().then(async ({ data }) => {
   const first = meta.first_name || String(meta.artist_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] || 'Artist';
   document.getElementById('user-name').textContent = first + (meta.last_name ? ' ' + meta.last_name.charAt(0) + '.' : '');
   try { ssProfileFill(); } catch (e) {}
+  try { const av = document.getElementById('user-av'), nm = String(meta.artist_name || first || '').trim(); if (av) av.textContent = nm.charAt(0).toUpperCase(); } catch (e) {}
   document.getElementById('welcome-title').innerHTML = first === 'Artist'
     ? 'Welcome back <button type="button" id="ss-add-name" style="font:inherit;font-size:12px;font-weight:700;color:var(--L-ink,var(--neon));background:none;border:0.5px solid var(--neon);border-radius:20px;padding:4px 10px;cursor:pointer;vertical-align:middle;">Add your name</button>'
     : 'Welcome back, <span>' + first.replace(/[<>&"]/g, '') + '</span>';
