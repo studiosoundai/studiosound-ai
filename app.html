@@ -216,7 +216,27 @@ html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:n
 .welcome{background:linear-gradient(135deg,#0a1a14,var(--L-bg,#05050a),#0a0a1a);border:0.5px solid var(--neon);border-radius:16px;padding:24px;margin-bottom:24px;display:flex;align-items:center;justify-content:space-between;gap:20px;}
 .welcome-title{font-size:20px;font-weight:900;color:var(--L-text,#fff);letter-spacing:-0.02em;margin-bottom:4px;}
 .welcome-title span{color:var(--L-ink,var(--neon));}
-.welcome-sub{color:var(--muted);font-size:12px;font-weight:500;margin-bottom:16px;}
+.welcome-sub{color:var(--muted);font-size:12px;font-weight:500;margin-bottom:16px;}.welcome-sub:empty{display:none;}
+.door-q{font-size:clamp(22px,2.6vw,30px);font-weight:900;color:var(--L-text,#fff);letter-spacing:-0.02em;margin:6px 0 2px;}
+.door-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px;}
+.door{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:18px 16px;border-radius:14px;border:1px solid var(--L-line,#1f2a2a);background:var(--L-card,#0d0d14);color:var(--L-text,#fff);cursor:pointer;font:inherit;transition:border-color .15s,transform .15s;}
+.door:hover,.door:focus-visible{border-color:var(--neon);transform:translateY(-2px);outline:none;}
+.door i{font-size:26px;color:var(--L-ink,var(--neon));}
+.door b{font-size:16px;font-weight:800;}
+.door small{font-size:12px;color:var(--muted);line-height:1.4;}
+.door-more{margin-top:12px;font-size:12px;color:var(--muted);}.door-more a{color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;margin-left:4px;}
+.free-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+.lv-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.lv-choice{padding:12px;gap:4px;}.lv-choice i{font-size:22px;}.lv-choice b{font-size:13px;}.lv-choice small{font-size:11px;}
+.lv-choice.on{border-color:var(--neon);background:#00FFD10f;}
+.lv-fold{margin:6px 0 14px;border:1px solid var(--border);border-radius:10px;background:var(--L-field,#0f0f1a);}
+.lv-fold>summary{cursor:pointer;list-style:none;padding:11px 14px;font-size:13px;font-weight:700;color:var(--L-text,#fff);display:flex;align-items:center;gap:8px;}
+.lv-fold>summary::-webkit-details-marker{display:none}.lv-fold>summary::after{content:'\25BE';margin-left:auto;color:var(--muted);}
+.lv-fold>summary span{font-weight:500;font-size:11px;color:var(--muted);}
+.lv-fold>summary i{color:var(--L-ink,var(--neon));}.lv-fold[open]{padding:0 12px 4px;}.lv-fold[open]>summary{padding:11px 2px;}
+.lv-bg-label{margin-top:8px;font-size:12px;color:var(--L-text,#fff);font-weight:600;}
+@media(max-width:520px){.lv-choices{grid-template-columns:1fr;}}
+@media(max-width:900px){.door-grid,.free-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 .welcome-pills{display:flex;gap:8px;flex-wrap:wrap;}
 .wpill{display:flex;align-items:center;gap:5px;background:#00FFD110;border:0.5px solid var(--neon);border-radius:20px;padding:4px 10px;font-size:10px;color:var(--L-ink,var(--neon));font-weight:600;}
 .welcome-right{text-align:right;flex-shrink:0;}
@@ -238,6 +258,7 @@ html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:n
 .tool-badge.soon{background:var(--L-raise2,#1a1a28);color:var(--L-dim2,#5a5a72);}
 .generator{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
 .gen-panel{background:var(--card);border:0.5px solid var(--border);border-radius:14px;padding:20px;display:flex;flex-direction:column;}
+.gen-title i{color:var(--L-ink,var(--neon));margin-right:2px;}
 .gen-title{font-size:14px;font-weight:800;color:var(--L-text,#fff);margin-bottom:4px;}
 .gen-sub{color:var(--muted);font-size:11px;margin-bottom:16px;}
 .form-group{margin-bottom:12px;}
@@ -607,38 +628,33 @@ body{overflow:auto;height:auto;}
     <button class="sidebar-item ws-side" onclick="switchTool('workspace',this)"><i class="ti ti-building-skyscraper"></i> Artist Workspace</button>
   </div>
   <div class="sidebar-section">
-    <div class="sidebar-label">TOOLS</div>
-    <button class="sidebar-item" onclick="switchTool('forecast',this)"><i class="ti ti-chart-line"></i> Earnings Forecast <span class="badge">NEW</span></button>
+    <button class="sidebar-item ss-home-item active" onclick="ssHomeView(this)"><i class="ti ti-home"></i> Home</button>
+  </div>
+  <div class="sidebar-section">
+    <div class="sidebar-label">MAKE</div>
+    <button class="sidebar-item" onclick="switchTool('plan',this)"><i class="ti ti-rocket"></i> Release Planner</button>
+    <button class="sidebar-item" onclick="switchTool('art',this)"><i class="ti ti-disc"></i> Cover Art</button>
+    <button class="sidebar-item" onclick="switchTool('lyric',this)"><i class="ti ti-video"></i> Lyric Videos</button>
+    <button class="sidebar-item mx-gate" style="display:none;" onclick="switchTool('master',this)"><i class="ti ti-adjustments-horizontal"></i> Mastering</button>
+    <button class="sidebar-item" onclick="switchTool('merch',this)"><i class="ti ti-shirt"></i> Merch Mockups</button>
+    <button class="sidebar-item" onclick="switchTool('writer',this)"><i class="ti ti-pencil"></i> Lyric Writer</button>
+  </div>
+  <div class="sidebar-section">
+    <div class="sidebar-label">NUMBERS</div>
     <button class="sidebar-item rc-gate" style="display:none;" onclick="switchTool('report',this)"><i class="ti ti-report-analytics"></i> Song Report Card <span class="badge">NEW</span></button>
-    <button class="sidebar-item mx-gate" style="display:none;" onclick="switchTool('master',this)"><i class="ti ti-adjustments-horizontal"></i> Mastering <span class="badge">NEW</span></button>
-    <button class="sidebar-item" onclick="switchTool('lyric',this)"><i class="ti ti-video"></i> Lyric Videos <span class="badge">BETA</span></button>
-    <button class="sidebar-item active" onclick="switchTool('art',this)"><i class="ti ti-disc"></i> Cover Art <span class="badge">LIVE</span></button>
-    <button class="sidebar-item" onclick="switchTool('plan',this)"><i class="ti ti-rocket"></i> Release Planner <span class="badge">LIVE</span></button>
-    <button class="sidebar-item" onclick="switchTool('merch',this)"><i class="ti ti-shirt"></i> Merch Mockups <span class="badge">LIVE</span></button>
-    <button class="sidebar-item" onclick="switchTool('writer',this)"><i class="ti ti-pencil"></i> Lyric Writer <span class="badge">LIVE</span></button>
-    <button class="sidebar-item"><i class="ti ti-music"></i> Song Generator <span class="soon">SOON</span></button>
-    <button class="sidebar-item"><i class="ti ti-photo"></i> YT Thumbnail <span class="soon">SOON</span></button>
+    <button class="sidebar-item" onclick="switchTool('forecast',this)"><i class="ti ti-chart-line"></i> Earnings Forecast</button>
+    <button class="sidebar-item" onclick="switchTool('free',this)"><i class="ti ti-wand"></i> Free Tools</button>
   </div>
   <div class="sidebar-section">
-    <div class="sidebar-label">UTILITIES</div>
-    <button class="sidebar-item" onclick="switchTool('resize',this)"><i class="ti ti-crop"></i> Cover Resizer <span class="badge">FREE</span></button>
-    <button class="sidebar-item" onclick="switchTool('audio',this)"><i class="ti ti-file-music"></i> MP3 → WAV <span class="badge">FREE</span></button>
-    <button class="sidebar-item" onclick="switchTool('trim',this)"><i class="ti ti-cut"></i> Audio Trimmer <span class="badge">FREE</span></button>
-    <button class="sidebar-item" onclick="switchTool('split',this)"><i class="ti ti-users"></i> Split Sheet <span class="badge">FREE</span></button>
-    <button class="sidebar-item" onclick="switchTool('meta',this)"><i class="ti ti-tags"></i> Metadata Formatter <span class="badge">FREE</span></button>
-    <button class="sidebar-item" onclick="switchTool('check',this)"><i class="ti ti-checklist"></i> Release Checklist <span class="badge">FREE</span></button>
-    <button class="sidebar-item"><i class="ti ti-badge-cc"></i> Lyric Captions <span class="soon">SOON</span></button>
-  </div>
-  <div class="sidebar-section">
-    <div class="sidebar-label">MARKETING</div>
-    <button class="sidebar-item" onclick="switchTool('audit',this)"><i class="ti ti-brand-youtube"></i> Channel Audit <span class="badge">NEW</span></button>
-    <button class="sidebar-item" onclick="switchTool('ads',this)"><i class="ti ti-speakerphone"></i> Ad Generator <span class="badge">NEW</span></button>
+    <div class="sidebar-label">GROW</div>
+    <button class="sidebar-item" onclick="switchTool('audit',this)"><i class="ti ti-brand-youtube"></i> YouTube Channel Audit</button>
+    <button class="sidebar-item" onclick="switchTool('ads',this)"><i class="ti ti-speakerphone"></i> Ad Generator</button>
     <button class="sidebar-item" onclick="wsGoDesk('social','clipDrops')"><i class="ti ti-scissors"></i> Video Clipping <span class="badge ws-feature-badge">WORKSPACE</span></button>
     <button class="sidebar-item" onclick="wsGoDesk('social','devQueue')"><i class="ti ti-calendar"></i> Auto Posting <span class="badge ws-feature-badge">WORKSPACE</span></button>
   </div>
   <div class="sidebar-section sa-gate" style="display:none;">
     <div class="sidebar-label">HELP</div>
-    <button class="sidebar-item" onclick="saOpen()"><i class="ti ti-message-circle"></i> Ask the Studio <span class="badge">BETA</span></button>
+    <button class="sidebar-item" onclick="saOpen()"><i class="ti ti-message-circle"></i> Ask the Studio</button>
   </div>
   <div class="sidebar-section">
     <div class="sidebar-label">ACCOUNT</div>
@@ -672,7 +688,7 @@ body{overflow:auto;height:auto;}
   <div class="topbar">
     <div style="display:flex;align-items:center;">
       <button class="menu-toggle" aria-label="Menu" onclick="toggleSidebar()"><span class="hb"></span><span class="hb"></span><span class="hb"></span></button>
-      <div class="topbar-title" id="topbar-title">Cover Art Generator</div>
+      <div class="topbar-title" id="topbar-title">Home</div>
     </div>
     <div class="topbar-right">
       <div class="ws-modes ws-gate" style="display:none;" role="tablist" aria-label="Switch view">
@@ -690,26 +706,22 @@ body{overflow:auto;height:auto;}
     <!-- WELCOME -->
     <div class="welcome">
       <div>
-        <div class="welcome-title" id="welcome-title">Welcome to <span>StudioSound.ai</span> 👋</div>
-        <div class="welcome-sub">Pick a tool and start creating. We'll guide you every step of the way.</div>
-        <div class="welcome-pills">
-          <div role="button" tabindex="0" onclick="switchTool('forecast',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-chart-line"></i> Earnings Forecast</div>
-          <div role="button" tabindex="0" onclick="switchTool('master',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill mx-gate" style="display:none;"><i class="ti ti-adjustments-horizontal"></i> Mastering</div>
-          <div role="button" tabindex="0" onclick="switchTool('lyric',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-video"></i> Lyric Videos</div>
-          <div role="button" tabindex="0" onclick="switchTool('art',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-disc"></i> Cover Art</div>
-          <div role="button" tabindex="0" onclick="switchTool('plan',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-rocket"></i> Release Planner</div>
-          <div role="button" tabindex="0" onclick="switchTool('merch',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-shirt"></i> Merch Mockups</div>
-          <div role="button" tabindex="0" onclick="switchTool('writer',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-pencil"></i> Lyric Writer</div>
-          <div role="button" tabindex="0" onclick="switchTool('ads',null)" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-speakerphone"></i> Ad Generator</div>
-          <div role="button" tabindex="0" onclick="toggleSidebar()" onkeydown="if(event.key==='Enter')this.click()" class="wpill"><i class="ti ti-wand"></i> + 6 Free Utilities</div>
-
-        </div>
+        <div class="welcome-title" id="welcome-title">Welcome to <span>StudioSound.ai</span></div>
+        <div class="welcome-sub"></div>
+        <div class="door-q">What do you want to do?</div>
         <div class="sa-hero sa-gate" style="display:none;">
           <i class="ti ti-message-circle"></i>
-          <input id="sa-hero-q" type="text" maxlength="500" placeholder="Ask the Studio anything, like “Which mastering sound fits my sound?”" onkeydown="if(event.key==='Enter'){event.preventDefault();saAsk();}"/>
+          <input id="sa-hero-q" type="text" maxlength="500" placeholder="Type what you need, like “Help me promote my new single”" onkeydown="if(event.key==='Enter'){event.preventDefault();saAsk();}"/>
           <button type="button" class="sa-hero-song ar-btn" style="display:none;" onclick="saOpen();saPickSong()" title="Get feedback on a song">🎵</button>
           <button type="button" onclick="saAsk()">Ask</button>
         </div>
+        <div class="door-grid">
+          <button type="button" class="door" onclick="ssDoor('plan')"><i class="ti ti-rocket"></i><b>Release Planner</b><small>A plan for your next song, step by step</small></button>
+          <button type="button" class="door" onclick="ssDoor('art')"><i class="ti ti-disc"></i><b>Make A Cover Art</b><small>Two versions in about 30 seconds</small></button>
+          <button type="button" class="door" onclick="ssDoor('lyric')"><i class="ti ti-video"></i><b>Make A Lyric Video</b><small>Your song and cover, timed line by line</small></button>
+          <button type="button" class="door" onclick="ssDoor('numbers')"><i class="ti ti-chart-line"></i><b>See My Numbers</b><small>How your music is doing, in plain words</small></button>
+        </div>
+        <div class="door-more">Everything else is in the menu. <a role="button" tabindex="0" onclick="ssDoor('free')">Free tools</a></div>
       </div>
       <div class="welcome-right">
         <div class="usage-label">MONTHLY USAGE</div>
@@ -728,67 +740,30 @@ body{overflow:auto;height:auto;}
       <span class="ws-day" id="ws-day" aria-label="Today"><em id="ws-day-wk">TUE</em><strong id="ws-day-num">15</strong><em id="ws-day-mo">DEC</em></span>
     </button>
 
-    <!-- TOOLS GRID -->
-    <div class="section-label">YOUR TOOLS</div>
-    <div class="tools-grid">
-      <div data-tool="forecast" class="tool-card" onclick="switchTool('forecast',null);setToolActive(this)">
-        <div class="tool-badge live">NEW</div>
-        <div class="tool-icon"><img src="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/release-plan-generator.png.png" alt="Earnings Forecast"/></div>
-        <div class="tool-name">Earnings Forecast</div>
-        <div class="tool-desc">See what your music earns in 1, 3 & 5 years</div>
-      </div>
-      <div data-tool="master" class="tool-card mx-gate" style="display:none;" onclick="switchTool('master',null);setToolActive(this)">
-        <div class="tool-badge live">NEW</div>
-        <div class="tool-icon"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20320%20120%27%3E%3Crect%20width%3D%27320%27%20height%3D%27120%27%20fill%3D%27%23071413%27%2F%3E%3Crect%20x%3D%2714.0%27%20y%3D%2756.0%27%20width%3D%274%27%20height%3D%278.0%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2721.4%27%20y%3D%2742.2%27%20width%3D%274%27%20height%3D%2735.7%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2728.8%27%20y%3D%2742.1%27%20width%3D%274%27%20height%3D%2735.7%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2736.2%27%20y%3D%2743.7%27%20width%3D%274%27%20height%3D%2732.6%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2743.6%27%20y%3D%2739.8%27%20width%3D%274%27%20height%3D%2740.4%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2751.0%27%20y%3D%2745.5%27%20width%3D%274%27%20height%3D%2729.0%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2758.4%27%20y%3D%2749.8%27%20width%3D%274%27%20height%3D%2720.4%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2765.8%27%20y%3D%2741.8%27%20width%3D%274%27%20height%3D%2736.3%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2773.2%27%20y%3D%2744.1%27%20width%3D%274%27%20height%3D%2731.8%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2780.6%27%20y%3D%2741.5%27%20width%3D%274%27%20height%3D%2737.1%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2788.0%27%20y%3D%2739.2%27%20width%3D%274%27%20height%3D%2741.6%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%2795.4%27%20y%3D%2751.3%27%20width%3D%274%27%20height%3D%2717.3%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27102.8%27%20y%3D%2745.7%27%20width%3D%274%27%20height%3D%2728.6%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27110.2%27%20y%3D%2737.8%27%20width%3D%274%27%20height%3D%2744.3%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27117.6%27%20y%3D%2738.5%27%20width%3D%274%27%20height%3D%2743.0%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27125.0%27%20y%3D%2731.0%27%20width%3D%274%27%20height%3D%2758.0%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27132.4%27%20y%3D%2735.2%27%20width%3D%274%27%20height%3D%2749.5%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27139.8%27%20y%3D%2752.4%27%20width%3D%274%27%20height%3D%2715.3%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27147.2%27%20y%3D%2739.2%27%20width%3D%274%27%20height%3D%2741.6%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27154.6%27%20y%3D%2740.2%27%20width%3D%274%27%20height%3D%2739.6%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27162.0%27%20y%3D%2735.2%27%20width%3D%274%27%20height%3D%2749.6%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27169.4%27%20y%3D%2728.9%27%20width%3D%274%27%20height%3D%2762.1%27%20rx%3D%272%27%20fill%3D%27%2300FFD1%27%2F%3E%3Crect%20x%3D%27176.8%27%20y%3D%2742.3%27%20width%3D%274%27%20height%3D%2735.4%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27184.2%27%20y%3D%2746.0%27%20width%3D%274%27%20height%3D%2727.9%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27191.6%27%20y%3D%2740.7%27%20width%3D%274%27%20height%3D%2738.5%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27199.0%27%20y%3D%2740.1%27%20width%3D%274%27%20height%3D%2739.9%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27206.4%27%20y%3D%2730.5%27%20width%3D%274%27%20height%3D%2759.0%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27213.8%27%20y%3D%2730.9%27%20width%3D%274%27%20height%3D%2758.2%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27221.2%27%20y%3D%2753.1%27%20width%3D%274%27%20height%3D%2713.7%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27228.6%27%20y%3D%2747.8%27%20width%3D%274%27%20height%3D%2724.4%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27236.0%27%20y%3D%2747.3%27%20width%3D%274%27%20height%3D%2725.5%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27243.4%27%20y%3D%2742.7%27%20width%3D%274%27%20height%3D%2734.6%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27250.8%27%20y%3D%2735.7%27%20width%3D%274%27%20height%3D%2748.6%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27258.2%27%20y%3D%2742.9%27%20width%3D%274%27%20height%3D%2734.2%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27265.6%27%20y%3D%2753.8%27%20width%3D%274%27%20height%3D%2712.4%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27273.0%27%20y%3D%2748.4%27%20width%3D%274%27%20height%3D%2723.1%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27280.4%27%20y%3D%2747.2%27%20width%3D%274%27%20height%3D%2725.7%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27287.8%27%20y%3D%2738.7%27%20width%3D%274%27%20height%3D%2742.6%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27295.2%27%20y%3D%2736.0%27%20width%3D%274%27%20height%3D%2748.0%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3Crect%20x%3D%27302.6%27%20y%3D%2748.8%27%20width%3D%274%27%20height%3D%2722.3%27%20rx%3D%272%27%20fill%3D%27%232a3b3a%27%2F%3E%3C%2Fsvg%3E" alt="Mastering"/></div>
-        <div class="tool-name">Mastering</div>
-        <div class="tool-desc">Streaming-ready masters with a free preview</div>
-      </div>
-      <div data-tool="lyric" class="tool-card" onclick="switchTool('lyric',null);setToolActive(this)">
-        <div class="tool-badge live">BETA</div>
-        <div class="tool-icon"><img src="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/lyric-video-creator.png.png" alt="Lyric Videos"/></div>
-        <div class="tool-name">Lyric Video Creator</div>
-        <div class="tool-desc">Your song and cover, timed line by line</div>
-      </div>
-      <div data-tool="art" class="tool-card active" onclick="switchTool('art',null);setToolActive(this)">
-        <div class="tool-badge live">LIVE</div>
-        <div class="tool-icon"><img src="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/cover-art-generator.png.png" alt="Cover Art"/></div>
-        <div class="tool-name">Cover Art Generator</div>
-        <div class="tool-desc">Generate label-quality artwork in seconds</div>
-      </div>
-      <div data-tool="plan" class="tool-card" onclick="switchTool('plan',null);setToolActive(this)">
-        <div class="tool-badge live">LIVE</div>
-        <div class="tool-icon"><img src="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/release-plan-generator.png.png" alt="Release Planner"/></div>
-        <div class="tool-name">Release Planner</div>
-        <div class="tool-desc">Your personalized 30-day roadmap</div>
-      </div>
-      <div data-tool="merch" class="tool-card" onclick="switchTool('merch',null);setToolActive(this)">
-        <div class="tool-badge live">LIVE</div>
-        <div class="tool-icon"><img src="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/tshirt-mockup.png.png" alt="Merch Mockups"/></div>
-        <div class="tool-name">Merch Mockups</div>
-        <div class="tool-desc">See your art on real products instantly</div>
-      </div>
-      <div data-tool="writer" class="tool-card" onclick="switchTool('writer',null);setToolActive(this)">
-        <div class="tool-badge live">LIVE</div>
-        <div class="tool-icon"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20120%20120%27%3E%3Crect%20width%3D%27120%27%20height%3D%27120%27%20fill%3D%27%230f0f1a%27%2F%3E%3Ctext%20x%3D%2712%27%20y%3D%2744%27%20font-family%3D%27Arial%27%20font-weight%3D%27700%27%20font-size%3D%2715%27%20fill%3D%27%23d8d8ea%27%3ELate%20nights%2C%3C%2Ftext%3E%3Ctext%20x%3D%2712%27%20y%3D%2766%27%20font-family%3D%27Arial%27%20font-weight%3D%27700%27%20font-size%3D%2715%27%20fill%3D%27%2300FFD1%27%3Emi%20gente%3C%2Ftext%3E%3Ctext%20x%3D%2712%27%20y%3D%2788%27%20font-family%3D%27Arial%27%20font-weight%3D%27700%27%20font-size%3D%2715%27%20fill%3D%27%23d8d8ea%27%3Estill%20here%3C%2Ftext%3E%3C%2Fsvg%3E" alt="Lyric Writer"/></div>
-        <div class="tool-name">Lyric Writer</div>
-        <div class="tool-desc">Finish the verse or hook you're stuck on</div>
-      </div>
-      <div data-tool="ads" class="tool-card" onclick="switchTool('ads',null);setToolActive(this)">
-        <div class="tool-badge live">NEW</div>
-        <div class="tool-icon"><img src="https://raw.githubusercontent.com/studiosoundai/studiosound-ai/main/ad-generator.png.png" alt="Ad Generator"/></div>
-        <div class="tool-name">Ad Generator</div>
-        <div class="tool-desc">Instagram, TikTok and YouTube ads, ready to run</div>
+    <!-- Phones: shown above an open tool while the home screen steps aside -->
+    <button type="button" class="tool-back" id="tool-back" onclick="ssHomeView()"><i class="ti ti-arrow-left"></i><span>Home</span></button>
+
+    <!-- FREE TOOLS: the six utilities on one page -->
+    <div id="tool-free" class="hidden">
+      <div class="gen-panel">
+        <div class="gen-title">Free Tools</div>
+        <div class="gen-sub">Quick fixes for release day. Free on every plan.</div>
+        <div class="door-grid free-grid">
+          <button type="button" class="door" onclick="switchTool('resize',null)"><i class="ti ti-crop"></i><b>Cover Resizer</b><small>Make any cover 3000 x 3000 for streaming</small></button>
+          <button type="button" class="door" onclick="switchTool('audio',null)"><i class="ti ti-file-music"></i><b>MP3 to WAV</b><small>The file type distributors ask for</small></button>
+          <button type="button" class="door" onclick="switchTool('trim',null)"><i class="ti ti-cut"></i><b>Audio Trimmer</b><small>Cut a clip or a preview</small></button>
+          <button type="button" class="door" onclick="switchTool('split',null)"><i class="ti ti-users"></i><b>Split Sheet</b><small>Who owns what, signed and saved</small></button>
+          <button type="button" class="door" onclick="switchTool('meta',null)"><i class="ti ti-tags"></i><b>Metadata Formatter</b><small>Titles and credits the way stores want them</small></button>
+          <button type="button" class="door" onclick="switchTool('check',null)"><i class="ti ti-checklist"></i><b>Release Checklist</b><small>Everything to do before you drop</small></button>
+        </div>
       </div>
     </div>
 
-    <!-- Phones: shown above an open tool while the home screen steps aside -->
-    <button type="button" class="tool-back" id="tool-back" onclick="ssHome()"><i class="ti ti-arrow-left"></i><span>All tools</span></button>
-
     <!-- COVER ART TOOL -->
-    <div id="tool-art">
+    <div id="tool-art" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">🎨 Cover Art Generator</div>
+          <div class="gen-title"><i class="ti ti-disc"></i> Cover Art Generator</div>
           <div class="gen-sub">Describe your vision — the more detail, the better the result. We generate two unique versions so you can pick your favorite.</div>
           <div class="form-group">
             <label class="form-label">Song or Project Title <span style="color:var(--L-ink,var(--neon));">*</span></label>
@@ -798,6 +773,23 @@ body{overflow:auto;height:auto;}
               Include the title as text on the artwork
             </label>
           </div>
+          <div class="form-group">
+            <label class="form-label">Describe Your Vision <span style="color:var(--L-ink,var(--neon));">*</span></label>
+            <textarea class="form-textarea" id="art-prompt" placeholder="Tell the AI exactly what you want to see. Example: A dark hooded figure standing alone under a flickering streetlight in the rain. Blue and purple neon reflections on wet pavement. Cinematic, dramatic, no text."></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Add Your Photo (optional)</label>
+            <div class="img-upload-row">
+              <div class="img-upload-btn" onclick="document.getElementById('art-img-upload').click()">
+                <i class="ti ti-photo-plus"></i> Add Image
+              </div>
+              <div id="art-img-thumbs" style="display:flex;gap:4px;"></div>
+              <span id="art-img-remove" onclick="event.stopPropagation();clearArtUpload('art-img-upload','art-img-thumbs','art-img-remove')" style="display:none;color:var(--L-red,#ff9b9b);font-size:12px;font-weight:800;cursor:pointer;padding:4px 8px;border:0.5px solid #ff6b6b55;border-radius:6px;">✕ Remove</span>
+              <div class="img-upload-hint">Upload a photo of yourself — AI will incorporate you into the cover art</div>
+              <input type="file" id="art-img-upload" accept="image/*" multiple style="display:none;" onchange="previewMulti(this,'art-img-thumbs','art-img-remove')"/>
+            </div>
+          </div>
+          <details class="lv-fold"><summary><i class="ti ti-palette"></i> Style it <span>optional · name on cover, colors, genre, mood, sticker, inspiration</span></summary>
           <div class="form-row">
             <div class="form-group">
               <label class="form-label">Artist Name on Cover (optional)</label>
@@ -840,22 +832,6 @@ body{overflow:auto;height:auto;}
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label">Describe Your Vision <span style="color:var(--L-ink,var(--neon));">*</span></label>
-            <textarea class="form-textarea" id="art-prompt" placeholder="Tell the AI exactly what you want to see. Example: A dark hooded figure standing alone under a flickering streetlight in the rain. Blue and purple neon reflections on wet pavement. Cinematic, dramatic, no text."></textarea>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Add Your Photo (optional)</label>
-            <div class="img-upload-row">
-              <div class="img-upload-btn" onclick="document.getElementById('art-img-upload').click()">
-                <i class="ti ti-photo-plus"></i> Add Image
-              </div>
-              <div id="art-img-thumbs" style="display:flex;gap:4px;"></div>
-              <span id="art-img-remove" onclick="event.stopPropagation();clearArtUpload('art-img-upload','art-img-thumbs','art-img-remove')" style="display:none;color:var(--L-red,#ff9b9b);font-size:12px;font-weight:800;cursor:pointer;padding:4px 8px;border:0.5px solid #ff6b6b55;border-radius:6px;">✕ Remove</span>
-              <div class="img-upload-hint">Upload a photo of yourself — AI will incorporate you into the cover art</div>
-              <input type="file" id="art-img-upload" accept="image/*" multiple style="display:none;" onchange="previewMulti(this,'art-img-thumbs','art-img-remove')"/>
-            </div>
-          </div>
-          <div class="form-group">
             <label class="form-label">Inspiration Cover (optional)</label>
             <div class="img-upload-row">
               <div class="img-upload-btn" onclick="document.getElementById('art-insp-upload').click()">
@@ -867,7 +843,8 @@ body{overflow:auto;height:auto;}
               <input type="file" id="art-insp-upload" accept="image/*" multiple style="display:none;" onchange="previewMulti(this,'art-insp-thumbs','art-insp-remove')"/>
             </div>
           </div>
-          <button class="gen-btn" id="art-btn" onclick="generateArt()"><i class="ti ti-sparkles"></i> Generate — 2 Unique Versions</button>
+          </details>
+          <button class="gen-btn" id="art-btn" onclick="generateArt()"><i class="ti ti-sparkles"></i> Make My Cover</button>
         </div>
 
         <!-- RESULT PANEL -->
@@ -940,17 +917,22 @@ body{overflow:auto;height:auto;}
     <div id="tool-plan" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">🚀 Release Plan Generator</div>
+          <div class="gen-title"><i class="ti ti-rocket"></i> Release Plan Generator</div>
           <div class="gen-sub">Tell us about your project and we'll build a personalized 30-day release strategy.</div>
           <div class="form-group">
             <label class="form-label">Project Name <span style="color:var(--L-ink,var(--neon));">*</span></label>
             <input class="form-input" id="plan-name" placeholder="e.g. Midnight Static EP"/>
           </div>
+          <div class="form-group">
+            <label class="form-label">Release Date <span style="color:var(--L-ink,var(--neon));">*</span></label>
+            <input class="form-input" id="plan-date" type="date"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Anything else? <span style="color:var(--L-dim2,#5a5a72);font-weight:600;">optional: what's special about this song, your followers, past releases</span></label>
+            <textarea class="form-textarea" id="plan-details" placeholder="Describe your project. Example: I am dropping a 6-track EP. I have about 2,000 followers on Instagram and 500 on TikTok. I want to drop a single 2 weeks before the EP. My budget is around $200."></textarea>
+          </div>
+          <details class="lv-fold" id="plan-about"><summary><i class="ti ti-user"></i> About you <span id="plan-about-sub">saved for next time</span></summary>
           <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Release Date <span style="color:var(--L-ink,var(--neon));">*</span></label>
-              <input class="form-input" id="plan-date" type="date"/>
-            </div>
             <div class="form-group">
               <label class="form-label">Genre</label>
               <select class="form-select" id="plan-genre">
@@ -964,6 +946,7 @@ body{overflow:auto;height:auto;}
                 <option>Lo-Fi</option>
               </select>
             </div>
+            <div class="form-group"></div>
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -992,11 +975,8 @@ body{overflow:auto;height:auto;}
             <label class="form-label">Promo Budget</label>
             <input class="form-input" id="plan-budget" placeholder="e.g. $200"/>
           </div>
-          <div class="form-group">
-            <label class="form-label">Tell us about your project <span style="color:var(--L-ink,var(--neon));">*</span></label>
-            <textarea class="form-textarea" id="plan-details" placeholder="Describe your project. Example: I am dropping a 6-track EP. I have about 2,000 followers on Instagram and 500 on TikTok. I want to drop a single 2 weeks before the EP. My budget is around $200."></textarea>
-          </div>
-          <button class="gen-btn" id="plan-btn" onclick="generatePlan()"><i class="ti ti-sparkles"></i> Generate My Release Plan</button>
+          </details>
+          <button class="gen-btn" id="plan-btn" onclick="generatePlan()"><i class="ti ti-sparkles"></i> Make My Release Plan</button>
         </div>
         <div class="gen-panel">
           <div class="gen-title">Your 30-Day Plan</div>
@@ -1040,7 +1020,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-merch" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">👕 Merch Mockup Studio</div>
+          <div class="gen-title"><i class="ti ti-shirt"></i> Merch Mockup Studio</div>
           <div class="gen-sub">Upload your design, describe what you want, and get a real AI generated mockup instantly.</div>
           <div class="form-group">
             <label class="form-label">Upload Your Design or Cover Art <span style="color:var(--L-ink,var(--neon));">*</span></label>
@@ -1128,7 +1108,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-resize" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">📐 Cover Art Resizer</div>
+          <div class="gen-title"><i class="ti ti-crop"></i> Cover Art Resizer</div>
           <div class="gen-sub">Got artwork from somewhere else? Resize it to the official 3000×3000 JPEG that Spotify, Apple Music, and every distributor require.</div>
           <div class="form-group">
             <label class="form-label">Upload Your Artwork</label>
@@ -1160,7 +1140,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-audio" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">🎧 MP3 → WAV Converter</div>
+          <div class="gen-title"><i class="ti ti-file-music"></i> MP3 → WAV Converter</div>
           <div class="gen-sub">Distributors want WAV. Convert your MP3 (or M4A) to studio-standard 16-bit / 44.1kHz WAV — right here, nothing gets uploaded to any server.</div>
           <div class="form-group">
             <label class="form-label">Upload Your Audio</label>
@@ -1189,7 +1169,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-trim" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">✂️ Audio Trimmer</div>
+          <div class="gen-title"><i class="ti ti-cut"></i> Audio Trimmer</div>
           <div class="gen-sub">Cut the perfect preview clip — for TikTok sounds, Spotify Canvas timing, snippet teasers, or beat previews. Runs on your device.</div>
           <div class="form-group">
             <label class="form-label">Upload Your Audio</label>
@@ -1230,7 +1210,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-meta" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">📋 Metadata & Credits Formatter</div>
+          <div class="gen-title"><i class="ti ti-tags"></i> Metadata & Credits Formatter</div>
           <div class="gen-sub">Distributors reject uploads over bad metadata every day. Fill this once, paste it anywhere, upload clean the first time.</div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">Artist Name (as on DSP's) <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="md-artist" placeholder="Exact DSP spelling"/></div>
@@ -1271,7 +1251,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-split" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">🤝 Split Sheet Generator</div>
+          <div class="gen-title"><i class="ti ti-users"></i> Split Sheet Generator</div>
           <div class="gen-sub">Agree on the splits BEFORE the song blows up. Print it, everybody signs, no fights later.</div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">Song Title <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="sp-title" placeholder="Song name"/></div>
@@ -1296,7 +1276,7 @@ body{overflow:auto;height:auto;}
     <!-- RELEASE CHECKLIST -->
     <div id="tool-check" class="hidden">
       <div class="gen-panel" style="margin-bottom:16px;">
-        <div class="gen-title">✅ Release Checklist</div>
+        <div class="gen-title"><i class="ti ti-checklist"></i> Release Checklist</div>
         <div class="gen-sub">Every box an independent artist needs to tick, from 4 weeks out to release week. Check them off here or print it for the studio wall.</div>
         <div id="check-list"></div>
         <button class="gen-btn" style="margin-top:14px;" onclick="printChecklist()"><i class="ti ti-printer"></i> Print Checklist</button>
@@ -1308,7 +1288,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-master" class="hidden">
       <div class="generator" style="align-items:start;">
         <div class="gen-panel">
-          <div class="gen-title">🎚️ Mastering</div>
+          <div class="gen-title"><i class="ti ti-adjustments-horizontal"></i> Mastering</div>
           <div class="gen-sub">Upload your final mix and get a loud, clean, streaming-ready master. Hear a free before/after preview first; download the full WAV when it sounds right.</div>
 
           <div class="ad-step">1 · YOUR MIX</div>
@@ -1380,18 +1360,18 @@ body{overflow:auto;height:auto;}
     <!-- SONG REPORT CARD -->
     <div id="tool-report" class="hidden">
       <div class="gen-panel rw-panel rw-gate" id="rw-panel" style="display:none;">
-        <div class="gen-title">📡 Release alerts &amp; weekly numbers</div>
+        <div class="gen-title"><i class="ti ti-bell"></i> Release alerts &amp; weekly numbers</div>
         <div id="rw-body"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
         <div class="error-msg" id="rw-error"></div>
       </div>
       <div class="gen-panel rw-panel" id="yt-panel" style="display:none;">
-        <div class="gen-title">▶️ Your YouTube Studio numbers</div>
+        <div class="gen-title"><i class="ti ti-brand-youtube"></i> Your YouTube Studio numbers</div>
         <div id="yt-body"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
         <div class="error-msg" id="yt-error"></div>
       </div>
       <div class="generator" style="align-items:start;">
         <div class="gen-panel">
-          <div class="gen-title">📊 Song Report Card</div>
+          <div class="gen-title"><i class="ti ti-report-analytics"></i> Song Report Card</div>
           <div class="gen-sub">How is your song really doing? Add screenshots of your stats (Spotify, Apple, your distributor) and get it in plain words: what's working, what's slowing down, where it's hitting, and your next move. If your socials or YouTube are connected in the Workspace, those numbers come in on their own.</div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">Song title <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="rc-title" placeholder="The song you want a report on"/></div>
@@ -1436,7 +1416,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-ads" class="hidden">
       <div class="generator" style="align-items:start;">
         <div class="gen-panel">
-          <div class="gen-title">📣 Ad Generator</div>
+          <div class="gen-title"><i class="ti ti-speakerphone"></i> Ad Generator</div>
           <div class="gen-sub">Fill this in once and get a ready-to-run ad kit for your song. You run it from your own ad account, so you stay in control of every dollar.</div>
           <div class="ad-platforms" id="ad-platforms">
             <button type="button" class="ad-plat active" data-p="meta" onclick="adSetPlatform('meta')"><i class="ti ti-brand-instagram"></i> Instagram &amp; Facebook</button>
@@ -1574,7 +1554,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-forecast" class="hidden">
       <div class="generator" style="align-items:start;">
         <div class="gen-panel">
-          <div class="gen-title">📈 Earnings Forecast</div>
+          <div class="gen-title"><i class="ti ti-chart-line"></i> Earnings Forecast</div>
           <div class="gen-sub">Bring in your earnings three ways: upload your distributor's CSV (most accurate), screenshot your earnings page, or type the months in. See where your income is heading over 1, 3, and 5 years, and what moves change the curve.</div>
           <div class="form-group">
             <label class="form-label">Upload Royalty Report (CSV / Excel)</label>
@@ -1644,7 +1624,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-writer" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">✍️ Lyric Writer</div>
+          <div class="gen-title"><i class="ti ti-pencil"></i> Lyric Writer</div>
           <div class="gen-sub">Tell us what the song is about — get lyrics that actually sound like your genre. Then send them straight to the Lyric Video maker.</div>
           <div class="form-group">
             <label class="form-label">What's the song about? <span style="color:var(--L-ink,var(--neon));">*</span></label>
@@ -1712,7 +1692,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-lyric" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">🎬 Lyric Video Creator <span style="color:var(--L-ink,var(--neon));font-size:10px;font-weight:800;">BETA</span></div>
+          <div class="gen-title"><i class="ti ti-video"></i> Lyric Video Creator</div>
           <div class="gen-sub">Drop your song, hit Auto-Lyrics, add your cover — that's the whole job. Vertical for TikTok, Reels and Shorts, or wide for a full YouTube video.</div>
           <div class="form-group">
             <label class="form-label">1. Upload Your Song <span style="color:var(--L-ink,var(--neon));">*</span></label>
@@ -1722,17 +1702,20 @@ body{overflow:auto;height:auto;}
             </div>
           </div>
           <div class="form-group">
-            <button class="result-btn primary" style="width:100%;padding:11px;" onclick="lvAutoLyrics()"><i class="ti ti-wand"></i> ✨ Auto-Lyrics — AI pulls lyrics + timing from your song</button>
+            <button class="result-btn primary" style="width:100%;padding:11px;" onclick="lvAutoLyrics()"><i class="ti ti-wand"></i> Auto-Lyrics — AI pulls lyrics + timing from your song</button>
             <div id="lv-auto-status" style="color:var(--muted);font-size:11px;margin-top:6px;"></div>
           </div>
           <div class="form-group">
-            <label class="form-label">2. Background <span style="color:var(--L-ink,var(--neon));">*</span> <span style="color:var(--L-dim2,#5a5a72);font-weight:600;">— cover art, your own footage, or b-roll</span></label>
-            <div style="border:1px dashed var(--border);border-radius:8px;padding:14px;text-align:center;cursor:pointer;background:var(--L-field,#0f0f1a);" onclick="document.getElementById('lv-bg').click()">
-              <div id="lv-bg-label" style="color:var(--L-text,#fff);font-size:12px;font-weight:600;">Upload your cover art or a video clip</div>
-              <input type="file" id="lv-bg" accept="image/*,video/*" style="display:none;" onchange="lvLoadBg(this)"/>
+            <label class="form-label">2. Pick a background <span style="color:var(--L-ink,var(--neon));">*</span></label>
+            <div class="lv-choices" role="group" aria-label="Background">
+              <button type="button" class="door lv-choice" data-bg="cover" onclick="lvChoose('cover')"><i class="ti ti-disc"></i><b>Use My Cover</b><small>Your latest cover, or upload one</small></button>
+              <button type="button" class="door lv-choice" data-bg="video" onclick="lvChoose('video')"><i class="ti ti-upload"></i><b>Upload My Video</b><small>A clip that loops behind your lyrics</small></button>
+              <button type="button" class="door lv-choice lv-lib-choice" data-bg="library" onclick="lvChoose('library')" style="display:none;"><i class="ti ti-movie"></i><b>Pick From The Library</b><small>City nights, smoke, crowds and more</small></button>
             </div>
+            <div id="lv-bg-label" class="lv-bg-label">No background yet</div>
+            <input type="file" id="lv-bg" accept="image/*,video/*" style="display:none;" onchange="lvLoadBg(this)"/>
             <div id="lv-broll" style="display:none;margin-top:8px;">
-              <button type="button" class="result-btn" style="width:100%;" onclick="lvBrollToggle()"><i class="ti ti-movie"></i> 🎬 Find b-roll or make your own clip</button>
+
               <div id="lv-broll-panel" style="display:none;margin-top:8px;padding:10px;border:0.5px solid var(--border);border-radius:10px;background:var(--L-field,#0f0f1a);">
                 <div style="display:flex;gap:6px;"><input class="form-input" id="lv-broll-q" placeholder="city at night, ocean, smoke, crowd…" onkeydown="if(event.key==='Enter')lvBrollSearch()" style="flex:1;"/><button type="button" class="result-btn primary" onclick="lvBrollSearch()">Search</button></div>
                 <div id="lv-broll-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;max-height:300px;overflow:auto;"></div>
@@ -1747,9 +1730,10 @@ body{overflow:auto;height:auto;}
           </div>
           <div class="form-group">
             <label class="form-label">3. Your Lyrics <span style="color:var(--L-ink,var(--neon));">*</span> <span style="color:var(--L-dim2,#5a5a72);font-weight:600;">— fills itself, you just review</span></label>
-            <textarea class="form-textarea" id="lv-lyrics" style="min-height:120px;" placeholder="These fill in automatically:&#10;✨ Auto-Lyrics pulls them from your song, or&#10;✍️ the Lyric Writer sends them here.&#10;(You can also paste your own — one line per line.)"></textarea>
+            <textarea class="form-textarea" id="lv-lyrics" style="min-height:120px;" placeholder="These fill in automatically:&#10;Auto-Lyrics pulls them from your song, or&#10;the Lyric Writer sends them here.&#10;(You can also paste your own — one line per line.)"></textarea>
             <div style="color:var(--muted);font-size:11px;margin-top:6px;">No lyrics yet? <a onclick="switchTool('writer',null)" style="color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;">Let the AI write them →</a></div>
           </div>
+          <details class="lv-fold"><summary><i class="ti ti-palette"></i> Style it <span>optional · font, colors, motion</span></summary>
           <div class="form-row">
             <div class="form-group">
               <label class="form-label">Background Style</label>
@@ -1861,12 +1845,14 @@ body{overflow:auto;height:auto;}
               </select>
             </div>
           </div>
+          </details>
           <div class="form-group">
             <label class="form-label">Title (shown at bottom)</label>
             <input class="form-input" id="lv-title" placeholder="Song — Artist" onchange="lvRefresh()"/>
           </div>
+          <details class="lv-fold"><summary><i class="ti ti-metronome"></i> Time it by hand <span>only if you pasted your own lyrics</span></summary>
           <div class="form-group">
-            <label class="form-label">4. Manual Sync <span style="color:var(--L-dim2,#5a5a72);font-weight:600;">— SKIP if you used Auto-Lyrics (already timed)</span></label>
+            
             <div style="color:var(--muted);font-size:11px;line-height:1.6;margin-bottom:8px;">Only for pasted lyrics: hit <strong style="color:var(--L-text,#fff);">Start Sync</strong>, tap (or spacebar) as each line should appear. Skip entirely and lines spread evenly.</div>
             <div class="result-actions">
               <button class="result-btn" id="lv-sync-btn" onclick="lvStartSync()"><i class="ti ti-metronome"></i> Start Sync</button>
@@ -1875,6 +1861,7 @@ body{overflow:auto;height:auto;}
             <button class="gen-btn" id="lv-tap" onclick="lvTap()" style="display:none;margin-top:10px;font-size:16px;padding:18px;">TAP — next line</button>
             <div id="lv-sync-status" style="color:var(--muted);font-size:11px;margin-top:8px;"></div>
           </div>
+          </details>
           <div class="form-group">
             <label class="form-label">Video Shape</label>
             <select class="form-select" id="lv-shape" onchange="lvSetShape()">
@@ -1921,7 +1908,7 @@ body{overflow:auto;height:auto;}
     <!-- MY ASSETS -->
     <div id="tool-assets" class="hidden">
       <div class="gen-panel" style="margin-bottom:16px;">
-        <div class="gen-title">📁 My Assets</div>
+        <div class="gen-title"><i class="ti ti-folder"></i> My Assets</div>
         <div class="gen-sub">Everything you've generated, saved automatically to your account.</div>
         <div class="recent-grid" id="assets-grid" style="grid-template-columns:repeat(4,1fr);">
           <p style="color:var(--muted);font-size:12px;">Loading your assets...</p>
@@ -1933,7 +1920,7 @@ body{overflow:auto;height:auto;}
     <!-- CLIPPER (pilot: team only) -->
     <div id="tool-clipper" class="hidden">
       <div class="gen-panel" style="max-width:1100px;margin-bottom:16px;">
-        <div class="gen-title">✂️ Clipper</div>
+        <div class="gen-title"><i class="ti ti-scissors"></i> Clipper</div>
         <div class="gen-sub">Drop a music video, interview or live set. Clipper finds the best moments and cuts them into vertical clips with subtitles and a hook, ready for TikTok, Reels and Shorts. Your video stays on this computer; only its sound is sent to be transcribed.</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:6px;">
           <label class="form-label" style="grid-column:1/-1;">Video (MP4, MOV or WebM, up to 30 minutes)
@@ -1981,7 +1968,7 @@ body{overflow:auto;height:auto;}
     <!-- CHANNEL AUDIT (everyone) -->
     <div id="tool-audit" class="hidden">
       <div class="gen-panel" style="max-width:1000px;margin-bottom:16px;">
-        <div class="gen-title"><i class="ti ti-brand-youtube"></i> Channel Audit</div>
+        <div class="gen-title"><i class="ti ti-brand-youtube"></i> YouTube Channel Audit</div>
         <div class="gen-sub">Any YouTube channel, yours or one you manage. Dev checks your last 50 videos, compares you with similar channels that are growing, rewrites your weakest titles and builds a 30-day YouTube plan. Public data only: nothing on the channel changes.</div>
         <form id="ya-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;" autocomplete="off">
           <input class="form-input" id="ya-in" placeholder="youtube.com/@yourchannel" style="flex:1;min-width:220px;" aria-label="YouTube channel link or @handle">
@@ -1995,7 +1982,7 @@ body{overflow:auto;height:auto;}
     <!-- WEEKLY NEWS (back office) -->
     <div id="tool-news" class="hidden">
       <div class="gen-panel" style="max-width:1100px;margin-bottom:16px;">
-        <div class="gen-title">📰 StudioSound Weekly</div>
+        <div class="gen-title"><i class="ti ti-news"></i> StudioSound Weekly</div>
         <div class="gen-sub">The crew's weekly music news for every StudioSound account and newsletter subscriber. Written Monday, previewed to the team, sent Tuesday 11am New York unless you hold it. Readers can unsubscribe with one click.</div>
         <div id="nw-body" style="margin-top:10px;"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
       </div>
@@ -2003,7 +1990,7 @@ body{overflow:auto;height:auto;}
     <!-- CAMPAIGN BOARD (team only) -->
     <div id="tool-campaigns" class="hidden">
       <div class="gen-panel" style="max-width:1100px;margin-bottom:16px;">
-        <div class="gen-title">🗓️ Campaign Board</div>
+        <div class="gen-title"><i class="ti ti-calendar-event"></i> Campaign Board</div>
         <div class="gen-sub">Plan clips onto your pages, approve each brand’s week, send the day’s clips to the phones, and log every post with its link. People post in the apps; nothing here posts by itself.</div>
         <div class="mg-strip" id="cb-tabs" style="margin:6px 0 12px;">
           <button type="button" data-tab="today" class="on">Today</button><button type="button" data-tab="week">Week</button><button type="button" data-tab="plan">Plan posts</button><button type="button" data-tab="camps">Campaigns</button>
@@ -2013,7 +2000,7 @@ body{overflow:auto;height:auto;}
     </div>
     <div id="tool-settings" class="hidden">
       <div class="gen-panel" style="max-width:520px;margin-bottom:16px;">
-        <div class="gen-title">⚙️ Account Settings</div>
+        <div class="gen-title"><i class="ti ti-settings"></i> Account Settings</div>
         <div class="gen-sub">Manage your StudioSound.ai account.</div>
         <div class="form-group">
           <label class="form-label">Email</label>
@@ -2030,7 +2017,7 @@ body{overflow:auto;height:auto;}
         <div style="color:var(--muted);font-size:11px;margin-top:10px;" id="settings-msg"></div>
       </div>
       <div class="gen-panel" style="max-width:720px;margin-bottom:16px;display:none;" id="pb-panel">
-        <div class="gen-title">📱 Phone Bridge</div>
+        <div class="gen-title"><i class="ti ti-device-mobile"></i> Phone Bridge</div>
         <div class="gen-sub">Sends finished clips to the phones in your CXT box. Each clip lands in the phone’s gallery with the caption copied, ready for someone to post in the app with a trending sound. It never posts by itself.</div>
         <div id="pb-status" style="font-size:12.5px;color:var(--muted);">Loading…</div>
         <div class="result-actions" style="margin-top:10px;">
@@ -2042,7 +2029,7 @@ body{overflow:auto;height:auto;}
         <div id="pb-jobs" style="margin-top:12px;"></div>
       </div>
       <div class="gen-panel" style="max-width:720px;margin-bottom:16px;" id="mg-panel">
-        <div class="gen-title">👥 Managers</div>
+        <div class="gen-title"><i class="ti ti-users-group"></i> Managers</div>
         <div class="gen-sub">Let your manager work in your account with their own login. They can use every tool and see your saved work, on your plan and your monthly limits. They can't see billing or change your plan, and you can remove them anytime.</div>
         <div id="mg-mine"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
         <div class="error-msg" id="mg-error"></div>
@@ -2064,7 +2051,7 @@ body{overflow:auto;height:auto;}
         <div id="am-months" style="margin-top:12px;font-size:12px;color:var(--muted);"></div>
       </div>
       <div class="gen-panel" style="max-width:720px;margin-bottom:16px;">
-        <div class="gen-title">🛠️ Staff</div>
+        <div class="gen-title"><i class="ti ti-tool"></i> Staff</div>
         <div class="gen-sub">Add engineers, staff or artists you want to comp. They get Premium and early access to new tools (like Mastering before launch). It works even if they haven't signed up yet: they're upgraded the moment they create an account with that email.</div>
         <div class="tm-add">
           <input class="form-input" id="tm-email" type="email" placeholder="Their email, e.g. engineer@gmail.com" autocomplete="off" onkeydown="if(event.key==='Enter')tmAdd()"/>
@@ -2172,9 +2159,10 @@ sbAuth.auth.getSession().then(async ({ data }) => {
   // first name, else the artist name or the Google account's name, before the generic fallback
   const first = meta.first_name || String(meta.artist_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] || 'Artist';
   document.getElementById('user-name').textContent = first + (meta.last_name ? ' ' + meta.last_name.charAt(0) + '.' : '');
+  try { ssProfileFill(); } catch (e) {}
   document.getElementById('welcome-title').innerHTML = first === 'Artist'
-    ? 'Welcome back 👋 <button type="button" id="ss-add-name" style="font:inherit;font-size:12px;font-weight:700;color:var(--L-ink,var(--neon));background:none;border:0.5px solid var(--neon);border-radius:20px;padding:4px 10px;cursor:pointer;vertical-align:middle;">Add your name</button>'
-    : 'Welcome back, <span>' + first.replace(/[<>&"]/g, '') + '</span> 👋';
+    ? 'Welcome back <button type="button" id="ss-add-name" style="font:inherit;font-size:12px;font-weight:700;color:var(--L-ink,var(--neon));background:none;border:0.5px solid var(--neon);border-radius:20px;padding:4px 10px;cursor:pointer;vertical-align:middle;">Add your name</button>'
+    : 'Welcome back, <span>' + first.replace(/[<>&"]/g, '') + '</span>';
   const addName = document.getElementById('ss-add-name');
   if (addName) addName.onclick = () => {
     const t = document.getElementById('welcome-title');
@@ -2186,7 +2174,7 @@ sbAuth.auth.getSession().then(async ({ data }) => {
       if (!v) return;
       const { error } = await sbAuth.auth.updateUser({ data: { first_name: v.split(' ')[0], artist_name: v } });
       const shown = v.split(' ')[0].replace(/[<>&"]/g, '');
-      t.innerHTML = error ? 'Welcome back 👋' : 'Welcome back, <span>' + shown + '</span> 👋';
+      t.innerHTML = error ? 'Welcome back' : 'Welcome back, <span>' + shown + '</span>';
       if (!error) document.getElementById('user-name').textContent = shown;
     };
   };
@@ -2980,8 +2968,9 @@ function switchTool(tool, sidebarBtn) {
   if (tool === 'news' && typeof nwOpen === 'function') nwOpen();
   if (tool === 'audit' && typeof yaOpen === 'function') yaOpen();
   document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c.dataset.tool === tool));
-  const titles = {art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff', campaigns:'Campaign Board', clipper:'Clipper', audit:'Channel Audit', news:'StudioSound Weekly', workspace:'Studio Sound Artist Workspace'};
+  const titles = {free:'Free Tools', art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff', campaigns:'Campaign Board', clipper:'Clipper', audit:'YouTube Channel Audit', news:'StudioSound Weekly', workspace:'Studio Sound Artist Workspace'};
   document.getElementById('topbar-title').textContent = titles[tool] || 'Dashboard';
+  document.querySelectorAll('.ss-home-item').forEach(h => h.classList.remove('active'));
   if(tool === 'workspace') { if (prevTool && prevTool !== 'workspace') wsPrevTool = prevTool; wsSetMode(true); wsOpen(); } else {  wsSetMode(false); wsClose(); }
   if(tool === 'assets') showAssetsPanel();
   if(tool === 'settings') fillSettings();
@@ -3022,6 +3011,7 @@ function switchTool(tool, sidebarBtn) {
     document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
     sidebarBtn.classList.add('active');
   }
+  try { ssProfileFill(); } catch (e) {}
   if (tool !== 'workspace' && window.__ssReady) ssFocusTool(tool);
 }
 
@@ -3048,6 +3038,67 @@ function ssHome() {
 }
 window.addEventListener('resize', () => { if (!ssPhone()) document.body.classList.remove('tool-focus'); });
 
+// Home: the question, the ask box and the four big buttons; no tool open under it
+function ssHomeView(btn) {
+  window.__ssTool = null;
+  document.querySelectorAll('[id^="tool-"]').forEach(t => t.classList.add('hidden'));
+  wsSetMode(false); wsClose();
+  document.getElementById('topbar-title').textContent = 'Home';
+  document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
+  const h = btn || document.querySelector('.ss-home-item'); if (h) h.classList.add('active');
+  closeSidebar(); ssHome();
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+}
+// The four doors: open the tool, or "See my numbers" = the Song Report Card when the artist has it, else the forecast
+function ssDoor(which) {
+  const rcOn = [...document.querySelectorAll('.rc-gate')].some(e => e.style.display !== 'none');
+  const tool = which === 'numbers' ? (rcOn ? 'report' : 'forecast') : which;
+  const side = [...document.querySelectorAll('.sidebar-item')].find(b => (b.getAttribute('onclick') || '').includes("switchTool('" + tool + "'"));
+  switchTool(tool, side || null);
+}
+// Ask once, fill in everywhere: artist name, handle, genre, city and career stage live on the account and
+// pre-fill every tool's form (only empty fields, so nothing the artist typed gets replaced). Editing any of them saves it back.
+const SS_PROFILE = {
+  artist_name: ['plan-artist', 'art-artist', 'ad-artist', 'md-artist', 'rc-artist', 'wsi-name'],
+  ig_handle: ['plan-handle', 'ad-handle', 'wsi-handle'],
+  genre: ['plan-genre', 'art-genre', 'ad-genre', 'fc-genre', 'lw-genre', 'md-genre'],
+  city: ['plan-city', 'ad-city', 'fc-city'],
+  stage: ['plan-stage']
+};
+function ssMg() { try { return mgActing; } catch (e) { return null; } }
+function ssProfileMeta() { try { return (!ssMg() && currentUser && currentUser.user_metadata) || {}; } catch (e) { return {}; } }
+function ssSetField(el, v) {
+  if (!el || !v || (el.value && el.tagName !== 'SELECT')) return;
+  if (el.tagName === 'SELECT') {
+    if (el.dataset.ssTouched) return;
+    const want = String(v).toLowerCase(), opt = [...el.options].find(o => (o.value || o.text).toLowerCase() === want || o.text.toLowerCase() === want);
+    if (opt) el.value = opt.value || opt.text;
+  } else el.value = v;
+}
+function ssProfileFill() {
+  const m = ssProfileMeta();
+  for (const [key, ids] of Object.entries(SS_PROFILE)) for (const id of ids) ssSetField(document.getElementById(id), m[key]);
+  const a = document.getElementById('plan-about'), sub = document.getElementById('plan-about-sub');
+  if (a) {
+    const ready = ['plan-artist', 'plan-handle', 'plan-city'].every(id => (document.getElementById(id) || {}).value);
+    if (!ready) a.open = true;
+    if (sub) sub.textContent = ready ? 'filled in from your account · tap to change' : 'fill this in once, we save it for next time';
+  }
+}
+let ssProfileTimer = 0;
+function ssProfileSave(key, value) {
+  value = String(value || '').trim().slice(0, 80);
+  if (!value || ssMg() || !currentUser) return;
+  const m = currentUser.user_metadata || (currentUser.user_metadata = {});
+  if (m[key] === value) return;
+  m[key] = value;
+  clearTimeout(ssProfileTimer);
+  ssProfileTimer = setTimeout(() => { const d = {}; for (const k of Object.keys(SS_PROFILE)) if (m[k]) d[k] = m[k]; sbAuth.auth.updateUser({ data: d }).catch(() => {}); }, 800);
+}
+document.addEventListener('change', e => {
+  const id = e.target && e.target.id; if (!id) return;
+  for (const [key, ids] of Object.entries(SS_PROFILE)) if (ids.includes(id)) { if (e.target.tagName === 'SELECT') e.target.dataset.ssTouched = '1'; ssProfileSave(key, e.target.value); }
+});
 function setToolActive(el) {
   document.querySelectorAll('.tool-card').forEach(c => c.classList.remove('active'));
   if (el) el.classList.add('active');
@@ -3446,10 +3497,10 @@ async function generatePlan() {
   const artistHandle = document.getElementById('plan-handle').value.trim();
   const budget = document.getElementById('plan-budget').value.trim();
   if(!name) { alert('Please enter your project name'); return; }
-  if(!artistName) { alert('Please enter your artist name exactly as it appears on Spotify/Apple'); return; }
-  if(!artistHandle) { alert('Please enter your social handle (like @yourname) so we research the right artist'); return; }
+  if(!artistName) { const f=document.getElementById('plan-about'); if(f) f.open=true; alert('Please enter your artist name exactly as it appears on Spotify/Apple'); return; }
+  if(!artistHandle) { const f=document.getElementById('plan-about'); if(f) f.open=true; alert('Please enter your social handle (like @yourname) so we research the right artist'); return; }
   if(!date) { alert('Please enter your release date'); return; }
-  if(!details) { alert('Please tell us more about your project'); return; }
+
 
   document.getElementById('plan-placeholder').style.display = 'none';
   document.getElementById('plan-result').classList.remove('show');
@@ -4706,6 +4757,7 @@ function rcRender(saved) {
     '<div class="rc-move"><div class="n">' + (i + 1) + '</div><div><p>' + rcEsc(m.text) + '</p>' + (RC_TOOLS[m.tool] ? '<button type="button" onclick="' + RC_TOOLS[m.tool][1] + '">' + RC_TOOLS[m.tool][0] + ' \u2192</button>' : '') + '</div></div>').join('') + '</div>';
   h += '<div class="rc-src">' + ((c.sources || []).length ? 'Read from: ' + rcEsc(c.sources.join(', ')) + (c.period ? ' \u00b7 ' + rcEsc(c.period) : '') + '. ' : '') + 'Run it again next week on \u201c' + rcEsc(inp.title || 'this song') + '\u201d and your card will show what changed.</div>';
   h += '</div>';
+  h += nextStepHtml('Now turn these numbers into a plan. The Release Planner reads this Report Card and leans into what\u2019s working.', 'Build My Plan From These Numbers', "rcToPlan()");
   const r = document.getElementById('rc-result'); r.innerHTML = h; r.style.display = 'block';
   document.getElementById('rc-placeholder').style.display = 'none';
 }
@@ -4940,7 +4992,7 @@ function mgApply() {
     try { ssTagNotes(); } catch (e) {}
     document.querySelector('.user-plan').textContent = 'In ' + mgActing.name + '\u2019s account';
     const ut = document.querySelector('.usage-text'); if (ut) ut.textContent = mgCap(currentPlan) + ' plan (' + mgActing.name + '\u2019s)' + (currentPlan !== 'free' ? ' \u2014 limits raised' : '');
-    document.getElementById('welcome-title').innerHTML = 'Working in <span>' + tmEsc(mgActing.name) + '</span>\u2019s account 👋';
+    document.getElementById('welcome-title').innerHTML = 'Working in <span>' + tmEsc(mgActing.name) + '</span>\u2019s account';
   }
 }
 function mgAfterSwitch() {   // opened from the Managers' desk: go straight into the artist's studio
@@ -6864,6 +6916,18 @@ async function adSaveCover() {
 }
 
 // ====== NEXT-STEP FLOW (keeps artists moving tool to tool) ======
+function rcToPlan() {
+  const song = (document.getElementById('rc-title') || {}).value || '';
+  const pn = document.getElementById('plan-name'); if (pn && song && !pn.value) pn.value = song;
+  ssDoor('plan');
+}
+// Lyric video done → post it: Dev's desk for Workspace artists, otherwise boost it with the Ad Generator
+function lvNextStep() {
+  const ws = [...document.querySelectorAll('.ws-gate')].some(e => e.style.display !== 'none');
+  return ws
+    ? nextStepHtml('Your video\u2019s ready. Dev can post it to your socials, and you approve it first.', 'Post It With Dev', "wsGoDesk('social','deskForm')")
+    : nextStepHtml('Your video\u2019s ready. Turn it into an ad that sends fans to your music.', 'Make An Ad With It', "ssDoor('ads')");
+}
 function nextStepHtml(desc, btnText, fn) {
   return `<div class="plan-item" style="border:1px solid var(--neon);background:#00FFD10a;margin-top:12px;">
     <div class="plan-date" style="color:var(--L-ink,var(--neon));">WHAT'S NEXT?</div>
@@ -6898,6 +6962,7 @@ function artToVideo() {
     img.onload = () => {
       lvBgImg = img;
       document.getElementById('lv-bg-label').textContent = '✓ Using your generated cover';
+      try { lvMarkChoice('cover'); } catch (e) {}
       lvRefresh();
     };
     img.src = selectedArtUrl;
@@ -7809,6 +7874,7 @@ function lvBgSource() {   // what's behind the lyrics: a storyline, a looping b-
   return null;
 }
 function lvSetBgVideo(url, label, ai) {
+  try { if (!/^blob:/.test(url)) lvMarkChoice('library'); } catch (e) {}
   return new Promise((ok, no) => {
     const v = document.createElement('video');
     v.crossOrigin = 'anonymous'; v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
@@ -7850,6 +7916,7 @@ async function lvSetBgStory(clips, name) {
 function lvLoadBg(input) {
   if(!input.files || !input.files[0]) return;
   const f0 = input.files[0];
+  try { lvMarkChoice(/^video\//.test(f0.type || '') ? 'video' : 'cover'); } catch (e) {}
   if (/^video\//.test(f0.type || '')) {
     if (f0.size > 200 * 1048576) { document.getElementById('lv-bg-label').textContent = 'That video is over 200MB. Trim it to a short loop first.'; return; }
     lvSetBgVideo(URL.createObjectURL(f0), f0.name + ' (loops behind your lyrics)', false).catch(e => { document.getElementById('lv-bg-label').textContent = e.message; });
@@ -8364,6 +8431,26 @@ async function lvBrollInit() {
     lvBrollReady = !!d.configured;
   } catch (e) {}
   const box = document.getElementById('lv-broll'); if (box) box.style.display = lvBrollReady ? '' : 'none';
+  document.querySelectorAll('.lv-lib-choice').forEach(b => { b.style.display = lvBrollReady ? '' : 'none'; });
+}
+// Step 2: three big choices. Use My Cover = the latest cover made in Studio Sound (or pick an image),
+// Upload My Video = a clip from their phone or computer, Pick From The Library = the b-roll library and custom clips.
+function lvMarkChoice(which) { document.querySelectorAll('.lv-choice').forEach(b => b.classList.toggle('on', b.dataset.bg === which)); }
+async function lvChoose(which) {
+  const input = document.getElementById('lv-bg'), label = document.getElementById('lv-bg-label'), panel = document.getElementById('lv-broll-panel');
+  if (which !== 'library' && panel) panel.style.display = 'none';
+  if (which === 'video') { lvMarkChoice('video'); input.accept = 'video/*'; input.value = ''; input.click(); return; }
+  if (which === 'library') { lvMarkChoice('library'); if (panel && panel.style.display === 'none') lvBrollToggle(); panel && panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+  lvMarkChoice('cover');
+  let items = assetsCache;
+  if (!items || !items.length) { try { items = (await loadAssets()).items || []; } catch (e) { items = []; } }
+  const cover = (items || []).find(a => a.tool === 'Cover Art' && a.url);
+  if (!cover) { input.accept = 'image/*'; input.value = ''; input.click(); return; }
+  label.textContent = 'Loading your cover…';
+  const img = new Image(); img.crossOrigin = 'anonymous';
+  img.onload = () => { lvClearBgVideo(); lvBgImg = img; label.innerHTML = '✓ Using your cover “' + String(cover.name || 'Cover Art').replace(/[<>&]/g, '') + '” · <a role="button" tabindex="0" style="color:var(--L-ink,var(--neon));cursor:pointer;font-weight:700;">use a different image</a>'; label.querySelector('a').onclick = () => { input.accept = 'image/*'; input.value = ''; input.click(); }; lvRefresh(); };
+  img.onerror = () => { label.textContent = 'That cover didn’t load. Pick an image instead.'; input.accept = 'image/*'; input.value = ''; input.click(); };
+  img.src = cover.url;
 }
 function lvBrollToggle() {
   const p = document.getElementById('lv-broll-panel'); const open = p.style.display === 'none';
@@ -8923,6 +9010,7 @@ async function lvRun(record) {
           ? '✓ Your ' + ext.toUpperCase() + ' is ready (' + sizeMB + ' MB). We couldn\'t save a cloud copy this time, so save it to your device now.'
           : '✓ Your ' + ext.toUpperCase() + ' is ready (' + sizeMB + ' MB). It\'s too large for a cloud copy, so save it to your device now. 15s and 30s clips always save to My Assets.'))
         + lvSaveButtonsHtml()
+        + (window._lvQuiet ? '' : lvNextStep())
         + (isMp4 ? '' : '<div style="color:var(--L-amber,#ffcf6b);margin-top:8px;">This browser can only record WebM, which some phones and apps won\'t open. For an MP4 that plays everywhere, export in Chrome or Safari.</div>')
         + '<div style="margin-top:8px;"><a onclick="lvToPlan()" style="color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;">Next: plan the rollout →</a></div>';
       window._lvExportAi = lvBgAi;
@@ -9125,7 +9213,7 @@ function loadRecent(index) {
 #sa-btn.show{display:inline-flex;}
 #sa-btn.pulse::before{content:'';position:absolute;inset:-6px;border-radius:999px;border:2px solid var(--neon);animation:saPulse 1.8s ease-out infinite;pointer-events:none;}
 @keyframes saPulse{0%{opacity:.8;transform:scale(.92);}100%{opacity:0;transform:scale(1.18);}}
-.sa-hero{display:flex;align-items:center;gap:10px;margin-top:16px;background:var(--L-bg,#05050a);border:1px solid #00FFD166;border-radius:12px;padding:6px 6px 6px 14px;max-width:640px;}
+.sa-hero{display:flex;align-items:center;gap:10px;margin-top:12px;background:var(--L-bg,#05050a);border:1px solid #00FFD166;border-radius:12px;padding:6px 6px 6px 14px;max-width:640px;}
 .sa-hero:focus-within{border-color:var(--neon);box-shadow:0 0 0 3px #00FFD122;}
 .sa-hero i{color:var(--L-ink,var(--neon));font-size:18px;}
 .sa-hero input{flex:1;min-width:0;background:none;border:none;outline:none;color:var(--L-text,#fff);font-family:'Sora',sans-serif;font-size:13px;padding:8px 0;}
