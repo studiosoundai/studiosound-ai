@@ -17,8 +17,9 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   const b = req.body || {};
   try {
-    const user = await accountUser(req);
-    if (!user || user.denied) return res.status(401).json({ error: 'Sign in first.' });
+    const user = await accountUser(req, { write: true });
+    if (!user) return res.status(401).json({ error: 'Sign in first.' });
+    if (user.denied) return res.status(user.status).json({ error: user.error });
     if (process.env.CLIPPER_OPEN !== '1' && !isFounder(user.actor_email || user.email)) return res.status(403).json({ error: 'The Clipper is in a private pilot right now.' });
 
     if (b.action === 'ping') return res.json({ ok: true });
