@@ -1387,7 +1387,7 @@ body{overflow:auto;height:auto;}
             <div class="form-group"><label class="form-label">Song title <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="rc-title" placeholder="The song you want a report on"/></div>
             <div class="form-group"><label class="form-label">Artist name <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="rc-artist" placeholder="As it appears on Spotify"/></div>
           </div>
-          <div class="form-group"><label class="form-label">Your stats <span style="color:var(--L-ink,var(--neon));">*</span></label>
+          <div class="form-group"><label class="form-label">Your stats <span style="color:var(--L-dim2,#5a5a72);font-weight:600;">screenshots make your card deeper. No screenshots? We'll show the numbers from your connected accounts.</span></label>
             <div class="rc-drop" id="rc-drop" onclick="document.getElementById('rc-input').click()"><i class="ti ti-photo-up" style="font-size:24px;color:var(--L-ink,var(--neon));display:block;margin-bottom:4px;"></i><b>Add screenshots of your stats</b><small><span class="rc-desk">Drag them here, click to choose, or just press <b style="display:inline;color:var(--L-text,#fff);">Ctrl+V</b> to paste one</span><span class="rc-mob">Tap to pick them from your Photos</span> · up to 6, or the file from Spotify for Artists' download button</small></div>
             <div class="rc-paste-row"><button type="button" class="rc-paste" onclick="rcPasteButton()"><i class="ti ti-clipboard"></i> Paste screenshot</button><span id="rc-paste-msg"></span></div>
             <input type="file" id="rc-input" accept="image/*,.csv,text/csv" multiple style="display:none;" onchange="rcAdd(this.files);this.value=''"/>
@@ -4772,6 +4772,9 @@ function rcRender(saved) {
     '<div class="rc-move"><div class="n">' + (i + 1) + '</div><div><p>' + rcEsc(m.text) + '</p>' + (RC_TOOLS[m.tool] ? '<button type="button" onclick="' + RC_TOOLS[m.tool][1] + '">' + RC_TOOLS[m.tool][0] + ' \u2192</button>' : '') + '</div></div>').join('') + '</div>';
   h += '<div class="rc-src">' + ((c.sources || []).length ? 'Read from: ' + rcEsc(c.sources.join(', ')) + (c.period ? ' \u00b7 ' + rcEsc(c.period) : '') + '. ' : '') + 'Run it again next week on \u201c' + rcEsc(inp.title || 'this song') + '\u201d and your card will show what changed.</div>';
   h += '</div>';
+  if (c.quick) h += '<div class="rc-sec" style="border-color:var(--neon);"><div class="t" style="color:var(--L-ink,var(--neon));">FOR DEEPER NUMBERS, ADD THESE SCREENSHOTS</div>' +
+    '<div style="color:var(--L-text2,#e8e8f5);font-size:12.5px;line-height:1.6;">This card used your connected accounts only. Add these and run it again to see your streams, listeners, saves and where people found your song:<br><b>1.</b> Spotify for Artists, your song: the numbers at the top<br><b>2.</b> Distribution Dashboard, Tracks, your song with <b>1m</b> picked</div>' +
+    '<button type="button" class="result-btn primary" style="margin-top:10px;" onclick="rcAddScreens()">Add Screenshots</button></div>';
   h += nextStepHtml('Now turn these numbers into a plan. The Release Planner reads this Report Card and leans into what\u2019s working.', 'Build My Plan From These Numbers', "rcToPlan()");
   const r = document.getElementById('rc-result'); r.innerHTML = h; r.style.display = 'block';
   document.getElementById('rc-placeholder').style.display = 'none';
@@ -6955,6 +6958,10 @@ async function ssNumbersDot() {
     const last = Math.max(0, ...(r.items || []).filter(x => x.tool === 'Report Card').map(x => new Date(x.created_at).getTime() || 0));
     if (last && Date.now() - last > 6 * 86400000) { d.textContent = 'New week of numbers'; d.style.display = ''; } else d.style.display = 'none';
   } catch (e) {}
+}
+function rcAddScreens() {
+  const d = document.getElementById('rc-drop'); if (!d) return;
+  d.scrollIntoView({ behavior: 'smooth', block: 'center' }); d.classList.add('over'); setTimeout(() => d.classList.remove('over'), 2500);
 }
 function rcToPlan() {
   const song = (document.getElementById('rc-title') || {}).value || '';

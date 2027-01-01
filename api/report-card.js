@@ -178,6 +178,7 @@ export default async function handler(req, res) {
     card.working = arr(card.working, 4, 300); card.watch = arr(card.watch, 3, 300);
     card.where = (Array.isArray(card.where) ? card.where : []).slice(0, 5).map(w => ({ place: clip(w && w.place, 60), why: clip(w && w.why, 120) })).filter(w => w.place);
     card.moves = (Array.isArray(card.moves) ? card.moves : []).slice(0, 3).map(m => ({ text: clip(m && m.text, 300), tool: TOOLS.includes(m && m.tool) ? m.tool : '' })).filter(m => m.text);
+    card.quick = !uploads;
     card.sources = arr(metrics.sources, 4, 60); card.period = clip(metrics.period, 60); card.scope = clip(metrics.scope, 20);
     if (social) card.social = {   // shown as their own tiles on the card
       accounts: social.accounts.slice(0, 5),
