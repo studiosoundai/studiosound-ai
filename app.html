@@ -248,6 +248,7 @@ html.ws-modal,html.ws-modal body{overflow:hidden!important;overscroll-behavior:n
 .tool-badge.soon{background:var(--L-raise2,#1a1a28);color:var(--L-dim2,#5a5a72);}
 .generator{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
 .gen-panel{background:var(--card);border:0.5px solid var(--border);border-radius:14px;padding:20px;display:flex;flex-direction:column;}
+.gen-title i{color:var(--L-ink,var(--neon));margin-right:2px;}
 .gen-title{font-size:14px;font-weight:800;color:var(--L-text,#fff);margin-bottom:4px;}
 .gen-sub{color:var(--muted);font-size:11px;margin-bottom:16px;}
 .form-group{margin-bottom:12px;}
@@ -636,7 +637,7 @@ body{overflow:auto;height:auto;}
   </div>
   <div class="sidebar-section">
     <div class="sidebar-label">GROW</div>
-    <button class="sidebar-item" onclick="switchTool('audit',this)"><i class="ti ti-brand-youtube"></i> Channel Audit</button>
+    <button class="sidebar-item" onclick="switchTool('audit',this)"><i class="ti ti-brand-youtube"></i> YouTube Channel Audit</button>
     <button class="sidebar-item" onclick="switchTool('ads',this)"><i class="ti ti-speakerphone"></i> Ad Generator</button>
     <button class="sidebar-item" onclick="wsGoDesk('social','clipDrops')"><i class="ti ti-scissors"></i> Video Clipping <span class="badge ws-feature-badge">WORKSPACE</span></button>
     <button class="sidebar-item" onclick="wsGoDesk('social','devQueue')"><i class="ti ti-calendar"></i> Auto Posting <span class="badge ws-feature-badge">WORKSPACE</span></button>
@@ -695,7 +696,7 @@ body{overflow:auto;height:auto;}
     <!-- WELCOME -->
     <div class="welcome">
       <div>
-        <div class="welcome-title" id="welcome-title">Welcome to <span>StudioSound.ai</span> 👋</div>
+        <div class="welcome-title" id="welcome-title">Welcome to <span>StudioSound.ai</span></div>
         <div class="welcome-sub"></div>
         <div class="door-q">What do you want to do?</div>
         <div class="sa-hero sa-gate" style="display:none;">
@@ -752,7 +753,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-art" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">🎨 Cover Art Generator</div>
+          <div class="gen-title"><i class="ti ti-disc"></i> Cover Art Generator</div>
           <div class="gen-sub">Describe your vision — the more detail, the better the result. We generate two unique versions so you can pick your favorite.</div>
           <div class="form-group">
             <label class="form-label">Song or Project Title <span style="color:var(--L-ink,var(--neon));">*</span></label>
@@ -904,7 +905,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-plan" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">🚀 Release Plan Generator</div>
+          <div class="gen-title"><i class="ti ti-rocket"></i> Release Plan Generator</div>
           <div class="gen-sub">Tell us about your project and we'll build a personalized 30-day release strategy.</div>
           <div class="form-group">
             <label class="form-label">Project Name <span style="color:var(--L-ink,var(--neon));">*</span></label>
@@ -1004,7 +1005,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-merch" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">👕 Merch Mockup Studio</div>
+          <div class="gen-title"><i class="ti ti-shirt"></i> Merch Mockup Studio</div>
           <div class="gen-sub">Upload your design, describe what you want, and get a real AI generated mockup instantly.</div>
           <div class="form-group">
             <label class="form-label">Upload Your Design or Cover Art <span style="color:var(--L-ink,var(--neon));">*</span></label>
@@ -1092,7 +1093,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-resize" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">📐 Cover Art Resizer</div>
+          <div class="gen-title"><i class="ti ti-crop"></i> Cover Art Resizer</div>
           <div class="gen-sub">Got artwork from somewhere else? Resize it to the official 3000×3000 JPEG that Spotify, Apple Music, and every distributor require.</div>
           <div class="form-group">
             <label class="form-label">Upload Your Artwork</label>
@@ -1124,7 +1125,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-audio" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">🎧 MP3 → WAV Converter</div>
+          <div class="gen-title"><i class="ti ti-file-music"></i> MP3 → WAV Converter</div>
           <div class="gen-sub">Distributors want WAV. Convert your MP3 (or M4A) to studio-standard 16-bit / 44.1kHz WAV — right here, nothing gets uploaded to any server.</div>
           <div class="form-group">
             <label class="form-label">Upload Your Audio</label>
@@ -1153,7 +1154,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-trim" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">✂️ Audio Trimmer</div>
+          <div class="gen-title"><i class="ti ti-cut"></i> Audio Trimmer</div>
           <div class="gen-sub">Cut the perfect preview clip — for TikTok sounds, Spotify Canvas timing, snippet teasers, or beat previews. Runs on your device.</div>
           <div class="form-group">
             <label class="form-label">Upload Your Audio</label>
@@ -1194,7 +1195,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-meta" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">📋 Metadata & Credits Formatter</div>
+          <div class="gen-title"><i class="ti ti-tags"></i> Metadata & Credits Formatter</div>
           <div class="gen-sub">Distributors reject uploads over bad metadata every day. Fill this once, paste it anywhere, upload clean the first time.</div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">Artist Name (as on DSP's) <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="md-artist" placeholder="Exact DSP spelling"/></div>
@@ -1235,7 +1236,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-split" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">🤝 Split Sheet Generator</div>
+          <div class="gen-title"><i class="ti ti-users"></i> Split Sheet Generator</div>
           <div class="gen-sub">Agree on the splits BEFORE the song blows up. Print it, everybody signs, no fights later.</div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">Song Title <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="sp-title" placeholder="Song name"/></div>
@@ -1260,7 +1261,7 @@ body{overflow:auto;height:auto;}
     <!-- RELEASE CHECKLIST -->
     <div id="tool-check" class="hidden">
       <div class="gen-panel" style="margin-bottom:16px;">
-        <div class="gen-title">✅ Release Checklist</div>
+        <div class="gen-title"><i class="ti ti-checklist"></i> Release Checklist</div>
         <div class="gen-sub">Every box an independent artist needs to tick, from 4 weeks out to release week. Check them off here or print it for the studio wall.</div>
         <div id="check-list"></div>
         <button class="gen-btn" style="margin-top:14px;" onclick="printChecklist()"><i class="ti ti-printer"></i> Print Checklist</button>
@@ -1272,7 +1273,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-master" class="hidden">
       <div class="generator" style="align-items:start;">
         <div class="gen-panel">
-          <div class="gen-title">🎚️ Mastering</div>
+          <div class="gen-title"><i class="ti ti-adjustments-horizontal"></i> Mastering</div>
           <div class="gen-sub">Upload your final mix and get a loud, clean, streaming-ready master. Hear a free before/after preview first; download the full WAV when it sounds right.</div>
 
           <div class="ad-step">1 · YOUR MIX</div>
@@ -1344,18 +1345,18 @@ body{overflow:auto;height:auto;}
     <!-- SONG REPORT CARD -->
     <div id="tool-report" class="hidden">
       <div class="gen-panel rw-panel rw-gate" id="rw-panel" style="display:none;">
-        <div class="gen-title">📡 Release alerts &amp; weekly numbers</div>
+        <div class="gen-title"><i class="ti ti-bell"></i> Release alerts &amp; weekly numbers</div>
         <div id="rw-body"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
         <div class="error-msg" id="rw-error"></div>
       </div>
       <div class="gen-panel rw-panel" id="yt-panel" style="display:none;">
-        <div class="gen-title">▶️ Your YouTube Studio numbers</div>
+        <div class="gen-title"><i class="ti ti-brand-youtube"></i> Your YouTube Studio numbers</div>
         <div id="yt-body"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
         <div class="error-msg" id="yt-error"></div>
       </div>
       <div class="generator" style="align-items:start;">
         <div class="gen-panel">
-          <div class="gen-title">📊 Song Report Card</div>
+          <div class="gen-title"><i class="ti ti-report-analytics"></i> Song Report Card</div>
           <div class="gen-sub">How is your song really doing? Add screenshots of your stats (Spotify, Apple, your distributor) and get it in plain words: what's working, what's slowing down, where it's hitting, and your next move. If your socials or YouTube are connected in the Workspace, those numbers come in on their own.</div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">Song title <span style="color:var(--L-ink,var(--neon));">*</span></label><input class="form-input" id="rc-title" placeholder="The song you want a report on"/></div>
@@ -1400,7 +1401,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-ads" class="hidden">
       <div class="generator" style="align-items:start;">
         <div class="gen-panel">
-          <div class="gen-title">📣 Ad Generator</div>
+          <div class="gen-title"><i class="ti ti-speakerphone"></i> Ad Generator</div>
           <div class="gen-sub">Fill this in once and get a ready-to-run ad kit for your song. You run it from your own ad account, so you stay in control of every dollar.</div>
           <div class="ad-platforms" id="ad-platforms">
             <button type="button" class="ad-plat active" data-p="meta" onclick="adSetPlatform('meta')"><i class="ti ti-brand-instagram"></i> Instagram &amp; Facebook</button>
@@ -1538,7 +1539,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-forecast" class="hidden">
       <div class="generator" style="align-items:start;">
         <div class="gen-panel">
-          <div class="gen-title">📈 Earnings Forecast</div>
+          <div class="gen-title"><i class="ti ti-chart-line"></i> Earnings Forecast</div>
           <div class="gen-sub">Bring in your earnings three ways: upload your distributor's CSV (most accurate), screenshot your earnings page, or type the months in. See where your income is heading over 1, 3, and 5 years, and what moves change the curve.</div>
           <div class="form-group">
             <label class="form-label">Upload Royalty Report (CSV / Excel)</label>
@@ -1608,7 +1609,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-writer" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">✍️ Lyric Writer</div>
+          <div class="gen-title"><i class="ti ti-pencil"></i> Lyric Writer</div>
           <div class="gen-sub">Tell us what the song is about — get lyrics that actually sound like your genre. Then send them straight to the Lyric Video maker.</div>
           <div class="form-group">
             <label class="form-label">What's the song about? <span style="color:var(--L-ink,var(--neon));">*</span></label>
@@ -1676,7 +1677,7 @@ body{overflow:auto;height:auto;}
     <div id="tool-lyric" class="hidden">
       <div class="generator">
         <div class="gen-panel">
-          <div class="gen-title">🎬 Lyric Video Creator <span style="color:var(--L-ink,var(--neon));font-size:10px;font-weight:800;">BETA</span></div>
+          <div class="gen-title"><i class="ti ti-video"></i> Lyric Video Creator <span style="color:var(--L-ink,var(--neon));font-size:10px;font-weight:800;">BETA</span></div>
           <div class="gen-sub">Drop your song, hit Auto-Lyrics, add your cover — that's the whole job. Vertical for TikTok, Reels and Shorts, or wide for a full YouTube video.</div>
           <div class="form-group">
             <label class="form-label">1. Upload Your Song <span style="color:var(--L-ink,var(--neon));">*</span></label>
@@ -1885,7 +1886,7 @@ body{overflow:auto;height:auto;}
     <!-- MY ASSETS -->
     <div id="tool-assets" class="hidden">
       <div class="gen-panel" style="margin-bottom:16px;">
-        <div class="gen-title">📁 My Assets</div>
+        <div class="gen-title"><i class="ti ti-folder"></i> My Assets</div>
         <div class="gen-sub">Everything you've generated, saved automatically to your account.</div>
         <div class="recent-grid" id="assets-grid" style="grid-template-columns:repeat(4,1fr);">
           <p style="color:var(--muted);font-size:12px;">Loading your assets...</p>
@@ -1897,7 +1898,7 @@ body{overflow:auto;height:auto;}
     <!-- CLIPPER (pilot: team only) -->
     <div id="tool-clipper" class="hidden">
       <div class="gen-panel" style="max-width:1100px;margin-bottom:16px;">
-        <div class="gen-title">✂️ Clipper</div>
+        <div class="gen-title"><i class="ti ti-scissors"></i> Clipper</div>
         <div class="gen-sub">Drop a music video, interview or live set. Clipper finds the best moments and cuts them into vertical clips with subtitles and a hook, ready for TikTok, Reels and Shorts. Your video stays on this computer; only its sound is sent to be transcribed.</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:6px;">
           <label class="form-label" style="grid-column:1/-1;">Video (MP4, MOV or WebM, up to 30 minutes)
@@ -1945,7 +1946,7 @@ body{overflow:auto;height:auto;}
     <!-- CHANNEL AUDIT (everyone) -->
     <div id="tool-audit" class="hidden">
       <div class="gen-panel" style="max-width:1000px;margin-bottom:16px;">
-        <div class="gen-title"><i class="ti ti-brand-youtube"></i> Channel Audit</div>
+        <div class="gen-title"><i class="ti ti-brand-youtube"></i> YouTube Channel Audit</div>
         <div class="gen-sub">Any YouTube channel, yours or one you manage. Dev checks your last 50 videos, compares you with similar channels that are growing, rewrites your weakest titles and builds a 30-day YouTube plan. Public data only: nothing on the channel changes.</div>
         <form id="ya-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;" autocomplete="off">
           <input class="form-input" id="ya-in" placeholder="youtube.com/@yourchannel" style="flex:1;min-width:220px;" aria-label="YouTube channel link or @handle">
@@ -1959,7 +1960,7 @@ body{overflow:auto;height:auto;}
     <!-- WEEKLY NEWS (back office) -->
     <div id="tool-news" class="hidden">
       <div class="gen-panel" style="max-width:1100px;margin-bottom:16px;">
-        <div class="gen-title">📰 StudioSound Weekly</div>
+        <div class="gen-title"><i class="ti ti-news"></i> StudioSound Weekly</div>
         <div class="gen-sub">The crew's weekly music news for every StudioSound account and newsletter subscriber. Written Monday, previewed to the team, sent Tuesday 11am New York unless you hold it. Readers can unsubscribe with one click.</div>
         <div id="nw-body" style="margin-top:10px;"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
       </div>
@@ -1967,7 +1968,7 @@ body{overflow:auto;height:auto;}
     <!-- CAMPAIGN BOARD (team only) -->
     <div id="tool-campaigns" class="hidden">
       <div class="gen-panel" style="max-width:1100px;margin-bottom:16px;">
-        <div class="gen-title">🗓️ Campaign Board</div>
+        <div class="gen-title"><i class="ti ti-calendar-event"></i> Campaign Board</div>
         <div class="gen-sub">Plan clips onto your pages, approve each brand’s week, send the day’s clips to the phones, and log every post with its link. People post in the apps; nothing here posts by itself.</div>
         <div class="mg-strip" id="cb-tabs" style="margin:6px 0 12px;">
           <button type="button" data-tab="today" class="on">Today</button><button type="button" data-tab="week">Week</button><button type="button" data-tab="plan">Plan posts</button><button type="button" data-tab="camps">Campaigns</button>
@@ -1977,7 +1978,7 @@ body{overflow:auto;height:auto;}
     </div>
     <div id="tool-settings" class="hidden">
       <div class="gen-panel" style="max-width:520px;margin-bottom:16px;">
-        <div class="gen-title">⚙️ Account Settings</div>
+        <div class="gen-title"><i class="ti ti-settings"></i> Account Settings</div>
         <div class="gen-sub">Manage your StudioSound.ai account.</div>
         <div class="form-group">
           <label class="form-label">Email</label>
@@ -1994,7 +1995,7 @@ body{overflow:auto;height:auto;}
         <div style="color:var(--muted);font-size:11px;margin-top:10px;" id="settings-msg"></div>
       </div>
       <div class="gen-panel" style="max-width:720px;margin-bottom:16px;display:none;" id="pb-panel">
-        <div class="gen-title">📱 Phone Bridge</div>
+        <div class="gen-title"><i class="ti ti-device-mobile"></i> Phone Bridge</div>
         <div class="gen-sub">Sends finished clips to the phones in your CXT box. Each clip lands in the phone’s gallery with the caption copied, ready for someone to post in the app with a trending sound. It never posts by itself.</div>
         <div id="pb-status" style="font-size:12.5px;color:var(--muted);">Loading…</div>
         <div class="result-actions" style="margin-top:10px;">
@@ -2006,7 +2007,7 @@ body{overflow:auto;height:auto;}
         <div id="pb-jobs" style="margin-top:12px;"></div>
       </div>
       <div class="gen-panel" style="max-width:720px;margin-bottom:16px;" id="mg-panel">
-        <div class="gen-title">👥 Managers</div>
+        <div class="gen-title"><i class="ti ti-users-group"></i> Managers</div>
         <div class="gen-sub">Let your manager work in your account with their own login. They can use every tool and see your saved work, on your plan and your monthly limits. They can't see billing or change your plan, and you can remove them anytime.</div>
         <div id="mg-mine"><p style="color:var(--muted);font-size:12px;">Loading…</p></div>
         <div class="error-msg" id="mg-error"></div>
@@ -2028,7 +2029,7 @@ body{overflow:auto;height:auto;}
         <div id="am-months" style="margin-top:12px;font-size:12px;color:var(--muted);"></div>
       </div>
       <div class="gen-panel" style="max-width:720px;margin-bottom:16px;">
-        <div class="gen-title">🛠️ Staff</div>
+        <div class="gen-title"><i class="ti ti-tool"></i> Staff</div>
         <div class="gen-sub">Add engineers, staff or artists you want to comp. They get Premium and early access to new tools (like Mastering before launch). It works even if they haven't signed up yet: they're upgraded the moment they create an account with that email.</div>
         <div class="tm-add">
           <input class="form-input" id="tm-email" type="email" placeholder="Their email, e.g. engineer@gmail.com" autocomplete="off" onkeydown="if(event.key==='Enter')tmAdd()"/>
@@ -2137,8 +2138,8 @@ sbAuth.auth.getSession().then(async ({ data }) => {
   const first = meta.first_name || String(meta.artist_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] || 'Artist';
   document.getElementById('user-name').textContent = first + (meta.last_name ? ' ' + meta.last_name.charAt(0) + '.' : '');
   document.getElementById('welcome-title').innerHTML = first === 'Artist'
-    ? 'Welcome back 👋 <button type="button" id="ss-add-name" style="font:inherit;font-size:12px;font-weight:700;color:var(--L-ink,var(--neon));background:none;border:0.5px solid var(--neon);border-radius:20px;padding:4px 10px;cursor:pointer;vertical-align:middle;">Add your name</button>'
-    : 'Welcome back, <span>' + first.replace(/[<>&"]/g, '') + '</span> 👋';
+    ? 'Welcome back <button type="button" id="ss-add-name" style="font:inherit;font-size:12px;font-weight:700;color:var(--L-ink,var(--neon));background:none;border:0.5px solid var(--neon);border-radius:20px;padding:4px 10px;cursor:pointer;vertical-align:middle;">Add your name</button>'
+    : 'Welcome back, <span>' + first.replace(/[<>&"]/g, '') + '</span>';
   const addName = document.getElementById('ss-add-name');
   if (addName) addName.onclick = () => {
     const t = document.getElementById('welcome-title');
@@ -2150,7 +2151,7 @@ sbAuth.auth.getSession().then(async ({ data }) => {
       if (!v) return;
       const { error } = await sbAuth.auth.updateUser({ data: { first_name: v.split(' ')[0], artist_name: v } });
       const shown = v.split(' ')[0].replace(/[<>&"]/g, '');
-      t.innerHTML = error ? 'Welcome back 👋' : 'Welcome back, <span>' + shown + '</span> 👋';
+      t.innerHTML = error ? 'Welcome back' : 'Welcome back, <span>' + shown + '</span>';
       if (!error) document.getElementById('user-name').textContent = shown;
     };
   };
@@ -2944,7 +2945,7 @@ function switchTool(tool, sidebarBtn) {
   if (tool === 'news' && typeof nwOpen === 'function') nwOpen();
   if (tool === 'audit' && typeof yaOpen === 'function') yaOpen();
   document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c.dataset.tool === tool));
-  const titles = {free:'Free Tools', art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff', campaigns:'Campaign Board', clipper:'Clipper', audit:'Channel Audit', news:'StudioSound Weekly', workspace:'Studio Sound Artist Workspace'};
+  const titles = {free:'Free Tools', art:'Cover Art Generator', plan:'Release Plan Generator', merch:'Merch Mockup Studio', assets:'My Assets', settings:'Settings', resize:'Cover Art Resizer', audio:'MP3 → WAV Converter', trim:'Audio Trimmer', meta:'Metadata Formatter', split:'Split Sheet Generator', check:'Release Checklist', lyric:'Lyric Video Creator (Beta)', writer:'Lyric Writer', forecast:'Earnings Forecast', ads:'Ad Generator', report:'Song Report Card', master:'Mastering', team:'Staff', campaigns:'Campaign Board', clipper:'Clipper', audit:'YouTube Channel Audit', news:'StudioSound Weekly', workspace:'Studio Sound Artist Workspace'};
   document.getElementById('topbar-title').textContent = titles[tool] || 'Dashboard';
   document.querySelectorAll('.ss-home-item').forEach(h => h.classList.remove('active'));
   if(tool === 'workspace') { if (prevTool && prevTool !== 'workspace') wsPrevTool = prevTool; wsSetMode(true); wsOpen(); } else {  wsSetMode(false); wsClose(); }
@@ -4923,7 +4924,7 @@ function mgApply() {
     try { ssTagNotes(); } catch (e) {}
     document.querySelector('.user-plan').textContent = 'In ' + mgActing.name + '\u2019s account';
     const ut = document.querySelector('.usage-text'); if (ut) ut.textContent = mgCap(currentPlan) + ' plan (' + mgActing.name + '\u2019s)' + (currentPlan !== 'free' ? ' \u2014 limits raised' : '');
-    document.getElementById('welcome-title').innerHTML = 'Working in <span>' + tmEsc(mgActing.name) + '</span>\u2019s account 👋';
+    document.getElementById('welcome-title').innerHTML = 'Working in <span>' + tmEsc(mgActing.name) + '</span>\u2019s account';
   }
 }
 function mgAfterSwitch() {   // opened from the Managers' desk: go straight into the artist's studio
