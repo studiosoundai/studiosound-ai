@@ -773,6 +773,23 @@ body{overflow:auto;height:auto;}
               Include the title as text on the artwork
             </label>
           </div>
+          <div class="form-group">
+            <label class="form-label">Describe Your Vision <span style="color:var(--L-ink,var(--neon));">*</span></label>
+            <textarea class="form-textarea" id="art-prompt" placeholder="Tell the AI exactly what you want to see. Example: A dark hooded figure standing alone under a flickering streetlight in the rain. Blue and purple neon reflections on wet pavement. Cinematic, dramatic, no text."></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Add Your Photo (optional)</label>
+            <div class="img-upload-row">
+              <div class="img-upload-btn" onclick="document.getElementById('art-img-upload').click()">
+                <i class="ti ti-photo-plus"></i> Add Image
+              </div>
+              <div id="art-img-thumbs" style="display:flex;gap:4px;"></div>
+              <span id="art-img-remove" onclick="event.stopPropagation();clearArtUpload('art-img-upload','art-img-thumbs','art-img-remove')" style="display:none;color:var(--L-red,#ff9b9b);font-size:12px;font-weight:800;cursor:pointer;padding:4px 8px;border:0.5px solid #ff6b6b55;border-radius:6px;">✕ Remove</span>
+              <div class="img-upload-hint">Upload a photo of yourself — AI will incorporate you into the cover art</div>
+              <input type="file" id="art-img-upload" accept="image/*" multiple style="display:none;" onchange="previewMulti(this,'art-img-thumbs','art-img-remove')"/>
+            </div>
+          </div>
+          <details class="lv-fold"><summary><i class="ti ti-palette"></i> Style it <span>optional · name on cover, colors, genre, mood, sticker, inspiration</span></summary>
           <div class="form-row">
             <div class="form-group">
               <label class="form-label">Artist Name on Cover (optional)</label>
@@ -815,22 +832,6 @@ body{overflow:auto;height:auto;}
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label">Describe Your Vision <span style="color:var(--L-ink,var(--neon));">*</span></label>
-            <textarea class="form-textarea" id="art-prompt" placeholder="Tell the AI exactly what you want to see. Example: A dark hooded figure standing alone under a flickering streetlight in the rain. Blue and purple neon reflections on wet pavement. Cinematic, dramatic, no text."></textarea>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Add Your Photo (optional)</label>
-            <div class="img-upload-row">
-              <div class="img-upload-btn" onclick="document.getElementById('art-img-upload').click()">
-                <i class="ti ti-photo-plus"></i> Add Image
-              </div>
-              <div id="art-img-thumbs" style="display:flex;gap:4px;"></div>
-              <span id="art-img-remove" onclick="event.stopPropagation();clearArtUpload('art-img-upload','art-img-thumbs','art-img-remove')" style="display:none;color:var(--L-red,#ff9b9b);font-size:12px;font-weight:800;cursor:pointer;padding:4px 8px;border:0.5px solid #ff6b6b55;border-radius:6px;">✕ Remove</span>
-              <div class="img-upload-hint">Upload a photo of yourself — AI will incorporate you into the cover art</div>
-              <input type="file" id="art-img-upload" accept="image/*" multiple style="display:none;" onchange="previewMulti(this,'art-img-thumbs','art-img-remove')"/>
-            </div>
-          </div>
-          <div class="form-group">
             <label class="form-label">Inspiration Cover (optional)</label>
             <div class="img-upload-row">
               <div class="img-upload-btn" onclick="document.getElementById('art-insp-upload').click()">
@@ -842,7 +843,8 @@ body{overflow:auto;height:auto;}
               <input type="file" id="art-insp-upload" accept="image/*" multiple style="display:none;" onchange="previewMulti(this,'art-insp-thumbs','art-insp-remove')"/>
             </div>
           </div>
-          <button class="gen-btn" id="art-btn" onclick="generateArt()"><i class="ti ti-sparkles"></i> Generate — 2 Unique Versions</button>
+          </details>
+          <button class="gen-btn" id="art-btn" onclick="generateArt()"><i class="ti ti-sparkles"></i> Make My Cover</button>
         </div>
 
         <!-- RESULT PANEL -->
@@ -921,11 +923,16 @@ body{overflow:auto;height:auto;}
             <label class="form-label">Project Name <span style="color:var(--L-ink,var(--neon));">*</span></label>
             <input class="form-input" id="plan-name" placeholder="e.g. Midnight Static EP"/>
           </div>
+          <div class="form-group">
+            <label class="form-label">Release Date <span style="color:var(--L-ink,var(--neon));">*</span></label>
+            <input class="form-input" id="plan-date" type="date"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Anything else? <span style="color:var(--L-dim2,#5a5a72);font-weight:600;">optional: what's special about this song, your followers, past releases</span></label>
+            <textarea class="form-textarea" id="plan-details" placeholder="Describe your project. Example: I am dropping a 6-track EP. I have about 2,000 followers on Instagram and 500 on TikTok. I want to drop a single 2 weeks before the EP. My budget is around $200."></textarea>
+          </div>
+          <details class="lv-fold" id="plan-about"><summary><i class="ti ti-user"></i> About you <span id="plan-about-sub">saved for next time</span></summary>
           <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Release Date <span style="color:var(--L-ink,var(--neon));">*</span></label>
-              <input class="form-input" id="plan-date" type="date"/>
-            </div>
             <div class="form-group">
               <label class="form-label">Genre</label>
               <select class="form-select" id="plan-genre">
@@ -939,6 +946,7 @@ body{overflow:auto;height:auto;}
                 <option>Lo-Fi</option>
               </select>
             </div>
+            <div class="form-group"></div>
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -967,11 +975,8 @@ body{overflow:auto;height:auto;}
             <label class="form-label">Promo Budget</label>
             <input class="form-input" id="plan-budget" placeholder="e.g. $200"/>
           </div>
-          <div class="form-group">
-            <label class="form-label">Tell us about your project <span style="color:var(--L-ink,var(--neon));">*</span></label>
-            <textarea class="form-textarea" id="plan-details" placeholder="Describe your project. Example: I am dropping a 6-track EP. I have about 2,000 followers on Instagram and 500 on TikTok. I want to drop a single 2 weeks before the EP. My budget is around $200."></textarea>
-          </div>
-          <button class="gen-btn" id="plan-btn" onclick="generatePlan()"><i class="ti ti-sparkles"></i> Generate My Release Plan</button>
+          </details>
+          <button class="gen-btn" id="plan-btn" onclick="generatePlan()"><i class="ti ti-sparkles"></i> Make My Release Plan</button>
         </div>
         <div class="gen-panel">
           <div class="gen-title">Your 30-Day Plan</div>
@@ -2154,6 +2159,7 @@ sbAuth.auth.getSession().then(async ({ data }) => {
   // first name, else the artist name or the Google account's name, before the generic fallback
   const first = meta.first_name || String(meta.artist_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] || 'Artist';
   document.getElementById('user-name').textContent = first + (meta.last_name ? ' ' + meta.last_name.charAt(0) + '.' : '');
+  try { ssProfileFill(); } catch (e) {}
   document.getElementById('welcome-title').innerHTML = first === 'Artist'
     ? 'Welcome back <button type="button" id="ss-add-name" style="font:inherit;font-size:12px;font-weight:700;color:var(--L-ink,var(--neon));background:none;border:0.5px solid var(--neon);border-radius:20px;padding:4px 10px;cursor:pointer;vertical-align:middle;">Add your name</button>'
     : 'Welcome back, <span>' + first.replace(/[<>&"]/g, '') + '</span>';
@@ -3005,6 +3011,7 @@ function switchTool(tool, sidebarBtn) {
     document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
     sidebarBtn.classList.add('active');
   }
+  try { ssProfileFill(); } catch (e) {}
   if (tool !== 'workspace' && window.__ssReady) ssFocusTool(tool);
 }
 
@@ -3049,6 +3056,49 @@ function ssDoor(which) {
   const side = [...document.querySelectorAll('.sidebar-item')].find(b => (b.getAttribute('onclick') || '').includes("switchTool('" + tool + "'"));
   switchTool(tool, side || null);
 }
+// Ask once, fill in everywhere: artist name, handle, genre, city and career stage live on the account and
+// pre-fill every tool's form (only empty fields, so nothing the artist typed gets replaced). Editing any of them saves it back.
+const SS_PROFILE = {
+  artist_name: ['plan-artist', 'art-artist', 'ad-artist', 'md-artist', 'rc-artist', 'wsi-name'],
+  ig_handle: ['plan-handle', 'ad-handle', 'wsi-handle'],
+  genre: ['plan-genre', 'art-genre', 'ad-genre', 'fc-genre', 'lw-genre', 'md-genre'],
+  city: ['plan-city', 'ad-city', 'fc-city'],
+  stage: ['plan-stage']
+};
+function ssMg() { try { return mgActing; } catch (e) { return null; } }
+function ssProfileMeta() { try { return (!ssMg() && currentUser && currentUser.user_metadata) || {}; } catch (e) { return {}; } }
+function ssSetField(el, v) {
+  if (!el || !v || (el.value && el.tagName !== 'SELECT')) return;
+  if (el.tagName === 'SELECT') {
+    if (el.dataset.ssTouched) return;
+    const want = String(v).toLowerCase(), opt = [...el.options].find(o => (o.value || o.text).toLowerCase() === want || o.text.toLowerCase() === want);
+    if (opt) el.value = opt.value || opt.text;
+  } else el.value = v;
+}
+function ssProfileFill() {
+  const m = ssProfileMeta();
+  for (const [key, ids] of Object.entries(SS_PROFILE)) for (const id of ids) ssSetField(document.getElementById(id), m[key]);
+  const a = document.getElementById('plan-about'), sub = document.getElementById('plan-about-sub');
+  if (a) {
+    const ready = ['plan-artist', 'plan-handle', 'plan-city'].every(id => (document.getElementById(id) || {}).value);
+    if (!ready) a.open = true;
+    if (sub) sub.textContent = ready ? 'filled in from your account · tap to change' : 'fill this in once, we save it for next time';
+  }
+}
+let ssProfileTimer = 0;
+function ssProfileSave(key, value) {
+  value = String(value || '').trim().slice(0, 80);
+  if (!value || ssMg() || !currentUser) return;
+  const m = currentUser.user_metadata || (currentUser.user_metadata = {});
+  if (m[key] === value) return;
+  m[key] = value;
+  clearTimeout(ssProfileTimer);
+  ssProfileTimer = setTimeout(() => { const d = {}; for (const k of Object.keys(SS_PROFILE)) if (m[k]) d[k] = m[k]; sbAuth.auth.updateUser({ data: d }).catch(() => {}); }, 800);
+}
+document.addEventListener('change', e => {
+  const id = e.target && e.target.id; if (!id) return;
+  for (const [key, ids] of Object.entries(SS_PROFILE)) if (ids.includes(id)) { if (e.target.tagName === 'SELECT') e.target.dataset.ssTouched = '1'; ssProfileSave(key, e.target.value); }
+});
 function setToolActive(el) {
   document.querySelectorAll('.tool-card').forEach(c => c.classList.remove('active'));
   if (el) el.classList.add('active');
@@ -3447,10 +3497,10 @@ async function generatePlan() {
   const artistHandle = document.getElementById('plan-handle').value.trim();
   const budget = document.getElementById('plan-budget').value.trim();
   if(!name) { alert('Please enter your project name'); return; }
-  if(!artistName) { alert('Please enter your artist name exactly as it appears on Spotify/Apple'); return; }
-  if(!artistHandle) { alert('Please enter your social handle (like @yourname) so we research the right artist'); return; }
+  if(!artistName) { const f=document.getElementById('plan-about'); if(f) f.open=true; alert('Please enter your artist name exactly as it appears on Spotify/Apple'); return; }
+  if(!artistHandle) { const f=document.getElementById('plan-about'); if(f) f.open=true; alert('Please enter your social handle (like @yourname) so we research the right artist'); return; }
   if(!date) { alert('Please enter your release date'); return; }
-  if(!details) { alert('Please tell us more about your project'); return; }
+
 
   document.getElementById('plan-placeholder').style.display = 'none';
   document.getElementById('plan-result').classList.remove('show');
@@ -4707,6 +4757,7 @@ function rcRender(saved) {
     '<div class="rc-move"><div class="n">' + (i + 1) + '</div><div><p>' + rcEsc(m.text) + '</p>' + (RC_TOOLS[m.tool] ? '<button type="button" onclick="' + RC_TOOLS[m.tool][1] + '">' + RC_TOOLS[m.tool][0] + ' \u2192</button>' : '') + '</div></div>').join('') + '</div>';
   h += '<div class="rc-src">' + ((c.sources || []).length ? 'Read from: ' + rcEsc(c.sources.join(', ')) + (c.period ? ' \u00b7 ' + rcEsc(c.period) : '') + '. ' : '') + 'Run it again next week on \u201c' + rcEsc(inp.title || 'this song') + '\u201d and your card will show what changed.</div>';
   h += '</div>';
+  h += nextStepHtml('Now turn these numbers into a plan. The Release Planner reads this Report Card and leans into what\u2019s working.', 'Build My Plan From These Numbers', "rcToPlan()");
   const r = document.getElementById('rc-result'); r.innerHTML = h; r.style.display = 'block';
   document.getElementById('rc-placeholder').style.display = 'none';
 }
@@ -6865,6 +6916,18 @@ async function adSaveCover() {
 }
 
 // ====== NEXT-STEP FLOW (keeps artists moving tool to tool) ======
+function rcToPlan() {
+  const song = (document.getElementById('rc-title') || {}).value || '';
+  const pn = document.getElementById('plan-name'); if (pn && song && !pn.value) pn.value = song;
+  ssDoor('plan');
+}
+// Lyric video done → post it: Dev's desk for Workspace artists, otherwise boost it with the Ad Generator
+function lvNextStep() {
+  const ws = [...document.querySelectorAll('.ws-gate')].some(e => e.style.display !== 'none');
+  return ws
+    ? nextStepHtml('Your video\u2019s ready. Dev can post it to your socials, and you approve it first.', 'Post It With Dev', "wsGoDesk('social','deskForm')")
+    : nextStepHtml('Your video\u2019s ready. Turn it into an ad that sends fans to your music.', 'Make An Ad With It', "ssDoor('ads')");
+}
 function nextStepHtml(desc, btnText, fn) {
   return `<div class="plan-item" style="border:1px solid var(--neon);background:#00FFD10a;margin-top:12px;">
     <div class="plan-date" style="color:var(--L-ink,var(--neon));">WHAT'S NEXT?</div>
@@ -8947,6 +9010,7 @@ async function lvRun(record) {
           ? '✓ Your ' + ext.toUpperCase() + ' is ready (' + sizeMB + ' MB). We couldn\'t save a cloud copy this time, so save it to your device now.'
           : '✓ Your ' + ext.toUpperCase() + ' is ready (' + sizeMB + ' MB). It\'s too large for a cloud copy, so save it to your device now. 15s and 30s clips always save to My Assets.'))
         + lvSaveButtonsHtml()
+        + (window._lvQuiet ? '' : lvNextStep())
         + (isMp4 ? '' : '<div style="color:var(--L-amber,#ffcf6b);margin-top:8px;">This browser can only record WebM, which some phones and apps won\'t open. For an MP4 that plays everywhere, export in Chrome or Safari.</div>')
         + '<div style="margin-top:8px;"><a onclick="lvToPlan()" style="color:var(--L-ink,var(--neon));font-weight:700;cursor:pointer;">Next: plan the rollout →</a></div>';
       window._lvExportAi = lvBgAi;
