@@ -42,7 +42,7 @@ export default async function handler(req, res) {
     const a = await resolveAccount(req);
     if (!a.ok || a.actingAs || !isOps(a.user && a.user.email)) return res.status(403).json({ error: 'Team only.' });
     const b = req.body || {};
-    if (!playlistsReady()) return res.status(409).json({ error: 'Spotify keys are missing in Vercel.' });
+    if (!playlistsReady()) return res.status(409).json({ error: 'Add SPOTIFY_PLAYLIST_CLIENT_ID and SPOTIFY_PLAYLIST_CLIENT_SECRET (the Stop One Artist Pages app) in Vercel first.' });
     if (b.action === 'start') return res.json({ url: consentUrl(req, a.user.id), scopes: SCOPES });
     if (b.action === 'check') { const c = await companyInfo(); return res.json({ connected: !!c, account: c ? (c.display_name || c.spotify_user_id) : null, since: c && c.connected_at }); }
     return res.status(400).json({ error: 'Unknown action.' });

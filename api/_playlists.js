@@ -6,10 +6,13 @@ import { lock, unlock } from './_youtube.js';
 // shown as a player on the artist's Stop One page. Artists never sign in to Spotify.
 // Spotify Web API (Feb 2026 paths): POST /me/playlists, PUT|POST /playlists/{id}/items, PUT /playlists/{id}/images.
 // Rollout: founders and Staff until PLAYLISTS_PUBLIC=true (turn on once Spotify approves Business access).
-// Tables: sql/stop-one-playlists.sql. Env: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET (the same app as release alerts).
+// Tables: sql/stop-one-playlists.sql.
+// Env: SPOTIFY_PLAYLIST_CLIENT_ID + SPOTIFY_PLAYLIST_CLIENT_SECRET = the "Stop One Artist Pages" Spotify app (Business tier),
+// kept apart from the app behind release alerts (SPOTIFY_CLIENT_ID/SECRET, still used here for public catalog reads).
 
 export const SCOPES = ['playlist-modify-public', 'playlist-modify-private', 'playlist-read-private', 'ugc-image-upload'];
-export const playlistsReady = () => spotifyReady();
+const PL_ID = () => process.env.SPOTIFY_PLAYLIST_CLIENT_ID, PL_SECRET = () => process.env.SPOTIFY_PLAYLIST_CLIENT_SECRET;
+export const playlistsReady = () => !!(PL_ID() && PL_SECRET() && spotifyReady());
 export const baseUrl = req => 'https://' + String(req.headers['x-forwarded-host'] || req.headers.host || 'studiosound.ai').split(',')[0].trim();
 export const redirectUri = req => baseUrl(req) + '/api/stop-one-playlist';
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
@@ -27,12 +30,12 @@ export function readState(state) {
   try { const d = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); return d.e > Date.now() ? d.u : null; } catch (e) { return null; }
 }
 export function consentUrl(req, uid) {
-  const p = new URLSearchParams({ client_id: process.env.SPOTIFY_CLIENT_ID, response_type: 'code', redirect_uri: redirectUri(req), scope: SCOPES.join(' '), state: makeState(uid), show_dialog: 'true' });
+  const p = new URLSearchParams({ client_id: PL_ID(), response_type: 'code', redirect_uri: redirectUri(req), scope: SCOPES.join(' '), state: makeState(uid), show_dialog: 'true' });
   return 'https://accounts.spotify.com/authorize?' + p.toString();
 }
 
 // ---------- the company account's tokens ----------
-const basic = () => 'Basic ' + Buffer.from(process.env.SPOTIFY_CLIENT_ID + ':' + process.env.SPOTIFY_CLIENT_SECRET).toString('base64');
+const basic = () => 'Basic ' + Buffer.from(PL_ID() + ':' + PL_SECRET()).toString('base64');
 async function tokenCall(params) {
   const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', signal: AbortSignal.timeout(15000),
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: basic() }, body: new URLSearchParams(params).toString() });
