@@ -10,6 +10,8 @@ import { sweepOne, flagNotify } from './_post-notify.js';
 import { LIL_STYLES, styleOf } from './_voice.js';
 import { pendingProposals, closeProposal } from './_autopilot.js';
 import { listInbox, inboxCounts, draftReplies, sendReply, skipItem, enableDMs, funnels, setFunnel, dmUsage, collabInvites, answerInvite, collabTrust, setCollabTrust } from './_social-inbox.js';
+import { hasEarlyAccess } from './_usage.js';
+import { playlistsReady, companyInfo, findArtist, catalog, savePlaylist, setCover, playlistFor, markPageLinked } from './_playlists.js';
 import { portalReady, portalPages, pickPage, pageText, portalUpdate, portalAddShow, portalLookup, portalTraffic, publicPageUrl } from './_stopone.js';
 import { PLATFORMS, CLIP_PLATFORMS, DESTINATIONS, socialReady, profileFor, storedProfile, channels, connectUrl, connectDirect, connectState, setChannel, disconnectAccount, bs, TYPE, schedule, scheduleClip, cancel, check, mediaType } from './_social.js';
 
@@ -174,7 +176,7 @@ export default async function handler(req, res) {
     const w = await workspaceAccess(req);
     if (!w.ok) throw bad(w.reason === 'signin' ? 'Sign in to Studio Sound.' : 'Posting is part of the Artist Workspace.', w.status || 403);
     const b = req.body || {}, owner = w.accountId;
-    if (!['list', 'channels', 'stats', 'stopone'].includes(b.action) && !canAct(w)) throw bad(managerDenied, 403);
+    if (!['list', 'channels', 'stats', 'stopone', 'playlist', 'playlist_songs'].includes(b.action) && !canAct(w)) throw bad(managerDenied, 403);
     const by = w.actingAs ? { approved_by: w.actorEmail } : {};
     if (typeof b.release !== 'string' || !b.release.length || b.release.length > 400) throw bad('Choose a release.');
     const key = Buffer.from(b.release, 'utf8').toString('base64url');   // never interpolate the release label into filters
@@ -197,6 +199,39 @@ export default async function handler(req, res) {
         catch (e) { out.trafficError = 'Page traffic is unavailable right now.'; }
       }
       return res.json(out);
+    }
+    // Stop One playlist: the artist's songs in one playlist on Stop One's Spotify, playing on their Stop One page.
+    // 'playlist' -> status; 'playlist_songs' { artist } -> their songs on Spotify; 'playlist_save' { artist, uris, title?, cover_jpeg? }
+    if (b.action === 'playlist' || b.action === 'playlist_songs' || b.action === 'playlist_save') {
+      const open = String(process.env.PLAYLISTS_PUBLIC || '').toLowerCase() === 'true' || await hasEarlyAccess(w.accountEmail) || (!!w.actorEmail && await hasEarlyAccess(w.actorEmail));
+      if (!open) return res.json({ enabled: false });
+      if (!playlistsReady()) return res.json({ enabled: true, ready: false, note: 'Spotify isn’t set up yet.' });
+      const company = await companyInfo();
+      if (b.action === 'playlist') {
+        const pl = await playlistFor(owner);
+        return res.json({ enabled: true, ready: !!company, playlist: pl ? { url: pl.playlist_url, count: (pl.track_uris || []).length, updated: pl.updated_at, auto_add: pl.auto_add, on_page: pl.page_linked } : null });
+      }
+      if (!company) throw bad('Stop One’s Spotify account isn’t connected yet. The StudioSound team connects it once.', 409);
+      const artistName = String(b.artist || '').trim().slice(0, 80);
+      const [watch] = (await db('release_watch?user_id=eq.' + encodeURIComponent(owner) + '&select=spotify_artist_id,artist_name').catch(() => null)) || [];
+      const pl = await playlistFor(owner);
+      const artist = await findArtist(artistName || (watch && watch.artist_name), (pl && pl.spotify_artist_id) || (watch && watch.spotify_artist_id));
+      if (!artist) throw bad('We couldn’t find “' + (artistName || 'this artist') + '” on Spotify. Check the artist name matches your Spotify profile exactly, or paste your Spotify artist link in the Song Report Card.', 404);
+      if (b.action === 'playlist_songs') return res.json({ artist, songs: await catalog(artist.id), current: (pl && pl.track_uris) || [] });
+      // playlist_save: create or update it, then put it on their Stop One page
+      const saved = await savePlaylist(owner, { artist: artist.name, spotifyArtistId: artist.id, uris: b.uris, title: b.title, description: b.description });
+      let cover = false; try { if (b.cover_jpeg) cover = await setCover(saved.id, b.cover_jpeg); } catch (e) { console.error('playlist cover', e.message); }
+      let page = { linked: false, note: '' };
+      if (portalReady()) {
+        try {
+          const pages = await portalPages(w.accountEmail), p = pickPage(pages, artist.name);
+          if (!p) page.note = 'Link your Stop One page to this Workspace to show the player there.';
+          else if (((p.page || {}).spotify_playlist_link || '') === saved.url) page = { linked: true, note: 'Already playing on your Stop One page.' };
+          else { await portalUpdate(w.accountEmail, p.id, { spotify_playlist_link: saved.url }); page = { linked: true, note: 'Sent to your Stop One page.' }; }
+        } catch (e) { page.note = /can’t be changed|can't be changed/.test(e.message || '') ? 'Your playlist is ready. The player goes on Stop One pages once the Stop One portal update is live.' : (e.message || 'Stop One didn’t take the link. Try again.'); }
+        if (page.linked) await markPageLinked(owner, true);
+      }
+      return res.json({ ok: true, playlist: saved, cover, page });
     }
     // Dev's "top videos everywhere": the artist's best videos on each platform, with links to watch or share them.
     // YouTube from their connected channel (28 days) or their latest Channel Audit; Instagram, TikTok, Facebook and

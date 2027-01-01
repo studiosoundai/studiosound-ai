@@ -388,6 +388,11 @@ body.ssImmersive .lilTalk{width:min(1040px,calc(100% - 28px))}body.ssImmersive .
     .devTabs{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 12px;position:sticky;top:0;z-index:3;padding:6px 0;background:inherit}
     .devTabs button{border-radius:999px;padding:7px 14px;font-weight:700}
     .devTabs button[aria-pressed="true"]{background:#00ffd1;color:#000;border-color:#00ffd1}
+    .plList{max-height:340px;overflow:auto;border:1px solid #2a2e33;border-radius:10px;margin:8px 0;padding:4px}
+    .plList label{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:.92rem}
+    .plList label:hover{background:#ffffff0d}.plList img{width:34px;height:34px;border-radius:5px;object-fit:cover;flex:none}
+    .plList small{display:block;opacity:.65;font-size:.78rem}.plList input{width:18px;height:18px;flex:none}
+    .plRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.plRow input[type=text]{flex:1;min-width:200px}
     .boostChips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px}
     .boostChips button[aria-pressed="true"]{background:rgba(0,255,209,.16);border-color:#00ffd1;color:#00ffd1}
   </style>
@@ -417,6 +422,7 @@ body.ssImmersive .lilTalk{width:min(1040px,calc(100% - 28px))}body.ssImmersive .
 <progress id="ytProgress" max="1" value="0" aria-label="YouTube transfer progress"></progress><p id="ytTransfer" role="status"></p><div id="ytHistory"></div></section>
   <section id="ytFinance" class="opsBox" hidden><p><a href="https://zliing.com/#payouts" target="_blank" rel="noopener">Review Zliing seller payouts</a></p><div id="ytRevenueBox" hidden><h3>YouTube estimated revenue</h3><p>Last available 28-day period in USD. Carmen keeps this estimate separate from reported royalty payments.</p><button id="ytRevenueAuth" type="button">Connect revenue access</button><button id="ytRevenueRead" type="button">Check earnings</button><p id="ytRevenueText" role="status"></p></div></section>
   <section id="devTraffic" class="opsBox" hidden><div class="opsTiny">FAN TRAFFIC · GOOGLE ANALYTICS</div><h3>What your Stop One page is sending</h3><div id="devTrafficBody"></div><div class="crewLinks"><a id="devTrafficLink" target="_blank" rel="noopener noreferrer">Open Analytics in Stop One</a></div></section>
+  <section id="devPlaylist" class="opsBox" hidden><div class="opsTiny">STOP ONE PLAYLIST · ON YOUR ARTIST PAGE</div><h3>Your playlist on Stop One</h3><div id="devPlaylistBody"></div></section>
   <section id="devSocial" class="opsBox" hidden><div class="opsTiny">SOCIAL · EVERY MORNING</div><h3>How your posts are doing</h3><div id="devSocialBody"></div><div class="crewLinks"><button id="devSocialRefresh" type="button">Refresh numbers</button></div></section>
   <section id="julesStreams" class="opsBox" hidden><div class="opsTiny">STREAMING CHECK-IN · WEEKLY</div><h3>How the release is landing</h3><div id="julesStreamsBody"></div><div class="crewLinks"><button type="button" id="julesStreamsRefresh">Refresh numbers</button><button type="button" id="julesStreamsReport">Open Song Report Card</button></div></section>
 <section id="foxOps" class="opsBox" hidden>
@@ -1865,6 +1871,60 @@ function paintDevTraffic(){
     box.append(tag('p',crewName('social')+'’s read: '+rate+' of every 100 visitors tap through to stream. '+(rate<10?'That’s low. Move the stream buttons higher on the page and test a new hook in the next ad.':rate>=25?'That’s strong. Put more of the ad budget behind whatever is sending this traffic.':'Solid. Keep the posts that sent the most visitors in rotation.')));
   }
 }
+// Stop One playlist: the artist's songs in one playlist on Stop One's Spotify, playing on their Stop One page.
+// Dev builds it from their Spotify catalog; new releases go on top automatically (release alerts).
+let plInfo=null,plBusy=false;
+async function paintDevPlaylist(force){
+  const sec=$('devPlaylist'),box=$('devPlaylistBody');if(!sec||!box)return;
+  if(!teamRuntime?.posts){sec.hidden=true;return;}
+  if(force||!plInfo||plInfo.rt!==teamRuntime){
+    if(plBusy)return;plBusy=true;
+    try{plInfo={rt:teamRuntime,d:await teamRuntime.posts({action:'playlist',release:deskScope()})};}catch{plInfo={rt:teamRuntime,d:{enabled:false}};}finally{plBusy=false;}
+  }
+  const d=plInfo.d||{};
+  if(!d.enabled||devTab!=='stats'){sec.hidden=true;return;}
+  sec.hidden=false;box.replaceChildren();
+  if(!d.ready){box.append(tag('p','Stop One playlists switch on once Stop One’s Spotify account is connected.'));return;}
+  const pl=d.playlist;
+  if(pl){
+    statLine(box,'On Spotify',pl.count+' song'+(pl.count===1?'':'s')+(pl.updated?' · updated '+new Date(pl.updated).toLocaleDateString():''));
+    box.append(tag('p',pl.on_page?'Playing on your Stop One page. New releases go on top automatically.':'Your playlist is ready. New releases go on top automatically.'));
+  }else box.append(tag('p','Put your songs in one playlist on Stop One’s Spotify. It plays right on your Stop One page, and '+crewName('social')+' adds every new release on top.'));
+  const row=document.createElement('div');row.className='crewLinks';
+  const go=document.createElement('button');go.type='button';go.textContent=pl?'Change My Songs':'Build My Playlist';go.onclick=()=>void pickPlaylistSongs(box);
+  row.append(go);
+  if(pl?.url){const a=document.createElement('a');a.href=pl.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open in Spotify';row.append(a);}
+  box.append(row);
+}
+async function pickPlaylistSongs(box){
+  box.replaceChildren(tag('p',crewName('social')+' is pulling your songs from Spotify…'));
+  let r;try{r=await teamRuntime.posts({action:'playlist_songs',release:deskScope(),artist:s.artist});}
+  catch(e){box.replaceChildren(tag('p',e.message||'Couldn’t reach Spotify. Try again.'));const b=document.createElement('button');b.type='button';b.textContent='Back';b.onclick=()=>void paintDevPlaylist();box.append(b);return;}
+  const songs=r.songs||[],current=new Set(r.current||[]);
+  box.replaceChildren();
+  if(!songs.length){box.append(tag('p','We found '+(r.artist?.name||'you')+' on Spotify but no songs yet.'));return;}
+  box.append(tag('p','Tick the songs for your playlist ('+(r.artist?.name||'')+' on Spotify). They play in this order, newest first.'));
+  const list=document.createElement('div');list.className='plList';
+  songs.forEach((t,i)=>{const l=document.createElement('label');const c=document.createElement('input');c.type='checkbox';c.value=t.uri;c.checked=current.size?current.has(t.uri):i<15;
+    const txt=document.createElement('span');txt.append(document.createTextNode(t.name));txt.append(tag('small',(t.feature?'Feature · ':'')+t.album+(t.year?' · '+t.year:'')));
+    l.append(c);if(t.image){const im=document.createElement('img');im.src=t.image;im.alt='';im.loading='lazy';l.append(im);}l.append(txt);list.append(l);});
+  const title=document.createElement('input');title.type='text';title.maxLength=100;title.value=(r.artist?.name||s.artist)+' Essentials | Stop One';title.setAttribute('aria-label','Playlist name');
+  const count=tag('small','');const upd=()=>{count.textContent=list.querySelectorAll('input:checked').length+' picked';};list.addEventListener('change',upd);upd();
+  const save=document.createElement('button');save.type='button';save.textContent='Save My Playlist';
+  const back=document.createElement('button');back.type='button';back.textContent='Cancel';back.onclick=()=>void paintDevPlaylist();
+  const msg=tag('p','');msg.setAttribute('role','status');
+  save.onclick=async()=>{
+    const uris=[...list.querySelectorAll('input:checked')].map(x=>x.value);
+    if(uris.length<3){msg.textContent='Pick at least 3 songs.';return;}
+    save.disabled=true;msg.textContent='Saving to Spotify…';
+    try{const d=await teamRuntime.posts({action:'playlist_save',release:deskScope(),artist:s.artist,uris,title:title.value.trim()});
+      msg.textContent='Saved: '+d.playlist.count+' songs. '+(d.page?.note||'');await paintDevPlaylist(true);box.append(msg);}
+    catch(e){save.disabled=false;msg.textContent=e.message||'Spotify didn’t take that. Try again.';}
+  };
+  const bar=document.createElement('div');bar.className='plRow';bar.append(title);
+  const btns=document.createElement('div');btns.className='plRow';btns.append(save,back,count);
+  box.append(list,bar,btns,msg);
+}
 function paintJulesStreams(){
   const box=$('julesStreamsBody');box.replaceChildren();
   $('julesStreamsRefresh').hidden=!teamRuntime;$('julesStreamsReport').hidden=!teamRuntime;
@@ -1909,7 +1969,7 @@ document.addEventListener('click',e=>{
   try{if(window.parent!==window&&typeof window.parent.ssOpenTool==='function'&&window.parent.ssOpenTool(u.hash)){e.preventDefault();}}catch{}
 },true);
 function showDeskExtras(id){
-  $('devTraffic').hidden=id!=='social';$('devSocial').hidden=id!=='social';$('julesStreams').hidden=id!=='release';
+  $('devTraffic').hidden=id!=='social';$('devSocial').hidden=id!=='social';$('devPlaylist').hidden=true;$('julesStreams').hidden=id!=='release';
   if(id==='social'){paintDevTraffic();window.paintDevSocial?.();}
   if(id==='release'){paintJulesStreams();void loadStreamStats();void loadLastCard();}
   if(id==='social')void loadStreamStats();
@@ -2197,7 +2257,7 @@ function boostBox(r,yt=null){
 }
 // Dev's desk in four tabs: Posts (write and schedule), Boost (every platform in one place), YouTube (channel + audit), Stats
 let devTab=(()=>{try{return localStorage.getItem('ssDevTab')||'posts';}catch{return 'posts';}})(),boostPlat='instagram',boostPostId=null;
-const DEV_TABS={posts:['deskForm','devQueue'],boost:['boostHub'],youtube:['ytWork','devAudit','devTopVids'],stats:['devSocial','devTraffic']};
+const DEV_TABS={posts:['deskForm','devQueue'],boost:['boostHub'],youtube:['ytWork','devAudit','devTopVids'],stats:['devSocial','devTraffic','devPlaylist']};
 function applyDevTab(isDev){
   const nav=$('devTabs');if(!nav)return;nav.hidden=!isDev;$('boostHub').hidden=true;
   if(!isDev){$('deskForm').hidden=false;return;}
@@ -2206,6 +2266,7 @@ function applyDevTab(isDev){
   nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===devTab)));
   if(devTab==='boost')void paintBoostHub();
   if(devTab==='youtube')void paintTopVideos();
+  if(devTab==='stats')void paintDevPlaylist();
 }
 function switchDevTab(t,opt={}){devTab=t;try{localStorage.setItem('ssDevTab',t);}catch{}if(opt.post){boostPlat='instagram';boostPostId=opt.post;}applyDevTab(true);try{deskDialog.scrollTop=0;}catch{}}
 document.addEventListener('click',e=>{const t=e.target?.closest?.('#devTabs button');if(t)switchDevTab(t.dataset.tab);const p=e.target?.closest?.('#boostChips button');if(p){boostPlat=p.dataset.plat;void paintBoostHub();}});

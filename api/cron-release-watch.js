@@ -1,11 +1,13 @@
 import { googleReady, pullAndSave, refreshAccess, forgetYoutube, unlock } from './_youtube.js';
 import { syncLabel, db as billDb } from './_billing.js';
+import { addRelease } from './_playlists.js';
 import { db, spotifyReady, latestReleases, takeSnapshot, saveSnapshot, sendEmail, releaseEmail, followupEmail } from './_watch.js';
 
 // Daily Release Watch run (Vercel Cron, see vercel.json). For each watched artist, oldest-checked first:
 //  1) new release on Spotify (out in the last 14 days, not seen before) -> "congrats, here's your first week" email
 //  2) a release we announced 7+ days ago -> "how's it doing? get your Report Card" email
 //  3) no snapshot in 7 days -> save this week's free snapshot
+//     (and its songs go on top of their Stop One playlist, if they have one)
 //  4) connected YouTube channels: pull this week's private YouTube Studio numbers (oldest pull first)
 // Stops before Vercel's time limit; whoever wasn't reached goes first tomorrow.
 // Env: CRON_SECRET (Vercel sends it automatically to cron runs), plus everything _watch.js uses.
@@ -65,6 +67,8 @@ export default async function handler(req, res) {
           }
         }
         await db('release_seen?on_conflict=user_id,spotify_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: row });
+        // their Stop One playlist: the new songs go on top (only when they have one and left auto-add on)
+        if (fresh) { try { const n = await addRelease(uid, r.spotify_id); if (n) out.playlist_adds = (out.playlist_adds || 0) + n; } catch (e) { console.error('playlist add', uid, e.message); } }
       }
 
       // 3) weekly snapshot (before follow-ups, so the email can show this week's numbers)
