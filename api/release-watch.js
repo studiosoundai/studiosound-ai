@@ -1,4 +1,4 @@
-import { hasEarlyAccess, resolveAccount } from './_usage.js';
+import { hasEarlyAccess, resolveAccount, canWriteAccount, VIEW_ONLY_ERROR } from './_usage.js';
 import { authUser, setAppMeta } from './_welcome.js';
 import { db, spotifyReady, emailReady, resolveArtist, latestReleases, takeSnapshot, saveSnapshot, unsubKey, resolveYouTubeChannel } from './_watch.js';
 
@@ -55,6 +55,7 @@ export default async function handler(req, res) {
       return res.status(200).json(Object.assign({ enabled: true, ready }, await state(uid)));
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+    if (!canWriteAccount(acct)) return res.status(403).json({ error: VIEW_ONLY_ERROR });
     if (!enabled) return res.status(403).json({ error: 'Release alerts are coming soon.' });
     const body = req.body || {};
 
