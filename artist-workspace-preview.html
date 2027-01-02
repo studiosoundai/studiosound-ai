@@ -391,7 +391,7 @@ body.ssImmersive .lilTalk{width:min(1040px,calc(100% - 28px))}body.ssImmersive .
     .plList{max-height:340px;overflow:auto;border:1px solid #2a2e33;border-radius:10px;margin:8px 0;padding:4px}
     .plList label{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:.92rem}
     .plList label:hover{background:#ffffff0d}.plList img{width:34px;height:34px;border-radius:5px;object-fit:cover;flex:none}
-    .plList small{display:block;opacity:.65;font-size:.78rem}.plList input{width:18px;height:18px;flex:none}
+    .plList small{display:block;opacity:.65;font-size:.78rem}.plList .plSpot{margin-left:auto;flex:none;font-size:.78rem;color:#1ed760;white-space:nowrap}.plList input{width:18px;height:18px;flex:none}
     .plRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.plRow input[type=text]{flex:1;min-width:200px}
     .boostChips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px}
     .boostChips button[aria-pressed="true"]{background:rgba(0,255,209,.16);border-color:#00ffd1;color:#00ffd1}
@@ -1903,11 +1903,13 @@ async function pickPlaylistSongs(box){
   const songs=r.songs||[],current=new Set(r.current||[]);
   box.replaceChildren();
   if(!songs.length){box.append(tag('p','We found '+(r.artist?.name||'you')+' on Spotify but no songs yet.'));return;}
-  box.append(tag('p','Tick the songs for your playlist ('+(r.artist?.name||'')+' on Spotify). They play in this order, newest first.'));
+  box.append(tag('p','Tick the songs for your playlist ('+(r.artist?.name||'')+' on Spotify). They play in this order, newest first.'));box.append(tag('small','Songs and artwork from Spotify.'));
   const list=document.createElement('div');list.className='plList';
   songs.forEach((t,i)=>{const l=document.createElement('label');const c=document.createElement('input');c.type='checkbox';c.value=t.uri;c.checked=current.size?current.has(t.uri):i<15;
     const txt=document.createElement('span');txt.append(document.createTextNode(t.name));txt.append(tag('small',(t.feature?'Feature · ':'')+t.album+(t.year?' · '+t.year:'')));
-    l.append(c);if(t.image){const im=document.createElement('img');im.src=t.image;im.alt='';im.loading='lazy';l.append(im);}l.append(txt);list.append(l);});
+    l.append(c);if(t.image){const im=document.createElement('img');im.src=t.image;im.alt='';im.loading='lazy';l.append(im);}l.append(txt);
+    const id=String(t.uri||'').split(':').pop();if(/^[A-Za-z0-9]{22}$/.test(id)){const a=document.createElement('a');a.className='plSpot';a.href='https://open.spotify.com/track/'+id;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open in Spotify';a.onclick=e=>e.stopPropagation();l.append(a);}
+    list.append(l);});
   const title=document.createElement('input');title.type='text';title.maxLength=100;title.value=(r.artist?.name||s.artist)+' Essentials | Stop One';title.setAttribute('aria-label','Playlist name');
   const count=tag('small','');const upd=()=>{count.textContent=list.querySelectorAll('input:checked').length+' picked';};list.addEventListener('change',upd);upd();
   const save=document.createElement('button');save.type='button';save.textContent='Save My Playlist';
